@@ -67,7 +67,7 @@ function localize(){
    }
  });
  document.querySelectorAll('.language').forEach(b=>b.setAttribute('aria-label',lang==='en'?'切换到中文':'Switch to English'));
- document.title='Sleep Fieldbook · '+tr(tabs[state.page][0]);
+ document.title='My Sleep Dex · '+tr(tabs[state.page][0]);
 }
 function switchLang(){
  const active=document.querySelector('dialog[open]');

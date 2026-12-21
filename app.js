@@ -37,7 +37,7 @@ function page(){
  const [label,title,sub]=tabs[name];
  $('nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<a href="#${k}" ${name===k?'aria-current="page"':''}>${icon(k)}${v[0]}</a>`).join('');
  $('#switcher').innerHTML=langButton();$('.about').innerHTML=icon('cal',18)+'<span>Dec 21, 2026</span>'+icon('info',17);
- document.title='Sleep Fieldbook · '+label;$('h1').textContent=title;$('#lead').textContent=sub;
+ document.title='My Sleep Dex · '+label;$('h1').textContent=title;$('#lead').textContent=sub;
  document.body.dataset.page=name;toolbar();render();window.scrollTo(0,0)
 }
 function toolbar(){
