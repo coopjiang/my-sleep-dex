@@ -1,0 +1,318 @@
+window.Box=(()=>{
+'use strict';
+const store=BoxStore, art=BOX_ART, skills=Production.skills;
+const get=()=>store.live, list=()=>get().pokemon;
+const defaults=()=>list().some(p=>!p.stats)?'local':'stats';
+let tab='all', order='level', filter=0, source=defaults(), minimum=0, pending=null;
+const tabsBox={all:'All',shiny:'Shiny',candy:'Candy',bag:'Bag'};
+const palette=['#b6b8a8','#f49b6d','#70b3e4','#f1c549','#82be70','#6dcfd3','#e38a74','#be89cc','#ddb36c','#a5a1ee','#f589ad','#aec55b','#c4ab71','#9684c8','#8091e0','#a39b99','#9bbac1','#e59ac8'];
+const unlocks=[10,25,50,75,100], steps=[1,30,60];
+const special='Only the supplied slots are shown. Missing slot positions are unknown.';
+const notes='Direct gathering only. Energy stays above 80 with immediate collection. Includes personal bonuses. Excludes teammates, events, inventory limits and Main Skill drops.';
+const localInfo='Local changes stay in this browser. Download a backup before switching devices or clearing site data.';
+const warning='Game Data Sync can access your game account. My Sleep Dex only checks the DB header and never uploads your file.';
+const invalid='Check the level, slots and skill selections.';
+const savedOnly='The saved team search and training notes stay on Dec 21, 2026. Updating the Box does not run Team Maker.';
+
+const skillsName=id=>skills[id]||art.mainSkill[id];
+const action=(key,i='')=>`data-box="${key}" data-i="${i}"`;
+const colorFor=(kind,id)=>kind==='subSkill'?(id<=5||id===8?'gold':([6,9,11,12,14].includes(id)?'silver':'blue')):kind==='mainSkill'?'main':'';
+const artPic=(kind,id,size=24)=>kind==='mainSkill'&&!art[kind]?.[id]?Visual.skill(id,size):art[kind]?.[id]?`<img class="${colorFor(kind,id)}" src="img/${kind}/${id}.webp" width="${size}" height="${size}" title="${art[kind][id]}" alt="${art[kind][id]}" loading="lazy">`:'';
+const portrait=(p,size=74)=>p.shiny&&!art.shiny[p.id]?Visual.full(p.id,true,'mon alt-mon',false,size):`<img class="mon" alt="" src="img/${p.shiny&&art.shiny[p.id]?'shiny':'dex'}/${p.id}.webp" width="${size}" height="${size}" decoding="async" loading="lazy">`;
+const opt=(id,label,sel)=>`<option value="${id}" ${String(id)===String(sel)?'selected':''}>${label}</option>`;
+const select=(id,title,values,sel)=>`<select aria-label="${title}" id="${id}">${Object.entries(values).map(([k,v])=>opt(k,v,sel)).join('')}</select>`;
+const button=(k,label,glyph='',style='btn',i='')=>`<button type="button" class="${style}" ${action(k,i)}>${glyph?icon(glyph,17):''}<span>${label}</span></button>`;
+const group=(values,key,k)=>`<div class="seg">${Object.entries(values).map(([v,n])=>`<button ${action(k,v)} aria-pressed="${key===v}">${n}</button>`).join('')}</div>`;
+const family=id=>get().candy.find(c=>c.family.includes(id));
+const count=id=>family(id)?.count;
+const owned=id=>list().filter(p=>p.id===id).length;
+const badge=id=>owned(id)?`<span class="owned">×${owned(id)}</span>`:'';
+const identity=i=>`Nº ${String(i+1).padStart(3,'0')}`;
+const meta=(label,value)=>`<div><small>${Visual.statSymbol(label)}<span>${label}</span></small><b>${value??'—'}</b></div>`;
+const note=s=>`<p class="box-note">${s}</p>`;
+function reset(){filter=0;order='level';tab='all'}
+function boxToolbar(){
+  const have=list().length>0;
+  if(state.page==='box'){
+    const inBox=tab==='all'||tab==='shiny';
+    tools.innerHTML=group(tabsBox,tab,'tab')+search(inBox?'Pokémon, skill, nature or ingredient':tab==='bag'?'Search ingredients':'Search Pokémon')+
+      (inBox?select('bx-berry','Berry',{0:'All Berries',...art.berry},filter)+select('bx-order','Sort',{level:'Level ↓',name:'A–Z',order:'Box order',strength:'Strength ↓',yield:'Daily yield ↓'},order):'')+
+      (inBox?button('add','Add','plus'):'')+button('io','Import / Export','upload','btn primary');
+    $('#lead').innerHTML=have?`${list().length} Pokémon · ${new Set(list().map(p=>p.id)).size} <span>forms</span> · ${list().filter(p=>p.shiny).length} Shiny`:'Browse your Pokémon, their skills and daily production.';
+  }
+  if(state.page==='ingredients'&&have){
+    const options={stats:'RaenonX · Box',local:'Local estimate',archive:'Saved stages'};
+    if(source==='archive')tools.insertAdjacentHTML('afterbegin',group(options,source,'source'));
+    else {
+      tools.innerHTML=group(options,source,'source')+
+        (source==='local'?select('bx-min','Minimum level',{0:'Current',30:'Min Lv. 30',50:'Min Lv. 50',60:'Min Lv. 60'},minimum):'')+
+        search('Search ingredient or Pokémon')+`<button class="btn starred" data-action="favorites" aria-pressed="${state.fav}">${icon('star')} Saved</button>`;
+    }
+  }
+  if(state.page==='training'&&have)tools.querySelector('.seg').insertAdjacentHTML('afterbegin',`<button data-action="track" data-id="3" aria-pressed="${state.track===3}">Box · Lv. 50</button>`);
+  if(state.page==='box'||isRanking()&&state.page==='ingredients')$('.about').innerHTML=icon('cal',18)+`<span>${have?get().date:'Local'}</span>`+icon('info',17);
+}
+function searchable(p){
+  return [names[p.id],p.id,p.nature,art.berry[p.berry],art.type[p.type],skillsName(p.mainSkill),
+    ...p.ingredients.map(f=>food[f-1].name),...p.subSkills.map(s=>art.subSkill[s])].join(' ');
+}
+function card({p,i}){
+  const sub=p.subSkills.length===5;
+  return `<button class="box-card" style="--tone:${palette[p.type-1]}" ${action('detail',i)} aria-label="${identity(i)} ${names[p.id]} Lv. ${p.level} ${p.nature}${p.shiny?' Shiny':''}">
+    <span class="portrait">${artPic('type',p.type,21)}<span class="level">Lv. ${p.level}</span>${p.shiny?'<span class="spark" title="Shiny">✦</span>':''}${portrait(p,90)}<span class="fruit">${artPic('berry',p.berry,29)}</span></span>
+    <b>${monName(p.id)}</b><small>${p.mint?'Neutralizing Mint':p.nature}</small>
+    <span class="eats">${p.ingredients.map((f,j)=>`<span class="${p.ingredients.length===3&&steps[j]>p.level?'off':''}">${ing(f)}</span>`).join('')}<em></em>${artPic('mainSkill',p.mainSkill,24)}<small>Lv. ${p.skillLevel}</small></span>
+    <span class="talents">${p.subSkills.map((s,j)=>`<span class="${sub&&unlocks[j]>p.level?'off':''}">${artPic('subSkill',s,21)}</span>`).join('')}</span></button>`;
+}
+function view(){
+  if(tab==='candy')return candyList();
+  if(tab==='bag')return inventory();
+  if(!list().length)return `<section class="panel empty">${Visual.full(25,false,"empty-art")}<h2>Your Box is ready</h2>${note('Import a My Sleep Dex backup or add your first Pokémon.')}${button('io','Import / Export','upload','btn primary')}${button('add','Add Pokémon','plus')}</section>`;
+  const total=p=>Object.values(p.stats?.yields||{}).reduce((a,b)=>a+b,0);
+  const rows=list().map((p,i)=>({p,i})).filter(({p})=>(tab!=='shiny'||p.shiny)&&(!filter||filter===p.berry)&&matches(searchable(p)));
+  rows.sort((a,b)=>({order:0,name:names[a.p.id].localeCompare(names[b.p.id]),level:b.p.level-a.p.level,
+    strength:(b.p.stats?.strength??-1)-(a.p.stats?.strength??-1),yield:total(b.p)-total(a.p)})[order]||a.i-b.i);
+  if(!rows.length)return blank('No matching Pokémon');
+  return `<div class="box-caption"><span>${rows.length} / ${list().length} Pokémon <span class="wide-hint">· </span><span class="wide-hint">${order==='strength'||order==='yield'?'Recorded values first':'Select a Pokémon to view details'}</span></span><a href="#ingredients"><span>Ingredient Leaders</span> →</a></div>
+   <div class="box-grid">${rows.map(card).join('')}</div>`;
+}
+function candyList(){
+ const rows=get().candy.map((c,i)=>({c,i})).filter(({c})=>matches(c.family.map(id=>names[id]).join(' '))).sort((a,b)=>(b.c.count??-1)-(a.c.count??-1));
+ if(!get().candy.length)return note('No Candy inventory in this backup.');
+ return `<div class="box-caption"><span>${rows.length} <span>Candy families</span></span><span>Friendship Level</span></div><div class="bag-grid candy-grid">${rows.map(({c,i})=>`<button ${action('family',i)}>${pic(c.family[0])}<span><b>${monName(c.family[0])} Candy</b><small>${c.family.map(id=>`<span title="${names[id]}">${pic(id)}${get().friendship[id]??'–'}</span>`).join('')}</small></span><strong>${Visual.item('candy',22)}${c.count==null?'—':fmt(c.count)}</strong>${c.count==null?'':Visual.meter(c.count,rows[0].c.count,'candy-measure')}</button>`).join('')}</div>`;
+}
+function inventory(){
+ const quantities=Object.values(get().inventory);
+ return `<div class="box-caption"><span><span>Ingredient Inventory</span> · <span id="stock-count">${quantities.length}</span> / ${food.length}</span><strong>Σ ${quantities.length?fmt(quantities.reduce((s,x)=>s+x,0)):'—'}</strong></div>`+note('Stock is optional. An empty field means unknown. Team simulations keep zero starting ingredients.')+
+ `<form id="bag-form"><div class="bag-grid">${food.map(f=>`<label ${!matches(f.name)?'hidden':''}>${ing(f.id)}<b>${f.name}</b>${Visual.meter(get().inventory[f.id]||0,Math.max(1,...quantities),'mint-measure')}<input type="number" min="0" max="1000000" inputmode="numeric" placeholder="—" name="${f.id}" value="${get().inventory[f.id]??''}"></label>`).join('')}</div><div class="form-actions">${button('save-bag','Save changes','check','btn primary')}</div></form>`;
+}
+function familyDetail(i){
+ const c=get().candy[i];
+ show(monName(c.family[0])+' Candy',`<form id="family-form" class="bxform"><label><span class="owned-label">${Visual.item('candy')}<span>Owned</span></span><input type="number" name="candies" inputmode="numeric" min="0" max="10000000" value="${c.count??''}" placeholder="—"></label><h3>Friendship Level</h3>${c.family.map(id=>`<label class="friend-row">${Visual.full(id,false,'family-art')}<span>${names[id]}</span><input type="number" name="friend-${id}" inputmode="numeric" min="0" max="1000000" value="${get().friendship[id]??''}" placeholder="—"></label>`).join('')}<div class="form-actions">${button('save-family','Save changes','check','btn primary',i)}</div></form>`,pic(c.family[0]));
+}
+function yieldRows(s,local=false){
+ if(!s)return '';
+ const peak=Math.max(1,...Object.values(s.yields));
+ return `<div class="bx-yields">${Object.entries(s.yields).map(([id,n])=>`<button ${action(local?'local-ranking':'stat-ranking',id)}>${ing(id)}<span>${food[id-1].name}${Visual.meter(n,peak)}</span><b>${qty(n)}</b></button>`).join('')}</div>`;
+}
+function detail(i){
+ const p=list()[i], e=Production.estimate(p), st=p.stats;
+ const vals=[['Ingredient Rate',st&&st.ingredientRate!=null?st.ingredientRate+'%':null],['Skill Rate',st&&st.skillRate!=null?st.skillRate+'%':null],['Strength',st?.strength?.toLocaleString('en-US')],['Berries',st?.berries],['Berry Strength',st?.berryStrength],['Ingredient Strength',st?.ingredientStrength],['Skill triggers',st?.triggers],['Frequency',st?.frequency],['Helps',st?.helps],['Carry Limit',st?.carry]];
+ show(names[p.id],`${Visual.stage(p.id,p.shiny,false)}<div class="profileline"><strong>Lv. ${p.level}</strong><span>${identity(i)}</span>${button('edit','Edit','','textBtn',i)}</div>
+ <div class="bxfacts"><span>${artPic('type',p.type)}${art.type[p.type]}</span><span>${artPic('berry',p.berry)}${art.berry[p.berry]}</span><span>${p.nature}${p.mint?' · Neutralizing Mint':''}</span>${p.ribbon?`<span>${artPic('ribbon',p.ribbon)}${p.ribbon}</span>`:''}</div>
+ <div class="skill-line">${Visual.skill(p.mainSkill,34)}<b>${skillsName(p.mainSkill)}</b><strong>Lv. ${p.skillLevel}</strong></div>
+ <div class="bx-slots">${p.ingredients.map((id,j)=>`<div class="${p.ingredients.length===3&&steps[j]>p.level?'locked':''}"><small>${p.ingredients.length===3?'Lv. '+steps[j]:'—'}</small>${ing(id)}<b>${food[id-1].name}${e?' ×'+e.counts[j]:''}</b></div>`).join('')}</div>
+ <div class="bx-sub">${p.subSkills.map((s,j)=>`<div class="${p.subSkills.length===5&&unlocks[j]>p.level?'locked':''}">${artPic('subSkill',s,23)}<span>${art.subSkill[s]}</span><small>${p.subSkills.length===5?'Lv. '+unlocks[j]:'—'}</small></div>`).join('')}</div>
+ ${p.ingredients.length!==3||p.subSkills.length!==5?note(special):''}
+ ${st?`<h3>RaenonX · <span>Per day</span></h3>${yieldRows(st)}<div class="bx-metrics">${vals.filter(v=>v[1]!=null).map(v=>meta(...v)).join('')}</div>`:''}
+ ${e?Visual.levelChart(p):''}
+ ${e?`<details ${st?'':'open'}><summary>Local estimate</summary>${yieldRows(e,true)}${note(notes)}</details>`:''}
+ <div class="bx-metrics bg">${meta('Candy',count(p.id))}${meta('Friendship Level',get().friendship[p.id])}${meta('EXP',p.exp)}${meta('Main Skill Seed',p.mainSeeds)}${meta('Sub Skill Seed',p.subSeeds)}</div>
+ ${note('A dash means no value was supplied. Skill Level does not reveal how many Seeds were used.')}
+ <div class="form-actions">${family(p.id)?button('family','Candy','','btn',get().candy.indexOf(family(p.id))):''}<button class="btn" data-action="pokemon" data-id="${p.id}" data-shiny="${p.shiny}">Pokédex</button>${button('edit','Edit','','btn primary',i)}</div>`);
+}
+function related(id){
+ const helpers=list().map((p,i)=>({p,i})).filter(v=>v.p.id===id);
+ return (helpers.length?'<h3>Pokémon Box</h3>':'')+helpers.map(({p,i})=>`<button class="jump" ${action('detail',i)}>${portrait(p,40)}<b>Lv. ${p.level} · ${p.nature}</b><small>${identity(i)}</small></button>`).join('')+
+  (family(id)?`<button class="jump" ${action('family',get().candy.indexOf(family(id)))}>${Visual.item('candy')}Candy · ${count(id)??'—'}<span>Friendship Level · ${get().friendship[id]??'—'}</span></button>`:'');
+}
+
+const isRanking=()=>list().length>0&&source!=='archive';
+function archive(){return list().length?note(savedOnly):''}
+function credits(){
+ return `<h3>Pokémon Box</h3>${note(localInfo)}${note(warning)}${note(notes)}
+ <a href="https://pks.raenonx.cc/en/team/box" rel="noreferrer" target="_blank">RaenonX Pokébox</a> ·
+ <a href="https://github.com/nitoyon/pokesleep-tool" rel="noreferrer" target="_blank">nitoyon/pokesleep-tool</a> ·
+ <a href="pokesleep-tool-LICENSE.md">MIT License</a>`;
+}
+function score(r){
+ return `${portrait(r.p,49)}<span><b>${monName(r.p.id)}</b><small>Lv. ${r.level} · ${r.p.nature} · ${identity(r.index)}</small></span><strong>${qty(r.value)}</strong>`;
+}
+function ranking(){
+ const {groups,count}=store.rank(list(),source,minimum);
+ const peak=Math.max(1,...groups.map(g=>g.rows[0]?.value||0));
+ const visible=groups.filter(f=>(!state.fav||memory.stars.includes('f'+f.id))&&matches(f.name+' '+f.rows.map(r=>names[r.p.id]).join(' ')));
+ const info=source==='stats'?'RaenonX values from the imported Box. Only direct ingredient drops are ranked.':notes;
+ return `<div class="box-caption"><span>${count} / ${list().length} Pokémon · <span>Per day</span></span>${button('csv','Export CSV','download','textBtn')}</div>${note(info)}
+ ${count<list().length?note('Records missing these values are excluded. Local estimates require Nature, three ingredient slots and five Sub Skills.'):''}
+ ${source==='local'&&minimum?note('Minimum level only. Higher levels and current evolutions are preserved.'):''}
+ ${!visible.length?blank('No matching ingredients'):`<div class="panel bx-ranks">${visible.map(f=>`<div><button class="bx-leader" ${action('rank',f.id)}>
+ <span class="f-name">${ing(f.id)}<b>${f.name}</b></span>
+ ${f.rows.length?`<span class="winner">${score(f.rows[0])}${Visual.meter(f.rows[0].value,peak)}</span><span class="runner">${f.rows.slice(1,4).map(r=>portrait(r.p,36)).join('')}<small>×${f.rows.length}</small></span>`:'<span class="muted">No reported yield</span>'}
+ </button>${star('f'+f.id,f.name)}</div>`).join('')}</div>`}`;
+}
+function openRank(id,mode=source,min=minimum){
+ if(mode==='archive')mode='stats';
+ const g=store.rank(list(),mode,min).groups[id-1];
+ show(g.name,`<p><span>${mode==='stats'?'RaenonX · Box':'Local estimate'}</span> · ${mode==='local'&&min?'Min Lv. '+min+' · ':''}<span>Per day</span></p>
+ ${g.rows.map((r,j)=>`<button class="winner placed" ${action('detail',r.index)} style="--part:${100*r.value/g.rows[0].value}%"><small>${j+1}</small>${score(r)}</button>`).join('')||note('No reported yield')}`,ing(id));
+}
+function growth(){
+ const rows=list().map((p,i)=>{
+   if(p.level>=50)return null;
+   const now=Production.estimate(p),target=Production.estimate(p,50);
+   if(!now||!target)return null;
+   const diff=Object.entries(target.yields).map(([k,y])=>({k,d:y-(now.yields[k]||0),y})).sort((a,b)=>b.d-a.d)[0];
+   return {p,i,...diff};
+ }).filter(r=>r&&r.d>0).sort((a,b)=>b.d-a.d);
+ return note('Largest gain in one ingredient at Lv. 50. Each Pokémon keeps its current form. Candy cost and losses in other ingredients are not scored.')+note(notes)+
+ `<div class="panel bx-ranks">${rows.map(({p,i,k,d,y})=>`<div><button class="bx-leader growing" ${action('detail',i)}>${Visual.meter(d,rows[0].d,'mint-measure')}
+ <span class="winner">${portrait(p,50)}<span><b>${monName(p.id)}</b><small>Lv. ${p.level} · ${identity(i)}</small></span></span>
+ <span class="f-name">${ing(k)}<span>${food[k-1].name}<small>${qty(y-d)} → ${qty(y)}</small></span></span><strong>+${qty(d)}</strong></button></div>`).join('')||note('No reported yield')}</div>`;
+}
+function download(name,content,type){
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+}
+function exportCsv(){
+ const cells=[['Ingredient','Rank','Box','Pokémon','Level','Nature','Per day','Source','Date']];
+ for(const g of store.rank(list(),source,minimum).groups)
+   g.rows.forEach((r,i)=>cells.push([g.name,i+1,r.index+1,names[r.p.id],r.level,r.p.nature,qty(r.value),source==='stats'?'RaenonX':'Local',get().date]));
+ download('my-sleep-dex-yields-'+get().date+'.csv','\uFEFF'+cells.map(row=>row.join(',')).join('\r\n'),'text/csv;charset=utf-8');
+}
+function refresh(){toolbar();render()}
+function report(message){
+ const msg=document.createElement('p');msg.className='box-error';msg.setAttribute('role','alert');
+ msg.textContent=Object.hasOwn(uiText,message)?message:invalid;
+ if(dialog.open){
+   $('#modal .box-error')?.remove();$('#modal').append(msg);msg.scrollIntoView({block:'nearest'});
+ }else{result.prepend(msg);msg.scrollIntoView({block:'nearest'})}
+ localize();
+}
+function saveBox(data,imported=false){
+ try{
+   store.replace(imported?data:{...data,date:store.today()});
+ }catch(err){report(err.message);return false}
+ if(dialog.open)dialog.close();
+ if(imported){state.q='';reset();pending=null}
+ source=defaults();minimum=0;
+ if(state.track===3&&!list().length)state.track=0;
+ refresh();
+ return true;
+}
+function editor(idx,id){
+ const old=list()[idx], p=old||{id:id||'1',...Production.defaults(id||'1'),level:1,nature:'Serious',skillLevel:1,ribbon:0,subSkills:[]};
+ const slot=(label,control)=>`<label><span>${label}</span>${control}</label>`;
+ const number=(key,min,max,value,req='')=>`<input id="bx-${key}" type="number" inputmode="numeric" min="${min}" max="${max}" value="${value??''}" placeholder="—" ${req}>`;
+ const options=Production.options(p.id);
+ const foods=(j,id)=>Object.fromEntries([...new Set([...options[j],id])].map(k=>[k,food[k-1].name]));
+ const selected=old?p.subSkills:[0,0,0,0,0];
+ show(old?names[p.id]:'Add Pokémon',`<form class="bxform" id="mon-form">
+ ${!old?slot('Pokémon',`<select id="bx-id">${[...dex].sort((a,b)=>a[1].localeCompare(b[1])).map(([k,n])=>opt(k,n,p.id)).join('')}</select>`):''}
+ <div class="pair">${slot('Level',number('level',1,100,p.level,'required'))}${slot('Nature',select('bx-nature','Nature',Object.fromEntries((p.nature==='Unknown'?['Unknown',...store.natures]:store.natures).map(n=>[n,n])),p.nature))}</div>
+ <div class="pair">${slot('Skill Level',number('skill',1,20,p.skillLevel,'required'))}${slot('Good-Night Ribbon',number('ribbon',0,4,p.ribbon,'required'))}</div>
+ <div class="pair">${['shiny','mint'].map(k=>`<label class="tick"><input type="checkbox" id="bx-${k}" ${p[k]?'checked':''}>${k==='shiny'?'Shiny':'Neutralizing Mint'}</label>`).join('')}</div>
+ <h3>Ingredients</h3>${p.ingredients.map((id,j)=>slot(p.ingredients.length===3?'Lv. '+steps[j]:'#'+(j+1),select('bx-ing'+j,'Ingredient '+(j+1),foods(j,id),id))).join('')}
+ <h3>Sub Skills</h3>${selected.map((id,j)=>slot(selected.length===5?'Lv. '+unlocks[j]:'#'+(j+1),select('bx-sub'+j,'Sub Skill '+(j+1),{0:'Choose a skill',...art.subSkill},id))).join('')}
+ <details><summary>EXP & Seeds</summary>${['exp','mainSeeds','subSeeds'].map((k,j)=>slot(['EXP','Main Skill Seed','Sub Skill Seed'][j],number(k,0,1e8,p[k]))).join('')}</details>
+ ${note(old?'Changing this build removes its previous RaenonX production values and switches ranking to local estimates.':'Choose all five Sub Skills to estimate production.')}
+ <div class="form-actions">${old?button('remove','Remove','','textBtn danger',idx):''}${button('save-helper','Save changes','check','btn primary',idx)}</div></form>`,portrait(p,50));
+}
+function saveHelper(idx){
+ if(!$('#mon-form').reportValidity())return;
+ const el=k=>$('#bx-'+k), val=k=>el(k).value;
+ const old=list()[idx],id=old?.id??val('id');
+ const p={...old||Production.defaults(id),id,level:+val('level'),nature:val('nature'),skillLevel:+val('skill'),ribbon:+val('ribbon'),
+   mint:el('mint').checked,shiny:el('shiny').checked,
+   ingredients:[...document.querySelectorAll('#mon-form select[id^=bx-ing]')].map(s=>+s.value),
+   subSkills:[...document.querySelectorAll('#mon-form select[id^=bx-sub]')].map(s=>+s.value)};
+ if(p.subSkills.includes(0)||new Set(p.subSkills).size!==p.subSkills.length)return report('Choose a different Sub Skill for each slot.');
+ for(const k of ['exp','mainSeeds','subSeeds'])if(val(k)!=='')p[k]=+val(k);else delete p[k];
+ if(!old||['level','nature','mint','skillLevel','ribbon','ingredients','subSkills'].some(k=>String(old[k])!==String(p[k])))delete p.stats;
+ const pokemon=list().slice(), i=idx<0?pokemon.length:idx;
+ pokemon[i]=p;
+ if(saveBox({...get(),pokemon}))detail(i);
+}
+function transfer(){
+ pending=null;
+ show('Import / Export',`<p>${localInfo}</p>
+ <label class="file-pick">${icon('upload',26)}<b>Choose a local file</b><small>1–4 × My Sleep Dex JSON · system.db <span>format check only</span></small><input id="bx-file" type="file" multiple accept=".db,.json,application/json" aria-label="Choose a local file"></label>
+ ${note(warning)}
+ <details><summary>Paste JSON</summary><textarea id="bx-json" rows="4" spellcheck="false" autocorrect="off" autocomplete="off" aria-label="Paste JSON"></textarea>${button('preview','Review import','check','btn')}</details>
+ <div class="form-actions">${button('export','Download backup','download','btn primary')}</div>
+ ${store.history.length?`<h3>Restore a previous version</h3>${store.history.map((old,i)=>`<button class="jump" ${action('restore',i)}>${old.date} · ${old.pokemon.length} Pokémon <b>${i===0?'Undo last change':'Restore'}</b></button>`).join('')}`:''}
+ <details><summary>How to update</summary>${note('Edit levels, Candy and skills here, or import a new Box JSON. You can also use the optional desktop exporter on the English RaenonX Pokémon Box, Pokémon Candy, Friendship Level and Recipe Preparer pages.') }
+ <a href="tools/box-export/README.md" target="_blank">RaenonX · JSON</a> · <a href="tools/box-export.zip" download>Box Export (.zip)</a></details>`,icon('box',32));
+}
+function review(entry){
+ const labels={pokemon:'Pokémon Box',candy:'Candy',friendship:'Friendship Level',inventory:'Bag'};
+ const sections=entry.fields?.map(k=>labels[k]).join(' · ');
+ pending=entry.data;
+ const rec=pending.pokemon.filter(p=>p.stats).length, estimate=store.rank(pending.pokemon,'local').count;
+ show('Review import',`<p>${pending.date} · ${list().length} → ${pending.pokemon.length} Pokémon</p>
+ ${sections?note(sections):''}<div class="bx-preview">${pending.pokemon.slice(0,6).map(p=>portrait(p,56)).join('')}</div>
+ <div class="bx-metrics bg">${meta('RaenonX · Box',rec)}${meta('Local estimate',estimate)}${meta('Shiny',pending.pokemon.filter(p=>p.shiny).length)}
+ ${meta('Candy families',pending.candy.length)}${meta('Friendship Level',Object.keys(pending.friendship).length)}${meta('Bag',Object.keys(pending.inventory).length)}</div>
+ ${entry.preserved?.length?note('Missing inventory and Friendship Level sections keep their previous values.'):''}
+ ${note(entry.partial?'Only the supplied tracker data will change. Your Pokémon Box is preserved.':'This will replace your current Box. Up to three previous versions are kept in this browser.')}
+ <div class="form-actions">${button('io','Back')}${button('confirm','Save to this browser','check','btn primary')}</div>`);
+}
+document.addEventListener('change',async e=>{
+ const field=e.target;
+ switch(field.id){
+ case 'bx-file':{
+  const file=field.files[0];if(!file)return;
+  try{const entry=await store.fromFiles(field.files);if(field.isConnected&&dialog.open)review(entry)}
+  catch(err){field.value='';report(err.message)}
+  return;
+ }
+ case 'bx-berry':filter=+field.value;break;
+ case 'bx-order':order=field.value;break;
+ case 'bx-min':minimum=+field.value;break;
+ case 'bx-id':editor(-1,field.value);return;
+ default:return}
+ render();
+});
+document.addEventListener('input',e=>{
+ if(!e.target.matches('#bag-form input'))return;
+ const entries=Array.from(e.target.form.querySelectorAll('input'));
+ const values=entries.map(input=>input.validity.valid&&input.value?Number(input.value):0);
+ const peak=Math.max(1,...values);
+ entries.forEach((input,i)=>input.previousElementSibling.style.setProperty('--value',100*values[i]/peak+'%'));
+ $('#stock-count').textContent=entries.filter(input=>input.value).length;
+ document.querySelector('.box-caption strong').textContent='Σ '+(entries.some(input=>input.value)?fmt(values.reduce((a,b)=>a+b,0)):'—');
+});
+document.addEventListener('submit',e=>{if(e.target.matches('#mon-form,#bag-form,#family-form'))e.preventDefault()});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button[data-box]');if(!b)return;
+ const {box:k,i}=b.dataset,j=Number(i);
+ switch(k){
+ case 'io':return transfer();
+ case 'export':return download('my-sleep-dex-'+get().date+'.json',JSON.stringify(get(),null,2),'application/json');
+ case 'preview':try{review(store.parse($('#bx-json').value))}catch(err){report(err.message)}return;
+ case 'restore':return review({data:store.history[j]});
+ case 'confirm':if(pending)saveBox(pending,true);return;
+ case 'tab':tab=i;state.q='';break;
+ case 'source':source=i;state.q='';break;
+ case 'detail':return detail(j);
+ case 'add':return editor(-1);
+ case 'edit':return editor(j);
+ case 'save-helper':return saveHelper(j);
+ case 'remove':return show(names[list()[j].id],`${note('Remove this individual from the local Box?')}<div class="form-actions">${button('detail','Back','','btn',j)}${button('remove-sure','Remove','','btn danger',j)}</div>`);
+ case 'remove-sure':return saveBox({...get(),pokemon:list().filter((_,idx)=>j!==idx)});
+ case 'family':return familyDetail(j);
+ case 'save-family':{
+  const form=$('#family-form');if(!form.reportValidity())return;
+  const next=structuredClone(get()),c=next.candy[j],fields=new FormData(form);
+  c.count=fields.get('candies')===''?null:+fields.get('candies');
+  for(const id of c.family){
+    const v=fields.get('friend-'+id);if(v==='')delete next.friendship[id];else next.friendship[id]=+v;
+  }
+  return saveBox(next);
+ }
+ case 'save-bag':{
+   const form=$('#bag-form');if(!form.reportValidity())return;
+   const inventory=Object.fromEntries([...new FormData(form)].filter(([,v])=>v!=='').map(([k,v])=>[k,+v]));
+   if(saveBox({...get(),inventory}))show('Changes saved',note(localInfo),icon('check',25));
+   return;
+ }
+ case 'stat-ranking':return openRank(j,'stats',0);
+ case 'local-ranking':return openRank(j,'local',0);
+ case 'rank':return openRank(j);
+ case 'csv':return exportCsv();
+ default:return}
+ refresh();
+});
+return {view,toolbar:boxToolbar,reset,archive,related,owned,badge,isRanking,ranking,credits,growth};
+})();

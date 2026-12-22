@@ -1,0 +1,15 @@
+Neroli's Lab
+Copyright The Neroli's Lab Authors
+
+## My Sleep Dex asset credits
+
+[Island artwork](https://github.com/nerolis-lab/nerolis-lab/tree/d3753f148c0d40366e332b2ae51fdef855818b96/frontend/public/images/island) and [recipe artwork](https://github.com/nerolis-lab/nerolis-lab/tree/d3753f148c0d40366e332b2ae51fdef855818b96/frontend/public/images/recipe) are sourced from Neroli's Lab at revision `d3753f148c0d40366e332b2ae51fdef855818b96`. The PNG files were converted to WebP for local use. The two EX maps share their base island icons. The original Cyan Beach and Cyan Beach EX backgrounds are identical and use a single copy here.
+
+The upstream repository includes the [Apache License 2.0](nerolis-LICENSE.md). Pokémon game artwork and trademarks remain the property of their respective owners. Pokémon © Nintendo, Creatures, GAME FREAK and The Pokémon Company.
+
+## Pokémon illustrations and icons
+
+- [Neroli's Lab Pokémon artwork](https://github.com/nerolis-lab/nerolis-lab/tree/d3753f148c0d40366e332b2ae51fdef855818b96/frontend/public/images/pokemon) provides 503 PNG files in `img/full` and `img/full/shiny`. The local filenames match the fieldbook's form IDs. The extra skill and stat icons in `img/decor` come from [the same revision](https://github.com/nerolis-lab/nerolis-lab/tree/d3753f148c0d40366e332b2ae51fdef855818b96/frontend/public/images). The app uses category icons for some skill variants and displays the full skill name in the profile.
+- [Serebii Pokémon Sleep](https://www.serebii.net/pokemonsleep/) provides both forms for Frosmoth, Snom, Hisuian Growlithe, Hisuian Arcanine, Halloween Pikachu (Purple), Halloween Eevee (Purple) and Holiday Riolu. The Main Skill Seed and Sub Skill Seed icons come from its [item list](https://www.serebii.net/pokemonsleep/items.shtml).
+- Shiny Mew and Darkrai use [Pokémon HOME images from PokéAPI](https://github.com/PokeAPI/sprites/tree/master/sprites/pokemon/other/home/shiny). Shiny Captain Pikachu uses [Pokémon GO artwork from Serebii](https://www.serebii.net/pokemongo/pokemon/025.shtml). These three previews illustrate alternate colors. Availability and appearance in Pokémon Sleep may differ.
+- The original Box thumbnails, ingredient, berry, type, skill and ribbon icons come from [RaenonX](https://pks.raenonx.cc/en/pokedex).

@@ -1,0 +1,126 @@
+/* Fieldbook art, presentation state and small-scale charts. The Shiny preference
+   is separate from personal Box records. A dialog preview lives only in its stage. */
+const Visual=(()=>{
+ 'use strict';
+ const colors=['#b9aca0','#ee8955','#509bdb','#e4b431','#7cbd69','#64c4cf','#df725c','#b989c8','#ce9964','#9299e6','#ec85ae','#a6bc56','#c5a45a','#9684ce','#7288d0','#90838e','#8caab3','#e699bd'];
+ const ids={7006:37,7007:38,7045:58,7046:59,7054:194,8001:849,9001:25,9002:25,9004:133,9005:133,9006:363,9007:25,9009:447};
+ const dexNumber=id=>{const base=String(id).split('-')[0];return String(ids[base]||base).padStart(4,'0')};
+ const extras={1001:'metronome',1002:'helps',1003:'copy',1004:'versatile',1005:'energy',1006:'ingredients',1007:'ingredient_draw',1008:'ingredients',1009:'pot',1010:'stockpile_strength',1011:'cookingadvance',1012:'energy'};
+ const formKey='my-sleep-dex.gallery.shiny';
+ let galleryShiny=false;
+ try{galleryShiny=localStorage.getItem(formKey)==='1'}catch{}
+ const source=id=>({151:'Pokémon HOME',491:'Pokémon HOME',9007:'Pokémon GO'})[id]||'';
+ const glints=`<svg class="glints" aria-hidden="true" width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M10 4.5C11 11 12 12 18.5 13.5 12 15 11 16 10 22.5 8.6 16 7 15 1 13.5 7 12 8.6 11 10 4.5ZM18 0c.6 4 1.2 4.6 5 5.5-3.8.9-4.4 1.5-5 5.5-.9-4-1.5-4.6-5.5-5.5 4-.9 4.6-1.5 5.5-5.5ZM20 16q.5 3 3.5 3.5Q20.5 20 20 23q-.5-3-3.5-3.5Q19.5 19 20 16"/></svg>`;
+ const item=(k,size=22,cl='',title='')=>`<img class="decoration ${cl}" width="${size}" height="${size}" src="img/decor/${k}.png" alt="" ${title?`title="${title}"`:''} loading="lazy">`;
+ const sign=(k,id,size=24)=>`<img class="dex-sign" width="${size}" height="${size}" src="img/${k}/${id}.webp" title="${BOX_ART[k][id]}" alt="" loading="lazy">`;
+ const skill=(id,size=25)=>extras[id]?item('skill-'+extras[id],size,'extra-skill',Production.skills[id]):`<img class="main" width="${size}" height="${size}" src="img/mainSkill/${id}.webp" alt="" title="${Production.skills[id]}" loading="lazy">`;
+ const meter=(value,max,cl='')=>`<span aria-hidden="true" class="measure ${cl}" style="--value:${Math.min(100,Math.max(0,100*value/(max||1))).toFixed(2)}%"></span>`;
+ const canShine=id=>!!FULL_ART[id]?.[1];
+ function full(id,shiny=false,cl='',eager=false,size=0){
+   const alternate=shiny&&canShine(id);
+   const [scale,x,y]=FULL_ART[id][alternate?1:0];
+   return `<span class="whole ${cl}"${size?` style="--portrait-size:${size}px"`:''}><img style="width:${scale}%;transform:translate(-${x}%,-${y}%)" loading="${eager?'eager':'lazy'}" decoding="async" alt="${alternate?'Shiny ':''}${names[id]}" src="img/full/${alternate?'shiny/':''}${id}.png"></span>`;
+ }
+ function toggle(scope,active,enabled=true){
+   return `<button type="button" class="form-toggle" data-form="${scope}" aria-pressed="${active}" ${enabled?'':'disabled'} aria-label="${scope==='dex'?'Show Shiny forms in the Pokédex':'Preview Shiny form'}">${glints}<span>Shiny</span><i aria-hidden="true"></i></button>`;
+ }
+ const dexToggle=()=>toggle('dex',galleryShiny);
+ function stage(id,shiny=false,preview=true){
+   const lit=shiny&&canShine(id);
+   const credit=lit&&source(id);
+   return `<div class="sprite-stage${lit?' night':''}" data-species="${id}">
+     <span class="stage-no">#${dexNumber(id)}</span>
+     ${preview?toggle('one',lit,canShine(id)):(lit?`<span class="true-shiny">${glints} Shiny</span>`:'')}
+     ${full(id,lit,'stage-art',true)}
+     ${credit?`<small class="other-game">${credit} · <span>Preview</span></small>`:''}
+   </div>`;
+ }
+ function tile(id,n,refs,wins){
+   const d=Production.defaults(id),lit=galleryShiny&&canShine(id);
+   const record=[refs.length?'Team':'',wins.length?'Ingredients':''].filter(Boolean);
+   return `<div class="tile dex-tile ${lit?'gleam':''}" style="--tone:${colors[d.type-1]}">
+     ${star('p'+id,n)}
+     <button data-action="pokemon" data-id="${id}" aria-label="${lit?'Shiny ':''}${n}">
+       <span class="dex-no">#${dexNumber(id)} ${lit?glints:''}</span>
+       ${full(id,lit,'tile-art')}
+       <b>${monName(id)}</b>
+       <span class="dex-icons">${sign('type',d.type,22)}${sign('berry',d.berry,22)}${skill(d.mainSkill,21)}${Box.badge(id)}</span>
+       ${lit&&source(id)?`<small>${source(id)}</small>`:record.length?`<small>${record.map(k=>`<span>${k}</span>`).join(' · ')}</small>`:''}
+     </button>
+   </div>`;
+ }
+ function profile(id){
+   const p=Production.defaults(id), base=Production.profile(id);
+   const freq=`${Math.floor(base.seconds/3600)}:${num(Math.floor(base.seconds%3600/60))}:${num(base.seconds%60)}`;
+   return `<div class="species-facts">
+     <span>${sign('type',p.type)}${BOX_ART.type[p.type]}</span>
+     <span>${sign('berry',p.berry)}${BOX_ART.berry[p.berry]}</span>
+     <span>${skill(p.mainSkill,25)}${Production.skills[p.mainSkill]}</span>
+   </div>
+   <div class="species-rates">
+    <div>${icon('clock')}<span>Base frequency</span><b>${freq}</b></div>
+    <div>${item('ingredient',19)}<span>Base ingredient rate</span><b>${base.rate}%</b></div>
+   </div>
+   <div class="ingredient-guide"><h3>Possible ingredients</h3><small>Per help</small></div>
+   <div class="slot-guide">${base.slots.map((choices,k)=>`<div><b>Lv. ${[1,30,60][k]}</b>
+   ${choices.map(([itemID,amount])=>`<span title="${food[itemID-1].name}" aria-label="${food[itemID-1].name} ×${amount}">${ing(itemID)}<span>${food[itemID-1].name}</span><strong>×${amount}</strong></span>`).join('')}</div>`).join('')}</div>`;
+ }
+ function progress(records,checked){
+   return `<div class="plan-track" aria-hidden="true">${records.map((r,i)=>`<span class="${checked(i)?'finished':''}"></span>`).join('')}</div>`;
+ }
+ function levelChart(p){
+   const levels=[p.level,...[30,50,60].filter(l=>l>p.level)];
+   if(levels.length<2)return '';
+   const predictions=levels.map(l=>Production.estimate(p,l)?.yields);
+   if(predictions.some(y=>!y))return '';
+   const foods=[...new Set(p.ingredients)].filter(k=>predictions.some(v=>v[k]));
+   const peak=Math.max(1,...predictions.flatMap(s=>Object.values(s)));
+   return `<section class="lvl-curve"><h3>Ingredient yield by level</h3>
+     <small><span>Local estimate</span> · <span>Per day</span> · <span>Same form, direct gathering only.</span></small>
+     <div class="curve-grid" style="--levels:${levels.length}"><span></span>
+       ${levels.map(l=>`<b>Lv. ${l}</b>`).join('')}
+       ${foods.map(id=>`<span class="curve-item">${ing(id)}<span>${food[id-1].name}</span></span>
+       ${predictions.map((entry,j)=>`<span class="curve-value">${entry[id]?qty(entry[id]):'—'}${meter(entry[id]||0,peak,j===0?'':'mint-measure')}</span>`).join('')}`).join('')}
+     </div></section>`;
+ }
+ function statSymbol(key){
+   if(key==='EXP')return '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="5" fill="#df9c32"/><path fill="white" d="M10 2.5l4 4h-2v3H8v-3H6z"/><text x="10" y="16" text-anchor="middle" font-size="7.4" font-weight="900" fill="#fff">EXP</text></svg>';
+   const k={'Berries':'berry','Berry Strength':'berry','Ingredient Strength':'ingredient','Ingredient Rate':'ingredient',
+    'Strength':'strength','Skill Rate':'chance','Skill triggers':'skillproc','Helps':'help','Candy':'candy',
+    'Main Skill Seed':'mainskillseed','Sub Skill Seed':'subskillseed','Friendship Level':'pokebox','Carry Limit':'pot'}[key];
+   return k?item(k,18):key==='Frequency'?icon('clock',16):'';
+ }
+ document.addEventListener('click',e=>{
+   const b=e.target.closest('button[data-form]');
+   if(!b||b.disabled)return;
+   if(b.dataset.form==='dex'){
+     galleryShiny=!galleryShiny;
+     try{localStorage.setItem(formKey,galleryShiny?'1':'0')}catch{}
+     b.setAttribute('aria-pressed',String(galleryShiny));
+     const edge=tools.getBoundingClientRect().bottom;
+     const anchor=[...result.querySelectorAll('.dex-tile')].find(el=>el.getBoundingClientRect().bottom>edge);
+     const top=anchor?.getBoundingClientRect().top, id=anchor?.lastElementChild.dataset.id;
+     render();
+     if(anchor)window.scrollBy(0,result.querySelector(`.dex-tile [data-action="pokemon"][data-id="${id}"]`).parentElement.getBoundingClientRect().top-top);
+   }else if(b.dataset.form==='one'){
+     const prev=b.closest('.sprite-stage'), id=prev.dataset.species;
+     const top=dialog.scrollTop;
+     prev.outerHTML=stage(id,b.getAttribute('aria-pressed')!=='true');
+     localize();dialog.scrollTop=top;
+     dialog.querySelector('[data-form="one"]').focus({preventScroll:true});
+   }
+ });
+ Object.assign(uiText,{
+    'Show Shiny forms in the Pokédex':'切换图鉴中的 Shiny 形态',
+    'Preview Shiny form':'预览这只 Pokémon 的 Shiny 形态',
+    'Possible ingredients':'可采集的食材','Per help':'每次帮忙的数量',
+    'Base frequency':'基础帮忙间隔','Base ingredient rate':'基础食材概率',
+    'Ingredient Inventory':'食材库存',
+    'Full-body illustrations':'全身图与场景素材',
+    'Selected Shiny previews use Pokémon HOME or Pokémon GO art. These images do not indicate availability in Pokémon Sleep.':'部分 Shiny 预览使用 Pokémon HOME 或 Pokémon GO 的图片，游戏内是否可获得请以 Pokémon Sleep 为准。',
+    'Artwork credits':'图片来源','Team':'配队','Box progress':'Box 培养进度',
+    'Ingredient yield by level':'不同等级的食材日产量','Same form, direct gathering only.':'保持当前形态，只计算直接采集。'
+ });
+ return {full,levelChart,stage,profile,tile,item,skill,statSymbol,meter,progress,dexToggle,canShine,dexNumber,
+   get shiny(){return galleryShiny}};
+})();

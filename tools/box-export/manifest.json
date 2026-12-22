@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "My Sleep Dex · Pokébox Export",
+  "version": "1.2.0",
+  "description": "从 RaenonX 英文 Pokémon Box、Pokémon Candy、Friendship Level 或 Recipe Preparer 页面导出可见记录，供 My Sleep Dex 本地导入。",
+  "permissions": ["activeTab", "scripting"],
+  "action": {
+    "default_title": "导出当前页到 My Sleep Dex",
+    "default_popup": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; object-src 'none'; connect-src 'none'"
+  }
+}

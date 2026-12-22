@@ -1,0 +1,9 @@
+body { width: 288px; margin: 0; padding: 20px; color: #1a2c4f; background: #f4f7fb; font: 14px/1.55 system-ui, sans-serif }
+strong, a { color: #31579a }
+h1 { margin: 2px 0 10px; font-size: 22px }
+p { margin: 10px 0 16px }
+button { width: 100%; border: 0; border-radius: 10px; padding: 12px; color: white; background: #31579a; font: inherit; font-weight: 650; cursor: pointer }
+button:disabled { opacity: .65; cursor: progress }
+button:focus-visible, a:focus-visible { outline: 3px solid #e0a043; outline-offset: 2px }
+#status { color: #51627c; font-size: 13px; margin-bottom: 0 }
+#status.error { color: #a0292e }
