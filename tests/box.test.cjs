@@ -75,3 +75,11 @@ test('Recipe Preparer reader only accepts complete matching fields',()=>{
  cells[2].value='12';
  assert.ok(run().error);
 });
+
+test('local production unlocks slot four at the same level as the Lv. 70 rating',()=>{
+ const fourth={...one,subSkills:[9,10,15,7,8]};
+ const other={...fourth,subSkills:[9,10,15,8,7]};
+ const helps=(p,level)=>Production.estimate(p,level).helps;
+ assert.equal(helps(fourth,69),helps(other,69));
+ assert.ok(helps(fourth,70)>helps(other,70));
+});

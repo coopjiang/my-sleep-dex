@@ -23,11 +23,11 @@ check:'M4 12l5 5L20 6',download:'M3 16v4h18v-4M12 3v12m-5-5 5 5 5-5'
 const icon=(key,size=19)=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg>`;
 const pic=(id,cl='',label='')=>`<img class="mon ${cl}" width="52" height="52" src="img/dex/${id}.webp" alt="${label}" decoding="async">`;
 const ing=(id,cl='')=>`<img width="40" height="40" class="item ${cl}" src="img/food/${id}.webp" alt="" title="${food[id-1].name}">`;
-const tabs={box:['Box','Pokémon Box','Browse your Pokémon, their skills and daily production.'],ingredients:['Ingredients','Ingredient Leaders','Compare the top Pokémon for each ingredient by daily yield.'],teams:['Teams','Island Teams','Nine islands, with fixed teams and three cooking options.'],training:['Training','Training Plan','Keep track of your next evolutions and level targets.'],dex:['Pokédex','Pokédex','Explore all 260 entries and find their saved results.']};
+const tabs={box:['Box','Pokémon Box','Browse your Pokémon, their skills and daily production.'],ingredients:['Ingredients','Ingredient Leaders','Compare the top Pokémon for each ingredient by daily yield.'],teams:['Teams','Island Teams','Nine islands, with fixed teams and three cooking options.'],training:['Training','Training Plan','Keep track of your next evolutions and level targets.'],dex:['Pokédex','Pokédex','Browse all 260 entries and preview Shiny forms.']};
 const key='sleep.fieldbook.v1';let memory={stars:[],checks:[]},local=true;
 try{const m=JSON.parse(localStorage.getItem(key));if(Array.isArray(m?.stars)&&Array.isArray(m?.checks))memory=m}catch{local=false}
 const save=()=>{try{localStorage.setItem(key,JSON.stringify(memory))}catch{local=false}};
-const state={page:'ingredients',q:'',stage:3,fav:false,sort:'id',order:1,island:0,mode:0,shift:0,track:0,dex:0};
+const state={page:'ingredients',q:'',stage:3,fav:false,sort:'id',order:1,island:0,mode:0,shift:0,track:0,dexFavorites:false};
 const search=(placeholder)=>`<label class="search">${icon('search',20)}<input id="query" type="search" autocomplete="off" spellcheck="false" placeholder="${placeholder}" aria-label="${placeholder}"></label>`;
 const seg=(arr,active,action,offset=0)=>`<div class="seg" role="group" aria-label="${action}">${arr.map((label,j)=>`<button data-action="${action}" data-id="${j+offset}" aria-pressed="${j+offset===active}">${label}</button>`).join('')}</div>`;
 const blank=label=>`<section class="empty">${pic(54)}<h2>${label}</h2><button class="btn" data-action="reset">Show all</button></section>`;
@@ -45,7 +45,8 @@ function page(){
 function toolbar(){
  if(state.page==='ingredients')tools.innerHTML=`<div class="preview"><span>Compare with</span>${seg(stages.slice(1),state.stage,'stage',1)}</div>${search('Search ingredient or Pokémon')}<button class="btn starred" data-action="favorites" aria-pressed="${state.fav}">${icon('star')} Saved</button><label class="msort"><select id="msort" aria-label="Sort">${[['id1','By ingredient'],['now-1','Current yield'],['preview-1','Preview yield'],['diff-1','Largest gain'],['diff1','Largest drop']].map(([v,t])=>`<option value="${v}" ${state.sort+state.order===v?'selected':''}>${t}</option>`).join('')}</select>${icon('down',16)}</label>`;
  if(state.page==='teams')tools.innerHTML=`<label class="island"><span>Island</span><select id="island" aria-label="Island">${islands.map((i,k)=>`<option value="${k}" ${state.island===k?'selected':''}>${i.name}</option>`).join('')}</select>${icon('down')}</label>${seg(modes,state.mode,'mode')}`;
- if(state.page==='dex')tools.innerHTML=seg(['All 260','In my records','Saved'],state.dex,'dex')+Visual.dexToggle()+search('Search Pokémon');
+ if(state.page==='dex')tools.innerHTML=Visual.dexToggle()+search('Search Pokémon')+
+   `<button type="button" class="star dex-favorites" data-action="dex-favorites" aria-pressed="${state.dexFavorites}" aria-label="Show only favorite Pokémon" title="Show only favorite Pokémon">${icon('star',20)}</button>`;
  if(state.page==='training')tools.innerHTML=seg(['Ingredients','Fixed teams','Cooking teams'],state.track,'track')+`<span class="quiet">${local?'Progress saved on this device':'Progress kept for this session'}</span>`;
  Box.toolbar();
  if($('#query'))$('#query').value=state.q;
@@ -106,15 +107,15 @@ function memberDetail(id){
 const usageLinks=records=>IslandView.usageLinks(records);
 const related=(id)=>({refs:Object.keys(members).filter(k=>members[k].name===names[id]),wins:food.filter(f=>f.rows.some(r=>r[0]===id))});
 function gallery(){
- let shown=dex.filter(([id,n])=>{if(!matches(n+' '+id+' '+Visual.dexNumber(id)+' '+BOX_ART.type[Production.defaults(id).type]))return false;let {refs,wins}=related(id);return !state.dex||(state.dex===1?refs.length||wins.length||Box.owned(id):memory.stars.includes('p'+id))});
- if(!shown.length)return blank(state.dex===2&&!state.q?'Star Pokémon to save them here.':'No matching Pokémon');
- return `<div class="gallery">${shown.map(([id,n])=>{const {refs,wins}=related(id);return Visual.tile(id,n,refs,wins)}).join('')}</div><p class="muted">${shown.length} entries. The Pokédex includes forms outside your saved teams and ingredient results.</p>`;
+ const shown=dex.filter(([id,n])=>(!state.dexFavorites||memory.stars.includes('p'+id))&&
+   matches(n+' '+id+' '+Visual.dexNumber(id)+' '+BOX_ART.type[Production.defaults(id).type]));
+ if(!shown.length)return blank(state.dexFavorites&&!state.q?'Star Pokémon to save them here.':'No matching Pokémon');
+ return `<div class="gallery">${shown.map(([id,n])=>Visual.tile(id,n)).join('')}</div>`;
 }
 function pokeDetail(id,shiny=state.page==='dex'&&Visual.shiny){
  let {refs,wins}=related(id);
  show(names[id],`${Visual.stage(id,shiny)}${Visual.profile(id)}${Box.related(id)}${refs.length?'<h3>Team builds</h3>':''}${refs.map(k=>`<button class="jump" data-action="member" data-id="${k}">${memberPic(k)}${label(k)} · Lv. ${members[k].level} · ${members[k].nature}<span>${uses(k).length} teams</span></button>`).join('')}
  ${wins.length?'<h3>Ingredient leads</h3>':''}${wins.map(f=>`<button class="jump" data-action="food" data-id="${f.id}">${ing(f.id)}<span>${f.name}<small>${f.rows.map((r,i)=>r[0]===id?stages[i]:'').filter(Boolean).join(', ')}</small></span></button>`).join('')}
- ${!refs.length&&!wins.length&&!Box.owned(id)?'<p>No saved teams or ingredient leads for this entry. The archive only contains the recorded winners.</p>':''}
  <div class="saveLine">${star('p'+id,names[id])} Save to Pokédex favorites</div>`)
 }
 const grow=[
@@ -150,6 +151,14 @@ function csv(){
 }
 function render(){result.innerHTML=({box:Box.view,ingredients:foodTable,teams:team,dex:gallery,training})[state.page]();localize()}
 function toggle(arr,x){let i=arr.indexOf(x);if(i<0)arr.push(x);else arr.splice(i,1);save()}
+function pressStar(button,active){
+ button.setAttribute('aria-pressed',String(active));
+ if(window.matchMedia('(prefers-reduced-motion: no-preference)').matches){
+   button.querySelector('svg').animate(
+     [{transform:'scale(.8)'},{transform:active?'scale(1.23) rotate(10deg)':'scale(1.07)'},{transform:'none'}],
+     {duration:235,easing:'ease-out'});
+ }
+}
 document.addEventListener('click',e=>{
  if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientY<r.top||e.clientX>r.right||e.clientY>r.bottom)dialog.close();return}
  let b=e.target.closest('button[data-action]');if(!b)return;let {action:a,id}=b.dataset;
@@ -157,13 +166,21 @@ document.addEventListener('click',e=>{
  case 'lang':return switchLang();case 'food':return foodDetail(+id);case 'member':return memberDetail(+id);case 'pokemon':return pokeDetail(id,b.hasAttribute('data-shiny')?b.dataset.shiny==='true':undefined);
  case 'team':dialog.close();[state.island,state.mode]=id.split('-').map(Number);state.shift=0;if(state.page==='teams')page();else location.hash='teams';return;
  case 'close':return dialog.close();case 'about':return about();case 'csv':return csv();
- case 'star':toggle(memory.stars,id);b.setAttribute('aria-pressed',String(memory.stars.includes(id)));if(dialog.open||state.fav||state.dex===2)render();return;
+ case 'dex-favorites':state.dexFavorites=!state.dexFavorites;pressStar(b,state.dexFavorites);render();return;
+ case 'star':
+   toggle(memory.stars,id);pressStar(b,memory.stars.includes(id));
+   if(dialog.open||(state.page==='dex'?state.dexFavorites:state.fav))render();
+   return;
  case 'sort':state.order=state.sort===id?-state.order:id==='id'?1:-1;state.sort=id;break;
  case 'favorites':state.fav=!state.fav;break;
- case 'reset':Box.reset();state.fav=false;state.q='';state.dex=0;break;
+ case 'reset':
+   state.q='';
+   if(state.page==='dex')state.dexFavorites=false;
+   else{Box.reset();state.fav=false}
+   break;
  case 'check':toggle(memory.checks,id);break;
  case 'mode':state.shift=0;state.mode=+id;break;
- case 'shift':case 'stage':case 'track':case 'dex':state[a]=+id;break;
+ case 'shift':case 'stage':case 'track':state[a]=+id;break;
  default:return}
  toolbar();render();if(e.detail===0)document.querySelector(`button[data-action="${a}"]${id?'[data-id="'+id+'"]':''}`)?.focus({preventScroll:true})
 });

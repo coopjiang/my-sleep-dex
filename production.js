@@ -315,6 +315,43 @@
     "980": [8,7,3500,20.8,0,[[13,2,5,7],[17,0,4,7],[4,0,0,9]]], // Clodsire
   });
 
+  // pokemon.json specialty, grouped by local DEX form ID. Costumes can change
+  // specialty even when they share a National Pokédex number.
+  const specialtyById = Object.create(null);
+  for (const [label, ids] of Object.entries({
+    Berries: [
+      10, 11, 12, 19, 20, 23, 24, 25, 9001, '9001-A2', 9007, 26, 35, 36, 37, 7006, 38, 7007,
+      56, 57, 84, 85, 95, 104, 105, 9004, 152, 153, 154, 155, 156, 157, 158, 159, 160, 172,
+      173, 177, 178, 208, 215, 228, 229, 255, 256, 257, 258, 259, 260, 287, 288, 289, 333,
+      334, 353, 354, 363, 364, 365, 371, 372, 373, 393, 394, 395, 461, 517, 518, 696, 697,
+      957, 958, 959,
+    ],
+    Ingredients: [
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 50, 51, 69, 70, 71, 74, 75, 76, 83, 92, 93, 94, 113, 115,
+      122, 127, 132, 147, 148, 149, 194, 7054, 195, 225, 242, 246, 247, 248, 303, 304, 305,
+      306, 328, 329, 330, 359, 403, 404, 405, 439, 440, 442, 453, 454, 459, 460, 546, 547,
+      590, 591, 710, '710-A2', '710-A3', '710-A4', 711, '711-A2', '711-A3', '711-A4', 736,
+      737, 738, 742, 743, 759, 760, 764, 780, 845, 906, 907, 908, 909, 910, 911, 912, 913,
+      914, 974, 975, 980,
+    ],
+    Skills: [
+      9002, 27, 28, 39, 40, 52, 53, 54, 55, 58, 7045, 59, 7046, 79, 80, 81, 82, 133, 9005,
+      '9005-A2', 134, 135, 136, 150, 174, 175, 176, 179, 180, 181, 185, 196, 197, 198, 199,
+      200, 202, 213, 214, 243, 244, 245, 252, 253, 254, 280, 281, 282, 302, 311, 312, 316,
+      317, 360, 9006, 380, 381, 387, 388, 389, 390, 391, 392, 425, 426, 429, 430, 438, 447,
+      9009, 448, 462, 468, 470, 471, 475, 488, 557, 558, 627, 628, 700, 701, 702, 714, 715,
+      777, 778, 848, 849, 8001, 872, 873, 921, 922, 923,
+    ],
+    All: [151, 491],
+  })) {
+    for (const id of ids) specialtyById[id] = label;
+  }
+
+  function specialty(id) {
+    if (typeof id !== 'string' && !Number.isSafeInteger(id)) return null;
+    return specialtyById[id] ?? null;
+  }
+
   const ingredientUp = ['Modest', 'Mild', 'Rash', 'Quiet'];
   const ingredientDown = ['Impish', 'Jolly', 'Adamant', 'Careful'];
   const speedUp = ['Lonely', 'Adamant', 'Naughty', 'Brave'];
@@ -323,13 +360,13 @@
     ...ingredientUp, ...ingredientDown, ...speedUp, ...speedDown, 'Bashful', 'Docile',
     'Gentle', 'Hardy', 'Hasty', 'Lax', 'Naive', 'Quirky', 'Relaxed', 'Sassy', 'Serious',
   ]);
-  const unlocks = [10, 25, 50, 75, 100];
+  const unlocks = [10, 25, 50, 70, 80];
 
   // Expose only the unmodified species data, without projecting a personal build.
   function profile(id) {
-    const [, , seconds, rate, , pool] = species[id];
+    const [, , seconds, rate, evolutionsLeft, pool] = species[id];
     const slots = [1,2,3].map(slot => pool.filter(row => row[slot]).map(row => [row[0], row[slot]]));
-    return {seconds, rate, slots};
+    return {seconds, rate, slots, evolutionsLeft};
   }
   function options(id) {
     const pool = species[id]?.[5] ?? [];
@@ -387,5 +424,5 @@
     return { yields, counts, ingredientRate, helps };
   }
 
-  window.Production = Object.freeze({ estimate, defaults, options, skills, profile });
+  window.Production = Object.freeze({ estimate, defaults, options, skills, profile, specialty });
 })();

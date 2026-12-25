@@ -35,17 +35,16 @@ const Visual=(()=>{
      ${credit?`<small class="other-game">${credit} · <span>Preview</span></small>`:''}
    </div>`;
  }
- function tile(id,n,refs,wins){
+ function tile(id,n){
    const d=Production.defaults(id),lit=galleryShiny&&canShine(id);
-   const record=[refs.length?'Team':'',wins.length?'Ingredients':''].filter(Boolean);
    return `<div class="tile dex-tile ${lit?'gleam':''}" style="--tone:${colors[d.type-1]}">
      ${star('p'+id,n)}
      <button data-action="pokemon" data-id="${id}" aria-label="${lit?'Shiny ':''}${n}">
        <span class="dex-no">#${dexNumber(id)} ${lit?glints:''}</span>
        ${full(id,lit,'tile-art')}
        <b>${monName(id)}</b>
-       <span class="dex-icons">${sign('type',d.type,22)}${sign('berry',d.berry,22)}${skill(d.mainSkill,21)}${Box.badge(id)}</span>
-       ${lit&&source(id)?`<small>${source(id)}</small>`:record.length?`<small>${record.map(k=>`<span>${k}</span>`).join(' · ')}</small>`:''}
+       <span class="dex-icons">${sign('type',d.type,22)}${sign('berry',d.berry,22)}${skill(d.mainSkill,21)}</span>
+       ${lit&&source(id)?`<small>${source(id)}</small>`:''}
      </button>
    </div>`;
  }

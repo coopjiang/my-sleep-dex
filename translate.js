@@ -6,7 +6,7 @@ const uiText={
 'Ingredient Leaders':'食材产量榜','Compare the top Pokémon for each ingredient by daily yield.':'对比各食材在不同培养阶段的最高日产量。',
 'Island Teams':'岛屿配队','Nine islands, with fixed teams and three cooking options.':'九张地图的固定队和三类料理队。',
 'Training Plan':'培养计划','Keep track of your next evolutions and level targets.':'记录下一步进化和升级目标。',
-'Explore all 260 entries and find their saved results.':'浏览 260 个条目，查看关联的配队和食材记录。',
+'Browse all 260 entries and preview Shiny forms.':'浏览全部 260 个条目，预览 Shiny 形态。',
 'Snapshot settings and data sources':'记录设置和来源','Dec 21, 2026':'2026 年 12 月 21 日',
 'Controls':'操作','Compare with':'对比阶段','Final Evolution':'最终进化','Current':'当前','Preview':'预览','Ingredient':'食材','Change':'变化','Saved':'收藏',
 'Search ingredient or Pokémon':'搜索食材或 Pokémon','Search Pokémon':'搜索 Pokémon',
@@ -17,9 +17,8 @@ const uiText={
 'Weekly Strength':'每周 Strength','All day · No swaps':'全天固定 · 无轮换','Berry Strength':'Berry Strength','Direct Main Skill':'Main Skill 直接贡献','Featured recipes':'主要食谱',
 'Replacing Mewtwo with Vaporeon lowered Strength to 3,594,393 for the same four teammates. With Cooking ignored, Mewtwo gained 921,866 per week.':'保留其余四名队员，只把 Mewtwo 换成 Vaporeon 后，每周 Strength 降至 3,594,393。不计料理时，Mewtwo 队每周多 921,866。',
 'Island teams':'入选队伍','Names show the projected evolution. The reference number identifies a saved build.':'名称显示预览中的进化形态，编号对应配队记录里的具体个体。',
-'All 260':'全部 260','In my records':'个人记录','Star Pokémon to save them here.':'点击星标即可收藏 Pokémon。','No matching Pokémon':'没有匹配的 Pokémon',
+'Show only favorite Pokémon':'仅显示收藏的 Pokémon','Star Pokémon to save them here.':'点击星标即可收藏 Pokémon。','No matching Pokémon':'没有匹配的 Pokémon',
 'Team':'配队','Team + Ingredients':'配队及食材','Team builds':'配队个体','Ingredient leads':'食材榜首',
-'No saved teams or ingredient leads for this entry. The archive only contains the recorded winners.':'该条目没有关联的配队或食材榜首记录。这里只保存了模拟中的优胜者。',
 'Save to Pokédex favorites':'收藏到图鉴','Fixed teams':'固定队','Cooking teams':'料理队',
 'Progress saved on this device':'进度保存在当前浏览器','Progress kept for this session':'进度仅在本次访问期间有效',
 'Ingredient priorities':'食材培养顺序','Fixed team priorities':'固定队培养顺序','13-week cooking plan':'料理队 13 周培养计划','View yields':'查看产量',
@@ -38,7 +37,6 @@ function tr(s){
  if(s.startsWith('Fully Upgraded ·'))return 'Fully Upgraded · 最低 Lv. 50 · 无 Good Camp Ticket 或 Event Bonus · 起始食材为 0。'+(s.includes('Standard search')?'使用 Standard 搜索，不计料理。树果总量包含技能产生的额外树果，分项取整可能导致 1 点误差。':'使用 Light 搜索。Pot 容量 69，Meal Coverage 达到 100%。这里列出的是当周部分食谱。')+(s.includes('Random berry')?'随机树果沿用记录时的设置。':'');
  return s.replace(/^(Lv\. \d+) preview$/,'$1 预览').replace(/^Sort by (.*)$/,(_,t)=>'按'+tr(t)+'排序')
  .replace(/^(\d+) of 20 ingredients.*$/,'共 20 种食材，显示 $1 种。点开任意一行查看五档产量。')
- .replace(/^(\d+) entries\. The Pokédex.*$/,'显示 $1 个条目。图鉴也包含未出现在个人记录中的形态。')
  .replace(/^Area bonus /,'岛屿加成 ').replace(/^Same species without swaps · (.*) weekly Strength$/,'同阵容不轮换 · 每周 Strength $1')
  .replace(/^Recorded Lv\. (\d+) · (.*) · Preview Lv\. (\d+)$/,'记录 Lv. $1 · $2 · 预览 Lv. $3')
  .replace(/^(\d+) teams$/,'$1 支队伍').replace(/^(\d+ \/ \d+) done$/,'已完成 $1')
