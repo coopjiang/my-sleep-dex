@@ -7,7 +7,7 @@ global.window = global;
 let saved = null;
 global.localStorage = {getItem(){return saved},setItem(_,s){saved=s}};
 for(const file of ['dex','yields','production','img/box-art','box-store'])require('../'+file+'.js');
-const base={format:'my-sleep-dex/1',date:'2026-12-21'};
+const base={format:'my-sleep-dex/1',date:'2000-01-01'};
 const one={id:'1',level:1,nature:'Serious',skillLevel:1,subSkills:[6,7,13,2,3],ingredients:[9,12,9],stats:{yields:{9:7.4}}};
 const file=fields=>new File([JSON.stringify({...base,...fields})],'test.json');
 const parse=fields=>BoxStore.parse(JSON.stringify({...base,...fields})).data;
@@ -61,6 +61,8 @@ test('three restore points and concurrent-tab protection',()=>{
  assert.equal(BoxStore.live.inventory[1],4);
 });
 test('all mapped artwork files exist and species have editor options',()=>{
+ assert.equal(Object.hasOwn(BOX_ART,'shiny'),false);
+ assert.equal(fs.existsSync(__dirname+'/../img/shiny'),false);
  for(const [kind,d] of Object.entries(BOX_ART))for(const k of Object.keys(d))
    assert.ok(fs.existsSync(__dirname+'/../img/'+kind+'/'+k+'.webp'));
  for(const [id] of DEX)assert.equal(Production.options(id).filter(a=>a.length).length,3);

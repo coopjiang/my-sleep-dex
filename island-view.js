@@ -66,7 +66,7 @@ window.IslandView = (() => {
 
   function slots(mode,island) {
     const shift=mode.shifts[state.shift], regular=mode.shifts[0].ids;
-    const times=mode.shifts.map(s=>s.start+' – '+s.end);
+    const times=mode.shifts.map(s=>bookText(s.start)+' – '+bookText(s.end));
     const rotation=times.length>1
       ? seg(times,state.shift,'shift').replace('aria-label="shift"','aria-label="Team rotation"')
       : '<span>All day · No swaps</span>';
@@ -77,7 +77,7 @@ window.IslandView = (() => {
         return `<button type="button" data-action="member" data-id="${id}">
           <span class="iv-build">${label(id)}</span>${fresh?'<span class="iv-new">Switched in</span>':''}
           ${Visual.full(byName[p.name],false,'lineup-sprite')}
-          <span class="iv-member"><b>${p.name}</b><small>Lv. ${Math.max(50,p.level)} · ${p.nature}</small></span>
+          <span class="iv-member"><b>${p.name}</b><small>Lv. ${Math.max(50,p.level)} · ${bookText(p.nature)}</small></span>
         </button>`;
       }).join('')}</div>`;
   }
@@ -102,19 +102,20 @@ window.IslandView = (() => {
 
   function team() {
     const i=state.island, island=islands[i], m=island.modes[state.mode], fixed=!state.mode;
+    const notes=islandNotes[i][state.mode];
     drawControls(island);
     return `<article class="panel iv-panel">
       <div class="iv-heading">
         <div class="iv-name"><h2>${island.name}</h2><span>Area bonus +${island.bonus}%</span></div>
-        <div class="iv-berries">${berryRow(island)}${i>6?'<small>Berry Strength</small>':''}</div>
+        <div class="iv-berries">${berryRow(island)}${island.name.endsWith(' EX')?'<small>Berry Strength</small>':''}</div>
         <div class="iv-total"><div><small>Weekly Strength</small><strong>${fmt(m.strength)}</strong></div>
           <span>${img('img/decor/rank-master.png',32)}Master ${m.rank||ranks[i]}</span>
         </div>
       </div>
       ${slots(m,island)}
       ${fixed?breakdown(m):recipes(m)}
-      ${i===4&&fixed?'<p class="note">Replacing Mewtwo with Vaporeon lowered Strength to 3,594,393 for the same four teammates. With Cooking ignored, Mewtwo gained 921,866 per week.</p>':''}
-      <p class="muted">Fully Upgraded · Minimum Lv. 50 · No Good Camp Ticket or Event Bonus · Zero starting ingredients. ${fixed?'Standard search. Cooking ignored. Berry totals include extra berries from skills. Rounding may account for one point.':'Light search. Pot capacity 69. Meal Coverage 100%. The listed recipes are examples from the weekly plan.'}${[0,7,8].includes(i)?' Random berry selections reflect this snapshot.':''}</p>
+      ${notes.note?'<p class="note">'+bookText(notes.note)+'</p>':''}
+      <p class="muted">${bookText(notes.settings)}</p>
     </article>${Box.archive()}`;
   }
 

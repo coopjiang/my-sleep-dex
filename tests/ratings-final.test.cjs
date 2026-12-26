@@ -25,27 +25,30 @@ function final(p,id,runs){
 }
 const psychic=helper(1,'281',{mint:true,shiny:true});
 const water=helper(2,'7',{ingredients:[8,13,8],nature:'Unknown'});
-const grass=helper(3,'389');
+const lucario=helper(3,'448');
 const electric=helper(4,'25');
 const forms=[
   final(psychic,'282',[{...row('skill',50,100,4.321),verifiedMint:true,verifiedNature:'Neutral'},row('skill',70,83,3.875)]),
   final(water,'9',[{...row('ingB',50,0,12.34,false,3),verifiedNature:'Brave'},row('ingB',60,76,23.45,false,3)]),
-  final(grass,'389',[row('skill',50,21,2.345),row('skill',70,27,3.456),row('total',70,72,10000),row('total',70,88,15000,true)])
+  final(lucario,'448',[row('skill',50,21,2.345),row('skill',70,27,3.456),row('total',70,72,10000),row('total',70,88,15000,true)])
 ];
-function fixture(pokemon=[psychic,water,grass,electric],data=archive(forms),berries){
+function fixture(pokemon=[psychic,water,lucario,electric],data=archive(forms),berries){
   const events={click:[],change:[]};
   const ctx=vm.createContext({
     names,monName:id=>names[id],Production,BOX_ART,YIELDS,food:YIELDS,BoxStore:{live:{pokemon}},
     Visual:{item:()=>'',full:id=>'[art:'+id+']',skill:()=>''},ing:()=>'',icon:()=>'',blank:()=>'',q:'',
     matches(text){return text.includes(ctx.q)},toolbar(){},render(){},
-    document:{addEventListener:(k,fn)=>events[k]?.push(fn),querySelector:()=>null},
-    RATING_DATA:archive([{...grass,runs:[row('total',50,67,10234),row('total',60,66,13000)]}]),
+    document:{addEventListener:(k,fn)=>events[k]?.push(fn),querySelector:()=>null}
+  });
+  const groups={
+    RATING_DATA:archive([{...lucario,runs:[row('total',50,41,10234),row('total',60,42,13000)]}]),
     BERRY_MAX_DATA:berries||{...archive([{...electric,maxSkillLevel:7,runs:[row('total',50,12,10123,false,7)]}]),
       evolved:[{...final(electric,'26',[row('total',50,43,16789,false,7)]),maxSkillLevel:7}]},
     FINAL_RATINGS:data
-  });
+  };
   ctx.window=ctx;
   for(const file of ['translate','ratings-view','ratings','box'])vm.runInContext(read(file+'.js'),ctx);
+  ctx.applyPrivateRatings(groups);
   ctx.localize=()=>{}; // tr() runs against the actual dictionary without a document tree.
   const change=(key,value)=>{
     const id=key==='sort'?'bx-order':'';
@@ -62,13 +65,13 @@ function fixture(pokemon=[psychic,water,grass,electric],data=archive(forms),berr
     for(const fn of events.change)fn({target});
     return root.innerHTML;
   };
-  return {ctx,change,press,detail,ratings:ctx.Ratings,view:ctx.Box.view};
+  return {ctx,groups,events,change,press,detail,ratings:ctx.Ratings,view:ctx.Box.view};
 }
 
 test('final projections bind to the original ordered build and keep both Box layouts searchable',()=>{
   const {ctx,view,press,ratings,change}=fixture(),before=JSON.stringify(ctx.BoxStore.live);
   assert.equal(ratings.entry(psychic).record.id,'282');
-  assert.equal(ratings.entry(grass).record.evolvedId,undefined);
+  assert.equal(ratings.entry(lucario).record.evolvedId,undefined);
   assert.equal(ratings.entry(electric).row.pr,12);
   change('berryMode','evolved');
   assert.equal(ratings.entry(electric).row.pr,43);
@@ -82,14 +85,15 @@ test('final projections bind to the original ordered build and keep both Box lay
     for(const q of ['#001','Kirlia','Gardevoir']){
       ctx.q=q;
       const html=view();
-      assert.match(html,/Nº 001/);
+      assert.match(html,/data-box="detail" data-i="0"/);
+      assert.doesNotMatch(html,/Nº \d+/);
       assert.match(html,/→ Gardevoir/);
       assert.match(html,/MAX 6/);
       assert.match(html,/aria-label="PR 100"/);
-      assert.doesNotMatch(html,/undefined|NaN|Torterra/);
+      assert.doesNotMatch(html,/undefined|NaN|Lucario/);
     }
     ctx.q='#003';
-    assert.doesNotMatch(view(),/→ Torterra/);
+    assert.doesNotMatch(view(),/→ Lucario/);
   }
   ctx.q='';
   press('level','now');
@@ -107,40 +111,40 @@ test('sparse final observations, PR zero, legacy Box ratings and the Favorite fi
     change('sort','prasc');assert.deepEqual(ids(),[1,3,2,0]);
   }
   change('metric','total');
-  assert.equal(ratings.entry(grass).row,undefined);
-  assert.doesNotMatch(ratings.ratingInfo(grass),/data-section="(own|best)"/);
-  assert.match(detail('finalMode','box'),/aria-label="PR 67"/);
-  assert.doesNotMatch(detail('finalMode','final'),/aria-label="PR 67"/);
+  assert.equal(ratings.entry(lucario).row,undefined);
+  assert.doesNotMatch(ratings.ratingInfo(lucario),/data-section="(own|best)"/);
+  assert.match(detail('finalMode','box'),/aria-label="PR 41"/);
+  assert.doesNotMatch(detail('finalMode','final'),/aria-label="PR 41"/);
   change('condition','exact');assert.deepEqual(ids(),[3]);
   change('condition','missing');assert.deepEqual(ids(),[0,1,2]);
   change('finalMode','box');
-  assert.equal(ratings.entry(grass).row.pr,67);
+  assert.equal(ratings.entry(lucario).row.pr,41);
   assert.equal(ratings.entry(electric).row.pr,12);
   change('finalMode','final');change('condition','exact');
   press('level','70');press('fav');
-  assert.equal(ratings.entry(grass).row.pr,88);
-  assert.equal(ratings.score(ratings.entry(grass),'prgain'),16);
-  assert.equal(ratings.score(ratings.entry(grass),'gain'),5000);
+  assert.equal(ratings.entry(lucario).row.pr,88);
+  assert.equal(ratings.score(ratings.entry(lucario),'prgain'),16);
+  assert.equal(ratings.score(ratings.entry(lucario),'gain'),5000);
   change('metric','skill');
-  assert.equal(ratings.entry(grass).fav,false);
-  assert.equal(ratings.entry(grass).row.pr,27);
+  assert.equal(ratings.entry(lucario).fav,false);
+  assert.equal(ratings.entry(lucario).row.pr,27);
   assert.doesNotMatch(view(),/data-pr-fav/);
   press('level','60');
-  assert.equal(ratings.entry(grass).row,undefined);
-  assert.match(ratings.ratingInfo(grass),/value="60" selected/);
-  assert.doesNotMatch(ratings.ratingInfo(grass),/data-section="best"/);
+  assert.equal(ratings.entry(lucario).row,undefined);
+  assert.match(ratings.ratingInfo(lucario),/value="60" selected/);
+  assert.doesNotMatch(ratings.ratingInfo(lucario),/data-section="best"/);
 });
 
 test('skill guidance follows the selected profile inside a dialog without changing the Box filter',()=>{
-  const {ratings,detail,change,ctx}=fixture([grass]);
+  const {ratings,detail,change,ctx}=fixture([lucario]);
   change('metric','total');change('finalMode','box');
-  const first=ratings.ratingInfo(grass),advice={outerHTML:ratings.guidance(grass)};
-  assert.match(first,/value="box" selected>Torterra · Main Skill Lv\. 1/);
+  const first=ratings.ratingInfo(lucario),advice={outerHTML:ratings.guidance(lucario)};
+  assert.match(first,/value="box" selected>Lucario · Main Skill Lv\. 1/);
   assert.match(advice.outerHTML,/Box ratings use the saved Main Skill level\./);
   assert.doesNotMatch(advice.outerHTML,/MAX/);
-  assert.match(detail('finalMode','final',advice),/value="final" selected>Torterra · Final · Main Skill MAX 6/);
+  assert.match(detail('finalMode','final',advice),/value="final" selected>Lucario · Final · Main Skill MAX 6/);
   assert.match(advice.outerHTML,/Main Skill MAX/);
-  assert.doesNotMatch(ratings.guidance(grass),/MAX/);
+  assert.doesNotMatch(ratings.guidance(lucario),/MAX/);
   detail('finalMode','box',advice);
   assert.doesNotMatch(advice.outerHTML,/MAX/);
   vm.runInContext("lang='zh'",ctx);
@@ -149,9 +153,9 @@ test('skill guidance follows the selected profile inside a dialog without changi
 
 test('RaenonX Total strength units translate in details and retain their exact CSV spelling',()=>{
   const observed={...row('total',50,31,500),unit:'Total strength'};
-  const {ratings,change,ctx}=fixture([grass],archive([final(grass,'389',[observed])]));
+  const {ratings,change,ctx}=fixture([lucario],archive([final(lucario,'448',[observed])]));
   change('metric','total');
-  assert.match(ratings.ratingInfo(grass),/<b>Total strength<\/b>/);
+  assert.match(ratings.ratingInfo(lucario),/<b>Total strength<\/b>/);
   assert.equal(ctx.tr(observed.unit),'Total strength');
   const csv=ratings.csv();
   vm.runInContext("lang='zh'",ctx);
@@ -176,14 +180,14 @@ test('zero percentiles stay measured across specialties, while null and absent P
   const incomplete=helper(5,'281',{shiny:true});
   const records=[
     final(incomplete,'282',[row('skill',50,null,1)]),
-    final(grass,'389',[row('skill',50,undefined,1)]),
+    final(lucario,'448',[row('skill',50,undefined,1)]),
     final(psychic,'282',[row('skill',50,0,1)]),
     final(water,'9',[row('ingB',50,0,1,false,3)])
   ];
   const zero=row('total',50,0,1234,false,7);
   const berries={...archive([{...electric,maxSkillLevel:7,runs:[zero,row('total',50,null,2020,true,7)]}]),
     evolved:[final(electric,'26',[zero])]};
-  const {ratings,ctx,view,change,press}=fixture([incomplete,grass,psychic,water,electric],archive(records),berries);
+  const {ratings,ctx,view,change,press}=fixture([incomplete,lucario,psychic,water,electric],archive(records),berries);
   const ids=()=>Array.from(view().matchAll(/data-box="detail" data-i="(\d+)"/g),m=>+m[1]);
   for(const lang of ['en','zh']){
     vm.runInContext("lang='"+lang+"'",ctx);
@@ -271,7 +275,7 @@ test('Skills show the measured MAX, verified Mint, bilingual guidance and no imp
 test('Halloween forms and distinct builds stay separate, including Mint search in both languages',()=>{
   const purple=helper(1,'9005-A2'),orange=helper(2,'9005');
   const other=helper(3,'9005',{subSkills:[15,2,6,8,9]});
-  const minted=helper(4,'715',{nature:'Naive',mint:true});
+  const minted=helper(4,'196',{nature:'Calm',mint:true});
   const list=[purple,orange,other,minted];
   const runs=list.map((p,i)=>final(p,p.id,[{...row('skill',50,20+i,1),verifiedNature:p.mint?'Neutral':p.nature,verifiedMint:p.mint}]));
   const {ctx,view,press,ratings}=fixture(list,archive(runs));
@@ -289,10 +293,11 @@ test('Halloween forms and distinct builds stay separate, including Mint search i
         assert.ok(page.includes(layout==='cards'?'img/dex/'+p.id+'.webp':'[art:'+p.id+']'));
         assert.ok(page.includes('aria-label="PR '+(20+i)+'"'));
       });
-      for(const q of ['Naive','Neutral','Mint','薄荷']){
+      for(const q of ['Calm','Neutral','Mint','薄荷']){
         ctx.q=q;
         const page=view();
-        assert.match(page,/Nº 004/);
+        assert.match(page,/data-box="detail" data-i="3"/);
+        assert.doesNotMatch(page,/Nº \d+/);
         assert.match(page,/Neutralizing Mint/);
         assert.doesNotMatch(page,/Eevee/);
       }
@@ -301,14 +306,14 @@ test('Halloween forms and distinct builds stay separate, including Mint search i
   const csv=ratings.csv();
   assert.ok(csv.includes('"1","Eevee (Halloween) (Purple)"'));
   for(const no of [2,3])assert.ok(csv.includes('"'+no+'","Eevee (Halloween) (Orange)"'));
-  const line=csv.split('\r\n').find(s=>s.startsWith('"4","Noivern"'));
-  assert.ok(line.includes('"Neutral"')&&line.endsWith('"true","0","Naive"'));
+  const line=csv.split('\r\n').find(s=>s.startsWith('"4","Espeon"'));
+  assert.ok(line.includes('"Neutral"')&&line.endsWith('"true","0","Calm"'));
 });
 
 test('single-level strength settings never borrow a missing level, condition or legacy PR',()=>{
-  const latias=helper(6,'380');
-  const sample=final(latias,'380',[row('total',50,10,123),row('total',70,20,222),row('total',70,30,234,true)]);
-  const {ratings,view,press,change}=fixture([latias,grass],archive([sample,forms[2]]));
+  const jolteon=helper(6,'135');
+  const sample=final(jolteon,'135',[row('total',50,10,123),row('total',70,20,222),row('total',70,30,234,true)]);
+  const {ratings,view,press,change}=fixture([jolteon,lucario],archive([sample,forms[2]]));
   const ids=()=>Array.from(view().matchAll(/data-box="detail" data-i="(\d+)"/g),m=>+m[1]);
   change('metric','total');change('sort','order');
   for(const [level,fav,expected] of [['50',false,[0]],['50',true,[]],['70',false,[0,1]],['70',true,[0,1]]]){
@@ -316,7 +321,7 @@ test('single-level strength settings never borrow a missing level, condition or 
     if(fav)press('fav');
     change('condition','exact');assert.deepEqual(ids(),expected);
     change('condition','missing');assert.deepEqual(ids(),[0,1].filter(n=>!expected.includes(n)));
-    for(const [i,p] of [latias,grass].entries()){
+    for(const [i,p] of [jolteon,lucario].entries()){
       const item=ratings.entry(p);
       assert.equal(!!item.row,expected.includes(i));
       assert.equal(ratings.ratingInfo(p).includes('data-section="best"'),expected.includes(i));
@@ -324,11 +329,11 @@ test('single-level strength settings never borrow a missing level, condition or 
     }
     if(fav)press('fav');
   }
-  const measured=ratings.csv().split('\r\n').filter(line=>/^"\d+","(?:Torterra|Latias)"/.test(line)&&line.includes('Final Evolution · MAX')&&line.includes('"Total Strength"'));
+  const measured=ratings.csv().split('\r\n').filter(line=>/^"\d+","(?:Lucario|Jolteon)"/.test(line)&&line.includes('Final Evolution · MAX')&&line.includes('"Total Strength"'));
   assert.equal(measured.length,5);
   const at50=measured.filter(line=>line.includes('"50","Total Strength"'));
   assert.equal(at50.length,1);
-  assert.match(at50[0],/^"6","Latias".*"Total Strength","None"/);
+  assert.match(at50[0],/^"6","Jolteon".*"Total Strength","None"/);
 });
 
 test('rating guide exposes the whole CSV as a native link until the dialog closes',async()=>{
@@ -374,18 +379,15 @@ test('CSV distinguishes natural and MAX builds, keeps both forms and never synth
   assert.equal(natural['Peak Main Skill Lv.'],'4');
   assert.equal(natural.PR,'0');
   assert.equal(natural.Sample,'2');
-  assert.equal(measured.filter(r=>r.Pokémon==='Torterra'&&r.Metric==='Total Strength'&&r.Level==='50').length,0);
+  assert.equal(measured.filter(r=>r.Pokémon==='Lucario'&&r.Metric==='Total Strength'&&r.Level==='50').length,0);
   const favorite=measured.find(r=>r['Favorite Berry']!=='None');
-  assert.equal(favorite['Favorite Berry'],'Figy Berry');
+  assert.equal(favorite['Favorite Berry'],'Cheri Berry');
   assert.equal(favorite['Active Sub Skills'].split(' / ').length,4);
   assert.equal(JSON.parse(favorite.Settings).mainSkillMode,'max');
 });
 
-const output=path.resolve(__dirname,'../v2-ratings.js');
-if(fs.existsSync(output))test('generated final ratings round-trip through the site with exact forms, levels and conditions',()=>{
-  const saved={};
-  vm.runInNewContext(fs.readFileSync(output,'utf8'),{window:saved});
-  const data=saved.FINAL_RATINGS;
+test('synthetic final ratings round-trip with exact forms, levels and conditions',()=>{
+  const data=archive(forms.map(r=>({...r,runs:r.runs.map(run=>run.metric==='ingB'?{...run,targetFood:r.foods[1]}:run)})));
   const {ratings,change,press}=fixture(data.records,data);
   const seen=new Set();
   for(const p of data.records){
@@ -411,4 +413,180 @@ if(fs.existsSync(output))test('generated final ratings round-trip through the si
     }
   }
   assert.equal(ratings.csvRowCount,seen.size+4); // two Box and two Berries observations from fixture()
+});
+
+test('pair, disconnect and pair again replace private data without stale indexes or duplicate controls',()=>{
+  const {ctx,events,groups,ratings,view,press,change,detail}=fixture();
+  const original=ratings.csv(),listeners=[events.click.length,events.change.length];
+  const payload=JSON.stringify(groups),box=JSON.stringify(ctx.BoxStore.live);
+  assert.ok(ratings.csvRowCount>0);
+  assert.equal(ctx.RATING_DATA,undefined);
+  assert.equal(ctx.BERRY_MAX_DATA,undefined);
+  assert.equal(ctx.FINAL_RATINGS,undefined);
+  press('layout','compact');
+  assert.match(ratings.ratingInfo(psychic),/Gardevoir/);
+  assert.ok(detail('level','70'));
+  assert.equal(ctx.applyPrivateRatings(null),ratings);
+  assert.equal(ratings.csvRowCount,0);
+  assert.equal(ratings.csv().split('\r\n').length,1);
+  assert.equal(ratings.preview(),false);
+  assert.equal(ratings.match(psychic,'final'),undefined);
+  assert.equal(detail('level','50'),undefined);
+  assert.equal(ratings.ratingInfo(psychic),'');
+  assert.doesNotMatch(view(),/data-pr-guide|Gardevoir|data-pr-key|MAX |rv-donut|undefined|NaN/);
+  assert.match(view(),/Kirlia/);
+  assert.equal(ratings.isCompact(),true);
+  ctx.applyPrivateRatings({FINAL_RATINGS:archive([forms[1]])});
+  assert.equal(ratings.csvRowCount,2);
+  assert.equal(ratings.entry(psychic).row,undefined);
+  assert.equal(ratings.entry(water).row.pr,0);
+  assert.doesNotMatch(ratings.csv(),/Gardevoir|Typhlosion|Lucario/);
+  ctx.applyPrivateRatings(groups);
+  assert.equal(ratings.csv(),original);
+  assert.deepEqual([events.click.length,events.change.length],listeners);
+  change('metric','total');
+  press('level','70');
+  press('fav');
+  assert.equal(ratings.entry(lucario).fav,true);
+  assert.equal(ratings.entry(lucario).row.pr,88);
+  assert.equal(JSON.stringify(groups),payload);
+  assert.equal(JSON.stringify(ctx.BoxStore.live),box);
+});
+
+test('disconnect immediately revokes an outstanding export and clears translated detail labels',()=>{
+  const {ctx,ratings,press}=fixture();
+  const revoked=[];
+  const link={removeAttribute(k){delete this[k]}};
+  let close;
+  ctx.Blob=Blob;
+  ctx.URL={createObjectURL:()=> 'blob:temporary',revokeObjectURL:url=>revoked.push(url)};
+  ctx.show=()=>{};
+  ctx.dialog={querySelector:()=>link,addEventListener:(_,fn)=>{close=fn}};
+  const privateLabel='Gardevoir · Final · Main Skill MAX 6';
+  vm.runInContext("lang='zh'",ctx);
+  ratings.ratingInfo(psychic);
+  assert.notEqual(ctx.tr(privateLabel),privateLabel);
+  press('guide');
+  assert.equal(link.href,'blob:temporary');
+  ctx.applyPrivateRatings(null);
+  assert.equal(ctx.tr(privateLabel),privateLabel);
+  assert.equal(ctx.tr('Intra-Species'),'同种族');
+  assert.equal(link.href,undefined);
+  close();
+  assert.deepEqual(revoked,['blob:temporary']);
+});
+
+test('invalid projections cannot inject markup or partially replace active ratings',()=>{
+  const {ctx,ratings,groups}=fixture();
+  const before=ratings.csv();
+  for(const patch of [
+    {evolvedId:'../unexpected'},{maxSkillLevel:'<b>bad</b>'},{no:'123"'},
+    {runs:[{...forms[0].runs[0],verifiedNature:'<img>'}]},
+    {runs:[{...forms[0].runs[0],skillLevel:'</span>'}]}
+  ]){
+    const next={...groups,FINAL_RATINGS:archive([{...forms[0],...patch}])};
+    assert.throws(()=>ctx.applyPrivateRatings(next),/^Error: invalid$/);
+    assert.equal(ratings.csv(),before);
+  }
+});
+
+test('only unique, verified MAX skill projections survive a change in natural Main Skill level',()=>{
+  const withModes=records=>({...archive(records),settings:{mainSkillMode:{Skills:'max',Ingredients:'natural_after_evolution'}}});
+  const changed={...lucario,skillLevel:3},farmer={...water,skillLevel:3};
+  const data=withModes(forms),original=JSON.stringify(data);
+  const {ratings,change,press,view}=fixture([farmer,changed],data);
+  const csv=ratings.csv();
+  assert.equal(ratings.entry(changed).row,forms[2].runs[0]);
+  assert.equal(ratings.match(changed,'box'),undefined);
+  assert.equal(ratings.match(farmer,'final'),undefined);
+  for(const layout of ['cards','compact']){
+    press('layout',layout);
+    assert.match(view(),/aria-label="PR 21"/);
+  }
+  change('metric','total');
+  assert.equal(ratings.entry(changed).row,undefined);
+  press('level','70');press('fav');
+  assert.equal(ratings.entry(changed).row,forms[2].runs[3]);
+  change('finalMode','box');
+  assert.equal(ratings.entry(changed).record,undefined);
+  assert.equal(ratings.csv(),csv);
+  assert.equal(JSON.stringify(data),original);
+  assert.equal(changed.skillLevel,3);
+  // A naturally measured group stays strict even if a cap was supplied by mistake.
+  const mislabeled={...forms[1],maxSkillLevel:3};
+  assert.equal(fixture([farmer],withModes([mislabeled])).ratings.match(farmer,'final'),undefined);
+});
+
+test('a MAX fallback rejects mixed observations, ambiguous profiles and unrelated changes',()=>{
+  const original=forms[0],p={...psychic,skillLevel:4};
+  const withMax=records=>({...archive(records),settings:{mainSkillMode:{Skills:'max'}}});
+  const find=(candidate,records=[original],box=[candidate])=>fixture(box,withMax(records)).ratings.match(candidate,'final');
+  assert.equal(find(p).id,original.evolvedId);
+  assert.equal(find(p,[original,{...original,no:99,skillLevel:2}]),undefined);
+  assert.equal(find(p,[original],[{...p,skillLevel:5},p]),undefined);
+  assert.equal(fixture([p],archive([original])).ratings.match(p,'final'),undefined);
+  for(const patch of [{skillLevel:5},{skillLevel:undefined},{pr:null},{value:undefined}]){
+    const mixed={...original,runs:[original.runs[0],{...original.runs[1],...patch}]};
+    assert.equal(find(p,[mixed]),undefined);
+  }
+  for(const patch of [{level:p.level+1},{id:'282'},{shiny:false},{mint:false},{nature:'Modest'},
+      {ribbon:1},{mainSkill:2},{berry:8},{type:8},{skillLevel:99},{ingredients:[...p.ingredients].reverse()},
+      {subSkills:[15,2,6,8,9]}]){
+    assert.equal(find({...p,...patch}),undefined,Object.keys(patch)[0]);
+  }
+});
+
+// Exercise the shipped controls against synthetic helpers and the same rating module.
+function roster(){
+ const {ctx,groups,events,view}=fixture([psychic,water,lucario,electric,helper(5,'151')]);
+ const nodes={'h1':{},'#lead':{},'#query':{}};
+ const sheet={open:false,addEventListener(){},showModal(){this.open=true},close(){this.open=false},replaceChildren(){this.innerHTML=''}};
+ ctx.document.getElementById=()=>sheet;
+ Object.assign(ctx,{tools:{querySelector:()=>null},$:key=>nodes[key],addEventListener(){},state:{page:'box',q:''},
+    normalize:s=>s.toLowerCase(),toolbar:()=>ctx.Box.toolbar(),location:{hash:'#box'}});
+ ctx.BoxStore.live.candy=[{family:['25','26'],count:42}];
+ ctx.Visual.dexNumber=id=>String(id).padStart(4,'0');
+ vm.runInContext(read('box-ui.js'),ctx);
+ const press=(cx,v='')=>events.click.at(-1)({target:{closest:()=>({dataset:{cx,v}})}});
+ ctx.toolbar();
+ return {ctx,groups,sheet,press,view,ids:()=>Array.from(view().matchAll(/class="cx-card" data-i="(\d+)"/g),m=>+m[1])};
+}
+test('Specialties and Shiny combine independently and no personal number appears on cards',()=>{
+ const {ctx,press,view,ids}=roster();
+ assert.equal((ctx.tools.innerHTML.match(/data-cx="spec"/g)||[]).length,4);
+ assert.equal((ctx.tools.innerHTML.match(/img\/specialty\//g)||[]).length,4);
+ assert.doesNotMatch(view(),/Nº|Box \d+/);
+ assert.match(view(),/class="cx-candy"[^>]*>42/);
+ assert.match(view(),/class="cx-talents".*class="cx-nature"/);
+ press('spec','Skills');
+ assert.deepEqual(ids(),[0,2]);
+ press('shiny');
+ assert.deepEqual(ids(),[0]);
+ press('spec','Ingredients');
+ assert.deepEqual(ids(),[]);
+ press('shiny');
+ assert.deepEqual(ids(),[1]);
+ press('spec','All');
+ assert.deepEqual(ids(),[4]);
+ press('spec','Berries');
+ assert.deepEqual(ids(),[3]);
+ press('spec','Berries');
+ assert.equal(ids().length,5);
+});
+test('Combined berry selector, projected Dex order and archive lock',()=>{
+ const {ctx,press,view,sheet,ids,groups}=roster();
+ press('filter');
+ assert.equal((sheet.innerHTML.match(/data-cx="berry"/g)||[]).length,18);
+ for(let n=1;n<=18;n++)assert.ok(sheet.innerHTML.includes('img/berry/'+n+'.webp" alt="" width="27" height="27"><img src="img/type/'+n+'.webp'));
+ assert.doesNotMatch(sheet.innerHTML,/data-cx="type"/);
+ sheet.close();
+ press('sort');press('order','dex');
+ assert.deepEqual(ids(),[1,3,4,0,2]);
+ press('order','pr');
+ assert.match(view(),/Gardevoir/);
+ ctx.applyPrivateRatings(null);
+ assert.doesNotMatch(view(),/Gardevoir|rv-donut/);
+ ctx.applyPrivateRatings(groups);
+ assert.match(view(),/Gardevoir/);
+ assert.equal(ids()[0],0);
 });

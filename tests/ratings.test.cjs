@@ -1,4 +1,4 @@
-// Offline sample checks. Run with node --test tests/ratings.test.cjs.
+// Procedural test data only. No dependency on a player archive.
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -7,19 +7,50 @@ const vm=require('node:vm');
 global.window=global;
 global.uiText={};
 global.document={addEventListener(){}};
-for(const name of ['img/box-art','yields','ratings-data','ratings-view','ratings'])require('../'+name+'.js');
+for(const name of ['dex','production','img/box-art','yields','ratings-view','ratings'])require('../'+name+'.js');
 
-const {records,settings}=RATING_DATA;
-const original={Feraligatr:27,Pikachu:79,Sceptile:22};
-const sample=name=>records.find(record=>record.no===original[name]&&record.name===name);
-const pick=(record,level,metric='total',fav=false)=>RatingView.run(record,{level,metric,fav});
+const names=Object.fromEntries(DEX);
 const levels=[10,25,30,50,60];
 const skillUnlocks=[10,25,50,70,80];
+const settings={pool:'Intra-Species',map:'Test map',area:null,event:'Sample',camp:true,
+  fullySeeded:false,upgradeSelf:false,lockedGold:1,additionalHelpingBonus:2};
+const original={Meganium:1,Cyndaquil:2,Lucario:3};
+function helper(no,id,level,options={}){
+  const p={no,id,name:names[id],level,...Production.defaults(id),nature:'Brave',mint:false,shiny:false,ribbon:0,
+    skillLevel:1,subSkills:[8,3,12,6,9],...options};
+  return {...p,foods:p.ingredients.map(i=>YIELDS[i-1].name),runs:[]};
+}
+function observation(metric,level,pr,value,fav=false){
+  return {level,metric,pr,value,fav,peak:2*value,pool:'1000',rank:String((100-pr)*10+1),
+    bestNature:'Docile',bestSkillLevel:4,bestSkills:skillUnlocks.flatMap((unlock,i)=>unlock>level?[]:[BOX_ART.subSkill[i+1]]),
+    bestFoods:[1,30,60].flatMap((unlock,i)=>unlock>level?[]:[YIELDS[i].name])};
+}
+const records=[helper(1,'154',25),helper(2,'155',18),helper(3,'448',60),helper(4,'135',20),
+  helper(5,'546',20,{ingredients:[20,20,12]}),helper(6,'8',20),helper(7,'10',20)];
+for(const p of records){
+  for(const level of p.no<=3?[...levels,70]:[50,60,70]){
+    const pr=40+p.no*2+level/5;
+    const base=(100+p.no)*level;
+    for(const fav of p.no<=3?[false,true]:[false]){
+      const total=observation('total',level,pr+(fav?10:0),base*(fav?2:1),fav);
+      if(p.no===2&&level<70)total.alt={from:BOX_ART.subSkill[8],to:BOX_ART.subSkill[7],slot:0,
+        pr:total.pr-3,value:total.value-20,pool:total.pool,rank:'900'};
+      p.runs.push(total);
+      if(p.no===1&&level<70)p.runs.push(observation('berry',level,pr,level*(fav?4:2),fav));
+    }
+    if([3,4].includes(p.no)&&level<70)p.runs.push(observation('skill',level,level/5+p.no,level/20));
+  }
+}
+records[1].boxNow={level:18,off:1200,on:2000,berryOff:800,berryOn:1600,source:'https://example.invalid/en/team/box'};
+const RATING_DATA={date:'2031-01-01',source:'https://example.invalid/en/rating',settings,records};
+applyPrivateRatings({RATING_DATA});
+const sample=name=>records.find(record=>record.no===original[name]&&record.name===name);
+const pick=(record,level,metric='total',fav=false)=>RatingView.run(record,{level,metric,fav});
 
 test('the original cohort retains its five-level baseline, including both Berry settings and skill swaps',()=>{
   assert.deepEqual(
     [settings.pool,settings.map,settings.area,settings.event,settings.camp,settings.fullySeeded,settings.upgradeSelf,settings.lockedGold,settings.additionalHelpingBonus],
-    ['Intra-Species','Normal',null,'Base',false,false,false,0,0]
+    ['Intra-Species','Test map',null,'Sample',true,false,false,1,2]
   );
   const runs=[];
   for(const name of Object.keys(original)){
@@ -28,9 +59,9 @@ test('the original cohort retains its five-level baseline, including both Berry 
     for(const level of levels){
       for(const favorite of [false,true]){
         runs.push(pick(record,level,'total',favorite));
-        if(name==='Feraligatr')runs.push(pick(record,level,'berry',favorite));
+        if(name==='Meganium')runs.push(pick(record,level,'berry',favorite));
       }
-      if(name==='Sceptile')runs.push(pick(record,level,'skill'));
+      if(name==='Lucario')runs.push(pick(record,level,'skill'));
     }
   }
   assert.ok(runs.every(Boolean));
@@ -67,47 +98,47 @@ test('saved ratings may be sparse but each observation is unique, complete and l
   }
 });
 
-test('Feraligatr keeps its Berry Strength PR when Favorite Berry doubles production strength',()=>{
-  const feraligatr=sample('Feraligatr');
+test('Meganium keeps its Berry Strength PR when Favorite Berry doubles production strength',()=>{
+  const meganium=sample('Meganium');
   for(const level of levels){
-    const regular=pick(feraligatr,level,'berry'),favorite=pick(feraligatr,level,'berry',true);
+    const regular=pick(meganium,level,'berry'),favorite=pick(meganium,level,'berry',true);
     assert.ok(regular&&favorite,'Lv. '+level);
     assert.equal(regular.pr,favorite.pr);
     // The source rounds each displayed value independently to two places.
     for(const key of ['value','peak'])assert.ok(Math.abs(favorite[key]-2*regular[key])<.02,'Lv. '+level+' '+key);
   }
-  assert.equal(feraligatr.level,25);
-  assert.equal(pick(feraligatr,'now').pr,94);
-  assert.equal(pick(feraligatr,'now','total',true).pr,97);
+  assert.equal(meganium.level,25);
+  assert.equal(pick(meganium,'now').pr,47);
+  assert.equal(pick(meganium,'now','total',true).pr,57);
 });
 
-test('Pikachu compares both Lv. 50 builds under each Berry setting without applying the swap',()=>{
-  const pikachu=sample('Pikachu');
+test('Cyndaquil compares both Lv. 50 builds under each Berry setting without applying the swap',()=>{
+  const cyndaquil=sample('Cyndaquil');
   const values=[];
   for(const fav of [false,true]){
     for(const level of levels){
-      const {alt}=pick(pikachu,level,'total',fav);
+      const {alt}=pick(cyndaquil,level,'total',fav);
       assert.deepEqual([alt.from,alt.to,alt.slot],['Berry Finding S','Helping Speed M',0]);
-      assert.equal(BOX_ART.subSkill[pikachu.subSkills[alt.slot]],alt.from);
+      assert.equal(BOX_ART.subSkill[cyndaquil.subSkills[alt.slot]],alt.from);
     }
-    const row=pick(pikachu,50,'total',fav);
+    const row=pick(cyndaquil,50,'total',fav);
     values.push([row.pr,row.value,row.alt.pr,row.alt.value]);
   }
-  assert.deepEqual(values,[[95,20555.62,79,17174.95],[96,38480.46,81,31179.31]]);
-  assert.equal(pikachu.level,15);
-  const {level,off,on,berryOff,berryOn}=pikachu.boxNow;
-  assert.deepEqual([level,off,on,berryOff,berryOn],[15,8743,15932,7189,14378]);
+  assert.deepEqual(values,[[54,5100,51,5080],[64,10200,61,10180]]);
+  assert.equal(cyndaquil.level,18);
+  const {level,off,on,berryOff,berryOn}=cyndaquil.boxNow;
+  assert.deepEqual([level,off,on,berryOff,berryOn],[18,1200,2000,800,1600]);
   assert.equal(on-off,berryOn-berryOff);
-  for(const level of ['now',15,'15'])for(const fav of [false,true])assert.equal(pick(pikachu,level,'total',fav),undefined);
+  for(const level of ['now',18,'18'])for(const fav of [false,true])assert.equal(pick(cyndaquil,level,'total',fav),undefined);
 });
 
-test('Sceptile skill count is independent of Total Strength and one-sided samples stay one-sided',()=>{
-  const sceptile=sample('Sceptile');
-  const skills=pick(sceptile,50,'skill');
-  assert.deepEqual([skills.pr,skills.value,skills.peak],[2,2.538,5.186]);
-  assert.equal(pick(sceptile,50,'total').pr,78);
-  assert.equal(pick(sceptile,'now','skill').pr,2);
-  const single={...sceptile,runs:[skills]};
+test('Lucario skill count is independent of Total Strength and one-sided samples stay one-sided',()=>{
+  const lucario=sample('Lucario');
+  const skills=pick(lucario,50,'skill');
+  assert.deepEqual([skills.pr,skills.value,skills.peak],[13,2.5,5]);
+  assert.equal(pick(lucario,50,'total').pr,56);
+  assert.equal(pick(lucario,'now','skill').pr,15);
+  const single={...lucario,runs:[skills]};
   assert.equal(pick(single,50,'skill',true),undefined);
   assert.equal(pick(single,51,'skill'),undefined);
   assert.equal(pick(single,50,'total'),undefined);
@@ -115,7 +146,7 @@ test('Sceptile skill count is independent of Total Strength and one-sided sample
 });
 
 test('Box matching depends on the build, not its position, and never borrows a neighboring level',()=>{
-  const {runs,no,...helper}=sample('Feraligatr');
+  const {runs,no,...helper}=sample('Meganium');
   assert.equal(Ratings.match({...helper,no:999}).no,no);
   for(const [field,value] of Object.entries({
     id:'25',nature:'Serious',mint:true,shiny:true,ribbon:1,mainSkill:1,skillLevel:4,
@@ -125,17 +156,17 @@ test('Box matching depends on the build, not its position, and never borrows a n
   }
   const changed=Ratings.match({...helper,level:26});
   assert.equal(pick(changed,'now'),undefined);
-  assert.equal(pick(changed,50).pr,97);
+  assert.equal(pick(changed,50).pr,52);
   assert.equal(Ratings.match(helper).runs.length,runs.length);
 });
 
 test('daily Box observations remain separate from PR and do not follow a new level',()=>{
-  const p=sample('Pikachu');
+  const p=sample('Cyndaquil');
   const now=Ratings.match(p);
-  assert.equal(RatingView.boxValue(now,{level:'now',metric:'total',fav:true}),15932);
-  assert.equal(RatingView.boxValue(now,{level:'now',metric:'berry',fav:false}),7189);
+  assert.equal(RatingView.boxValue(now,{level:'now',metric:'total',fav:true}),2000);
+  assert.equal(RatingView.boxValue(now,{level:'now',metric:'berry',fav:false}),800);
   assert.equal(RatingView.boxValue(now,{level:25,metric:'total',fav:true}),undefined);
-  assert.equal(RatingView.boxValue(Ratings.match({...p,level:16}),{level:'now',metric:'total',fav:true}),undefined);
+  assert.equal(RatingView.boxValue(Ratings.match({...p,level:19}),{level:'now',metric:'total',fav:true}),undefined);
   assert.equal(RatingView.boxValue(now,{level:'now',metric:'skill'}),undefined);
 });
 
@@ -188,11 +219,11 @@ test('level-specific cards and expandable peak builds use the selected level and
       }
     }
   }
-  const p=sample('Pikachu');
+  const p=sample('Cyndaquil');
   const none={...p,runs:[pick(p,50)]};
   assert.match(RatingView.card(none,{level:70}),/aria-label="PR —"/);
   assert.doesNotMatch(RatingView.detail(none,{level:70}),/data-section="best"/);
-  assert.match(RatingView.card(none,{level:'now'}),/8,743/);
+  assert.match(RatingView.card(none,{level:'now'}),/1,200/);
   assert.match(RatingView.card(none,{level:'now'}),/aria-label="PR —"/);
 });
 
@@ -200,7 +231,7 @@ test('level-specific cards and expandable peak builds use the selected level and
 function boxFixture(pokemon,archive=records,maxData){
   const events={change:[],click:[]},storage=new Map();
   const context=vm.createContext({
-    RATING_DATA:{...RATING_DATA,records:archive},BERRY_MAX_DATA:maxData,BOX_ART,YIELDS,
+    BOX_ART,YIELDS,
     BoxStore:{live:{pokemon}},food:YIELDS,
     names:Object.fromEntries([...pokemon.map(r=>[r.id,r.name]),...(maxData?.evolved||[]).map(r=>[r.evolvedId,r.evolvedName])]),monName:id=>id,
     Visual:{item:()=>'',full:()=>'',skill:()=>''},ing:()=>'',icon:()=>'',matches:()=>true,
@@ -210,6 +241,7 @@ function boxFixture(pokemon,archive=records,maxData){
   context.window=context;
   for(const name of ['production','ratings-view','ratings','box']){
     vm.runInContext(fs.readFileSync(require.resolve('../'+name+'.js'),'utf8'),context);
+    if(name==='ratings')context.applyPrivateRatings({RATING_DATA:{...RATING_DATA,records:archive},BERRY_MAX_DATA:maxData});
   }
   function press(key,value=''){
     const el={dataset:{['pr'+key[0].toUpperCase()+key.slice(1)]:value},hasAttribute:s=>s==='data-pr-'+key};
@@ -229,7 +261,7 @@ function boxFixture(pokemon,archive=records,maxData){
 }
 
 test('both Box layouts sort PR in both directions with zero before missing measurements',()=>{
-  const cohort=['Pikachu','Feraligatr','Sceptile'].map((name,i)=>{
+  const cohort=['Cyndaquil','Meganium','Lucario'].map((name,i)=>{
     const p=sample(name),row=pick(p,i===0?60:50);
     return {...p,runs:[{...row,pr:[50,0,100][i]}]};
   });
@@ -248,7 +280,7 @@ test('both Box layouts sort PR in both directions with zero before missing measu
 });
 
 test('preview changes the badge and locked slots without editing the Box, Current removes PR and PR filters',()=>{
-  const p=sample('Pikachu'),original=JSON.stringify(p);
+  const p=sample('Cyndaquil'),original=JSON.stringify(p);
   const {press,change,view,ratings,storage}=boxFixture([p]);
   for(const [level,locked] of [['50',3],['60',2],['70',1]]){
     press('level',level);
@@ -260,7 +292,7 @@ test('preview changes the badge and locked slots without editing the Box, Curren
   }
   change('min','98');
   press('level','now');
-  assert.match(view(),/class="level">Lv. 15</);
+  assert.match(view(),/class="level">Lv. 18</);
   assert.equal((view().match(/class="off"/g)||[]).length,6);
   for(const key of ['cards','compact']){
     press('layout',key);
@@ -269,12 +301,14 @@ test('preview changes the badge and locked slots without editing the Box, Curren
     assert.equal(ratings.ratingInfo(p),'');
     assert.equal(ratings.guidance(p),'');
   }
-  assert.match(view(),/Nº 001 · Lv. 15/);
+  assert.match(view(),/<small>Lv\. 18/);
+  assert.doesNotMatch(view(),/Nº \d+/);
   assert.equal(storage.get('my-sleep-dex.box.layout'),'compact');
   press('level','50');
   assert.doesNotMatch(view(),/data-box="detail"/);
   change('min','0');
-  assert.match(view(),/Nº 001 · Lv. 50/);
+  assert.match(view(),/<small>Lv\. 50/);
+  assert.doesNotMatch(view(),/Nº \d+/);
   assert.equal(JSON.stringify(p),original);
 });
 
@@ -289,22 +323,22 @@ test('specialty uses actual food identities and no unrelated PR as a substitute'
     assert.equal(!!plan.aba,aba);
   }
   for(const id of ['151','491','unknown'])assert.equal(ratings.plan({id,ingredients:[8,8,8]}).primary,'manual');
-  const v=records.find(r=>r.name==='Vaporeon'),fly=records.find(r=>r.name==='Flygon');
+  const v=records.find(r=>r.name==='Jolteon'),fly=records.find(r=>r.name==='Cottonee');
   assert.equal(ratings.entry(v).metric,'skill');
-  assert.equal(ratings.entry(v).row.pr,99);
+  assert.equal(ratings.entry(v).row.pr,14);
   assert.equal(ratings.entry(fly).metric,'ingA');
   assert.equal(ratings.entry(fly).row,undefined);
-  assert.equal(ratings.entry(sample('Feraligatr')).metric,'total');
+  assert.equal(ratings.entry(sample('Meganium')).metric,'total');
   assert.ok(!('value' in ratings.sorts())&&!('peak' in ratings.sorts()));
   change('condition','exact');
-  assert.equal((view().match(/data-box="detail"/g)||[]).length,8);
+  assert.equal((view().match(/data-box="detail"/g)||[]).length,5);
   change('metric','total');
-  assert.equal(ratings.entry(v).row.pr,72);
-  assert.equal((view().match(/data-box="detail"/g)||[]).length,13);
+  assert.equal(ratings.entry(v).row.pr,58);
+  assert.equal((view().match(/data-box="detail"/g)||[]).length,7);
   assert.match(view(),/data-pr-fav/);
   press('fav');
   assert.equal(ratings.entry(v).row,undefined);
-  assert.equal(ratings.entry(sample('Pikachu')).row.fav,true);
+  assert.equal(ratings.entry(sample('Cyndaquil')).row.fav,true);
   change('metric','skill');
   assert.doesNotMatch(view(),/data-pr-fav/);
   assert.equal(ratings.entry(v).fav,false);
@@ -313,7 +347,7 @@ test('specialty uses actual food identities and no unrelated PR as a substitute'
   change('condition','all');
   change('target','ingA');
   press('layout','compact');
-  assert.equal((view().match(/data-box="detail"/g)||[]).length,4);
+  assert.equal((view().match(/data-box="detail"/g)||[]).length,1);
   const aba={id:'9',ingredients:[8,13,8]};
   assert.doesNotMatch(ratings.guidance(aba),/A returns/);
   press('level','60');
@@ -322,18 +356,15 @@ test('specialty uses actual food identities and no unrelated PR as a substitute'
 });
 
 test('an unmeasured Favorite Berry selection never reuses the regular peak',()=>{
-  const regular=pick(sample('Pikachu'),50);
-  const sparse={...sample('Pikachu'),runs:[regular]};
+  const regular=pick(sample('Cyndaquil'),50);
+  const sparse={...sample('Cyndaquil'),runs:[regular]};
   const details=RatingView.detail(sparse,{level:'50',fav:true,metric:'total'});
   assert.doesNotMatch(details,/data-section="best"/);
   assert.match(details,/Select the rated Berry/);
 });
 
-test('the 10 new Box builds and the 3 original builds have three complete Total Strength levels',()=>{
-  const cohort=[6,10,13,16,22,27,29,37,43,45,79,80,109];
-  for(const no of cohort){
-    const record=records.find(r=>r.no===no);
-    assert.ok(record,'Box '+no);
+test('every synthetic build has three complete Total Strength levels',()=>{
+  for(const record of records){
     for(const level of [50,60,70]){
       const row=pick(record,level);
       assert.equal(row.level,level);
@@ -346,27 +377,25 @@ test('the 10 new Box builds and the 3 original builds have three complete Total 
       }
     }
   }
-  const t=records.find(r=>r.no===80);
-  assert.deepEqual([50,60,70].map(l=>pick(t,l).pr),[67,66,96]);
-  assert.deepEqual([50,60,70].map(l=>pick(records.find(r=>r.no===6),l).pr),[99,99,99]);
+  assert.deepEqual([50,60,70].map(l=>pick(records[4],l).pr),[60,62,64]);
 });
 
 // Tiny in-memory fixtures intentionally leave gaps. They never write to a saved archive.
 function maxFixture(){
-  const pikachu=sample('Pikachu'),feraligatr=sample('Feraligatr');
+  const cyndaquil=sample('Cyndaquil'),meganium=sample('Meganium');
   const row=(pr,level=50,fav=false)=>({level,metric:'total',fav,skillLevel:7,pr,value:pr*100,rank:100-pr,pool:100});
-  const current={...pikachu,maxSkillLevel:7,runs:[row(61),row(62,70)]};
-  const evolved={...current,evolvedId:'26',evolvedName:'Raichu',evolvedBerry:4,evolvedMainSkill:1,evolvedType:4,
+  const current={...cyndaquil,maxSkillLevel:7,runs:[row(61),row(62,70)]};
+  const evolved={...current,evolvedId:'157',evolvedName:'Typhlosion',evolvedBerry:2,evolvedMainSkill:5,evolvedType:2,
     runs:[row(75),row(80,50,true),{...row(76,70),peak:8800}]};
-  const final={...feraligatr,maxSkillLevel:7,runs:[row(51)]};
-  return {date:'2026-12-31',source:RATING_DATA.source,settings:{...settings,mainSkillMode:'max'},records:[current,final],evolved:[evolved]};
+  const final={...meganium,maxSkillLevel:7,runs:[row(51)]};
+  return {date:'2031-02-01',source:RATING_DATA.source,settings:{...settings,mainSkillMode:'max'},records:[current,final],evolved:[evolved]};
 }
 
 test('MAX previews match the original helper, keep favorite and level gaps, and leave historical rows intact',()=>{
-  const p=sample('Pikachu'),v=records.find(r=>r.name==='Vaporeon'),before=JSON.stringify(p);
+  const p=sample('Cyndaquil'),v=records.find(r=>r.name==='Jolteon'),before=JSON.stringify(p);
   const data=maxFixture(),{ratings,press,change,view}=boxFixture([p,v],records,data);
   assert.equal(ratings.entry(p).row.pr,61);
-  assert.equal(ratings.entry(v).row.pr,99);
+  assert.equal(ratings.entry(v).row.pr,14);
   assert.equal(ratings.entry(p).record.boxNow,undefined);
   assert.match(view(),/class="pr-max" title="Main Skill MAX">MAX 7/);
   assert.match(view(),/data-pr-key="berryMode"/);
@@ -378,13 +407,13 @@ test('MAX previews match the original helper, keep favorite and level gaps, and 
   }
   change('metric','total');
   assert.equal(ratings.entry(p).row.pr,61);
-  assert.equal(ratings.entry(v).row.pr,72);
+  assert.equal(ratings.entry(v).row.pr,58);
   assert.equal(ratings.score(ratings.entry(p),'gain'),-Infinity);
   press('fav');
   assert.equal(ratings.entry(p).row,undefined);
   assert.doesNotMatch(ratings.ratingInfo(p),/data-section="best"|data-section="own"|data-section="swap"/);
   change('berryMode','box');
-  assert.equal(ratings.entry(p).row.pr,96);
+  assert.equal(ratings.entry(p).row.pr,64);
   assert.match(view(),/Skill swap tested/);
   change('condition','alt');
   change('berryMode','max');
@@ -427,7 +456,7 @@ test('final evolution uses projected art, type and Berry in both layouts and kee
 });
 
 test('final form fallback is limited to species with no evolution left',()=>{
-  const data=maxFixture(),p=sample('Pikachu'),f=sample('Feraligatr');
+  const data=maxFixture(),p=sample('Cyndaquil'),f=sample('Meganium');
   data.evolved=[];
   const {ratings,change,detailChange}=boxFixture([p,f],records,data);
   change('berryMode','evolved');
@@ -440,20 +469,20 @@ test('final form fallback is limited to species with no evolution left',()=>{
 });
 
 test('individual form switching compares the same helper with separate MAX and Box builds and optional peaks',()=>{
-  const p=sample('Pikachu'),{ratings,detailChange,change}=boxFixture([p],records,maxFixture());
+  const p=sample('Cyndaquil'),{ratings,detailChange,change}=boxFixture([p],records,maxFixture());
   const detail=ratings.ratingInfo(p);
-  assert.match(detail,/Pikachu · Main Skill MAX 7/);
+  assert.match(detail,/Cyndaquil · Main Skill MAX 7/);
   assert.doesNotMatch(detail,/value="60"|data-section="best"|of peak|undefined|NaN/);
   assert.equal(ratings.score(ratings.entry(p),'ratio'),-Infinity);
   let html=detailChange('berryMode','evolved');
-  assert.match(html,/value="evolved" selected>Raichu · Main Skill MAX 7/);
+  assert.match(html,/value="evolved" selected>Typhlosion · Main Skill MAX 7/);
   assert.match(html,/aria-label="PR 75"/);
   html=detailChange('level','70');
   assert.match(html,/rv-peak-only/);
   assert.match(html,/8,800/);
   assert.doesNotMatch(html,/data-section="best"|undefined|NaN/);
   html=detailChange('berryMode','box');
-  assert.match(html,/value="box" selected>Pikachu · Main Skill Lv. 1/);
+  assert.match(html,/value="box" selected>Cyndaquil · Main Skill Lv. 1/);
   assert.match(html,/data-section="best"/);
   assert.equal(ratings.entry(p).row.pr,61);
   change('berryMode','evolved');
@@ -475,14 +504,12 @@ test('MAX CSV retains every legacy observation and exports each measured form on
   assert.equal(max.filter(r=>r.Build==='Main Skill MAX').length,3);
   const evolved=max.filter(r=>r.Build==='Final Evolution · MAX');
   assert.equal(evolved.length,3);
-  assert.ok(evolved.every(r=>r.Pokémon==='Raichu'&&r['Box Pokémon']==='Pikachu'&&r['Box Main Skill Lv.']==='1'));
+  assert.ok(evolved.every(r=>r.Pokémon==='Typhlosion'&&r['Box Pokémon']==='Cyndaquil'&&r['Box Main Skill Lv.']==='1'));
   assert.equal(evolved[0]['Species peak'],'');
 });
 
-test('local MAX archive connects each saved observation to the correct Box build and exports it once',()=>{
-  const local={};
-  vm.runInNewContext(fs.readFileSync(require.resolve('../berry-max-data.js'),'utf8'),{window:local});
-  const data=local.BERRY_MAX_DATA;
+test('synthetic MAX archive connects each observation to the correct Box build and exports it once',()=>{
+  const data=maxFixture();
   const helpers=[...new Map([...data.records,...data.evolved].map(r=>[r.no,r])).values()];
   const {ratings,change,press,view}=boxFixture(helpers,records,data);
   assert.equal(data.settings.mainSkillMode,'max');
@@ -507,4 +534,23 @@ test('local MAX archive connects each saved observation to the correct Box build
     if(helpers.length)assert.doesNotMatch(view(),/undefined|NaN/);
   }
   assert.equal(ratings.csvRowCount,Ratings.csvRowCount+measured);
+});
+
+test('a Main Skill level edit leaves a unique, fully measured MAX projection intact in both Berry forms',()=>{
+  const data=maxFixture(),p={...sample('Cyndaquil'),skillLevel:4};
+  const {ratings,change}=boxFixture([p],records,data);
+  const original=JSON.stringify(data),csv=ratings.csv();
+  assert.equal(ratings.match(p),undefined);
+  assert.equal(ratings.entry(p).row,data.records[0].runs[0]);
+  change('berryMode','evolved');
+  assert.equal(ratings.entry(p).row,data.evolved[0].runs[0]);
+  change('berryMode','box');
+  assert.equal(ratings.entry(p).row,undefined);
+  assert.equal(ratings.csv(),csv);
+  assert.equal(JSON.stringify(data),original);
+  assert.equal(p.skillLevel,4);
+  const duplicate={...p,skillLevel:5};
+  const ambiguous=boxFixture([p,duplicate],records,data).ratings;
+  assert.equal(ambiguous.match(p,'max'),undefined);
+  assert.equal(ambiguous.match(duplicate,'evolved'),undefined);
 });

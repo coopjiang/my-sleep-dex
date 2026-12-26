@@ -94,20 +94,15 @@ test('cross-game previews are identified only on their Shiny image',()=>{
  assert.doesNotMatch(v.stage('25',true),/other-game/);
 });
 
-test('saved island rotations and featured recipes all have images',()=>{
- const {BOOK,COOKING_ART,names,v}=fixture();
- const ids=new Map(Object.entries(names).map(([id,n])=>[n,id]));
- const image=src=>assert.ok(src&&fs.existsSync(file(src)),src);
- let shifts=0;
- for(const island of BOOK.islands){
-   image(COOKING_ART.islands[island.name]);image(COOKING_ART.backgrounds[island.name]);
-   for(const mode of island.modes){
-     for(const meal of mode.recipes||[])image(COOKING_ART.meals[meal.name]);
-     for(const slot of mode.shifts){
-       shifts++;
-       for(const member of slot.ids)checkSrc(v.full(ids.get(BOOK.members[member].name)));
-     }
-   }
+test('all catalog islands and recipes have images with no saved teams in the public build',()=>{
+ const {BOOK,YIELDS,COOKING_ART}=fixture();
+ assert.equal(Object.keys(BOOK.members).length+BOOK.islands.length+BOOK.plan.length,0);
+ assert.ok(YIELDS.length&&YIELDS.every(item=>item.rows.length===0));
+ const {islands,backgrounds,meals}=COOKING_ART;
+ assert.deepEqual(Object.keys(islands).sort(),Object.keys(backgrounds).sort());
+ for(const group of [islands,backgrounds,meals]){
+   const images=Object.values(group);
+   assert.ok(images.length);
+   for(const src of images)assert.ok(src&&fs.existsSync(file(src)),src);
  }
- assert.equal(shifts,48);
 });

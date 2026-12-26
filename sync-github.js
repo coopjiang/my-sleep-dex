@@ -1,7 +1,7 @@
 // Only the encrypted envelope crosses this boundary. No credentials in URLs or storage.
 window.BoxGithub = (() => {
   'use strict';
-  const filename = 'box-v1.enc';
+  const files = new Map([['box','box-v1.enc'], ['fieldbook','fieldbook-v1.enc'], ['progress','progress-v1.enc']]);
   const limit = 4100000;
   const isSha = value => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
   const validVersion = value => value === 0 || isSha(value);
@@ -20,6 +20,8 @@ window.BoxGithub = (() => {
   }
 
   return function BoxGithub(options) {
+    const filename = files.get(options?.resource ?? 'box');
+    if (!filename) throw Error('invalid');
     const repo = options?.repo, token = options?.token;
     if (typeof repo !== 'string' || !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/.test(repo) ||
         repo.split('/')[0].includes('--') || /(?:\/\.+|\.git)$/i.test(repo)) throw Error('invalid');
@@ -97,8 +99,8 @@ window.BoxGithub = (() => {
     }
 
     async function write(version, data) {
-      if (!validVersion(version)) throw Error('invalid');
-      const body = {message:'Sync encrypted Box', content:btoa(envelope(data))};
+      if (filename === 'fieldbook-v1.enc' || !validVersion(version)) throw Error('invalid');
+      const body = {message:filename === 'box-v1.enc' ? 'Sync encrypted Box' : 'Sync encrypted progress', content:btoa(envelope(data))};
       // Omitting sha asks GitHub to create a new file and fails if it exists.
       if (version !== 0) body.sha = version;
       await checkRepository();

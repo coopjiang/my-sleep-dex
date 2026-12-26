@@ -1,0 +1,129 @@
+// The old Box format remains independent. A previously paired client can save
+// its Box without knowing about the read-only archive or the progress file.
+window.PrivateBook=(()=>{
+  'use strict';
+  const files=(c,resource)=>window.BoxGithub({repo:c.repo,token:c.token,resource});
+  const scope=(c,resource)=>'my-sleep-dex/'+resource+'/1/github/'+c.repo;
+  const empty=()=>({stars:[],checks:[]});
+  const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  let archiveVersion,checkedAt=0;
+
+  function clear(){
+    if(archiveVersion){
+      window.applyPrivateRatings(null);
+      window.applyPrivateBook(null);
+    }
+    archiveVersion=undefined;checkedAt=0;
+  }
+  function parse(text){
+    try{
+      return JSON.parse(text,(key,value)=>{
+        if(['__proto__','prototype','constructor'].includes(key))throw Error('invalid');
+        return value;
+      });
+    }catch{throw Error('invalid')}
+  }
+  function install(text){
+    const payload=parse(text);
+    if(payload?.format!=='my-sleep-dex/fieldbook/1'||!payload.book||!payload.ratings)throw Error('invalid');
+    // The rendering modules validate the schema and allowed catalog identifiers.
+    // Old rating templates also contain text interpolated into HTML attributes.
+    JSON.stringify(payload.ratings,(k,v)=>{
+      if(/[<>"&\x00-\x1f]/.test(k)||typeof v==='string'&&/[<>"&\x00-\x1f]/.test(v))throw Error('invalid');
+      return v;
+    });
+    try{
+      window.applyPrivateRatings(payload.ratings);
+      window.applyPrivateBook(payload.book);
+    }catch{
+      window.applyPrivateRatings(null);
+      window.applyPrivateBook(null);
+      archiveVersion=undefined;checkedAt=0;
+      throw Error('invalid');
+    }
+  }
+  async function readBook(link,key,io){
+    // An archive rarely changes. Check at startup and periodically, never
+    // resetting rating filters when the encrypted blob is unchanged.
+    if(checkedAt&&Date.now()-checkedAt<300000)return;
+    const update=await files(link,'fieldbook').read(archiveVersion);
+    if(update?.version){
+      const text=await io.open(key,scope(link,'fieldbook'),update.data);
+      if(window.Box.isEditing())throw Error('busy');
+      install(text);
+      archiveVersion=update.version;
+    }else if(update?.version===0)clear();
+    checkedAt=Date.now();
+  }
+
+  function normalize(value){
+    const validStar=id=>typeof id==='string'&&(/^(?:f(?:[1-9]|1\d|20))$/.test(id)||
+      id.startsWith('p')&&window.DEX.some(([n])=>n===id.slice(1)));
+    const validCheck=id=>typeof id==='string'&&/^(?:[0-3]-\d{1,4}|t\d{1,4})$/.test(id);
+    const list=(a,valid)=>{
+      if(!Array.isArray(a)||a.length>4096||!a.every(valid))throw Error('invalid');
+      return [...new Set(a)].sort();
+    };
+    return {stars:list(value?.stars,validStar),checks:list(value?.checks,validCheck)};
+  }
+  // Each checkbox is a boolean. Apply changes relative to this device's last
+  // acknowledged state, preserving independent changes made on other devices.
+  function merge(base,local,remote){
+    const result=empty();
+    for(const name of Object.keys(result)){
+      const before=new Set(base[name]),now=new Set(local[name]),next=new Set(remote[name]);
+      for(const id of before)if(!now.has(id))next.delete(id);
+      for(const id of now)if(!before.has(id))next.add(id);
+      result[name]=[...next].sort();
+    }
+    return result;
+  }
+  async function progress(link,key,io,remember,attempt=0){
+    const client=window.DexProgress;
+    const api=files(link,'progress'),context=scope(link,'progress');
+    const base=normalize(link.progress?.data??empty()),version=link.progress?.version??0;
+    const incoming=await api.read(version);
+    if(incoming?.version===0&&version)throw Error('missing');
+    let remote=base,nextVersion=version;
+    if(incoming?.version){
+      const json=await io.open(key,context,incoming.data);
+      const data=parse(json);
+      if(data?.format!=='my-sleep-dex/progress/1'||Object.keys(data).length!==3)throw Error('invalid');
+      remote=normalize(data);nextVersion=incoming.version;
+    }
+    const local=client.snapshot();
+    const next=local===null?remote:merge(base,normalize(local),remote);
+    const unchanged=()=>{if(!equal(client.snapshot(),local))throw Error('busy')};
+    if(!equal(next,remote)){
+      const text=JSON.stringify({format:'my-sleep-dex/progress/1',...next});
+      const data=await io.seal(key,context,text);
+      unchanged();
+      try{nextVersion=await api.write(nextVersion,data)}
+      catch(e){
+        if(e.message!=='conflict')throw e;
+        if(attempt)throw Error('stale');
+        return progress(link,key,io,remember,1);
+      }
+    }
+    // A successful PUT must advance the baseline even if the user has already
+    // toggled an item again. Rebase those newer changes onto the accepted copy
+    // so that a quick undo and independent edits from another device both survive.
+    const latest=client.snapshot(),edited=!equal(local,latest);
+    const visible=edited&&latest!==null?merge(normalize(local??empty()),normalize(latest),next):next;
+    // A different tab may already have updated localStorage, while this
+    // tab's UI still shows an older copy. Both must agree with the merge.
+    const storageChanged=latest===null?!!nextVersion:!equal(normalize(latest),visible);
+    if(storageChanged||!equal(normalize(client.read()),visible))client.apply(visible);
+    if(nextVersion!==version||!equal(base,next)){
+      await remember({...link,progress:{version:nextVersion,data:next}});
+    }
+    if(edited)throw Error('busy');
+  }
+  async function sync(link,remember){
+    const io=window.BoxSyncStorage;
+    const key=await io.importKey(link.secret);
+    await readBook(link,key,io);
+    if(window.DexProgress)await progress(link,key,io,remember);
+  }
+  return Object.freeze({sync,clear});
+})();

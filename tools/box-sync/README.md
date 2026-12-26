@@ -4,16 +4,28 @@ Sync starts off. Existing Box data stays in the browser. Use a trusted device an
 
 ## Connecting devices
 
-1. Start on the device that already has your Box. Under **Box sync**, select **Create new**. The service determines which setup fields appear.
+1. For a new connection, start on the device that already has your Box. Under **Box sync**, select **Create new**. To connect to an existing encrypted Box, choose **Pair device** and use its pairing code. The service determines which setup fields appear.
 2. After the first successful sync, choose **Show pairing code**. Transfer the code privately to the other device. Store it like a recovery key. Never send it in chat, a URL, an issue or a screenshot.
 3. Open the same site on the second device, choose **Pair device**, paste the code, and complete any device-specific authorization. A new browser or a separately installed home-screen app may have its own storage and need pairing again.
 4. Check that both show **Synced** before closing them. The page checks on load, focus, and reconnect, and while visible every 8 seconds with the relay or 30 seconds with GitHub. A save schedules a write after about 0.6 seconds. If the page is closed or suspended, it catches up the next time it opens with a connection.
 
-The synced snapshot includes Pokémon, Candy, Friendship Levels and Bag. Stars, training progress, filters, language and local undo history stay on each device. This feature does not import from Pokémon Sleep or RaenonX. The public rating archives are independent of sync.
+## What syncs
+
+Both storage options sync Pokémon, Candy, Friendship Levels and Bag. The same-origin relay syncs only these four categories. GitHub storage also supports a private fieldbook and progress. The site does not import directly from Pokémon Sleep or RaenonX.
+
+| File in the private GitHub repository | Contents | Direction |
+| --- | --- | --- |
+| `box-v1.enc` | Pokémon, Candy, Friendship Levels and Bag in the existing Box format | Both ways |
+| `fieldbook-v1.enc` | Island teams, ratings, ingredient yields and training plans | Read-only in the site |
+| `progress-v1.enc` | Favorites and checked training tasks | Both ways |
+
+The browser opens the optional fieldbook in memory while connected. Editing the Box or ticking a task leaves the saved fieldbook unchanged. A new Box does not generate a fieldbook. Without one, the Pokédex, local Box editing, local ingredient estimates and Box training suggestions are still available.
+
+Language, filters and undo history stay on each device. The relay also leaves favorites and checked tasks on the device. Downloaded Box backups cover the four Box categories only. Protect your pairing code and keep separate, private backups of the encrypted files.
 
 If both devices changed the Box, automatic updates pause. Review the differences and download both copies before choosing one. That choice replaces the other version in full. No merge is attempted. A restored local backup also becomes an edit. An open editor or unsaved Bag can defer an incoming update.
 
-**Disconnect this device** removes the link from this browser. It keeps the local Box and the encrypted remote copy. It does not revoke another device or a copied pairing code. To change a compromised key, disconnect all devices and create a fresh sync destination from a trusted, backed-up copy. Revoke any affected GitHub tokens separately. Losing all devices and the code makes the encrypted copy unrecoverable.
+**Disconnect this device** removes the link and its credentials from this browser and clears the read-only fieldbook from memory. The local Box, favorites, checked tasks and encrypted cloud files are kept. Other paired devices and copies of the pairing code remain authorized. To change a compromised key, disconnect all devices and create a fresh sync destination from a trusted, backed-up copy. Revoke any affected GitHub tokens separately. Losing all devices and the code makes the encrypted copy unrecoverable.
 
 ## Static site with private GitHub storage
 
@@ -21,7 +33,7 @@ The static configuration uses the GitHub REST API directly from the browser. Eac
 
 - Use a dedicated, initialized **private** repository with no collaborators, Pages, workflows, or other applications that need access. Creating it with a README initializes the default branch. Keep the website's own repository separate.
 - Create a fine-grained personal access token per device. Limit repository access to that one repository and grant **Contents → Read and write** plus GitHub's required metadata access. Choose a suitable expiration. Enter it only on the trusted site. The pairing code carries the repository name and a shared encryption key. Each device supplies its own token.
-- Saved changes create commits to `box-v1.enc` in the private repository. GitHub retains encrypted history and can see repository and commit metadata, file sizes and timing. Removing the latest file does not erase its history. For an expired token, save the pairing code, disconnect, and pair again with a fresh token.
+- Saving the Box or progress updates `box-v1.enc` or `progress-v1.enc` in the private repository. The site never writes `fieldbook-v1.enc`. GitHub retains encrypted history and can see repository and commit metadata, file sizes and timing. Removing the latest file does not erase its history. For an expired token, save the pairing code, disconnect, and pair again with a fresh token.
 - A public, renamed, inaccessible, or read-only destination is rejected. The client checks repository metadata before writes and uses the file SHA for conditional updates.
 
 ## Same-origin relay
@@ -41,6 +53,6 @@ Export `SITE_DIR`, `SYNC_DIR` and `SYNC_KEY_FILE` first. Enter the service key t
 
 ## Security boundary
 
-The browser uses AES-256-GCM with a new random 96-bit nonce per write. Each device keeps the link encrypted in IndexedDB with a local non-exportable key. The current Box and up to three backups remain readable in this browser's local storage. Only use trusted profiles and trusted site code. Scripts on the same origin can access browser data, including other projects hosted under the same GitHub Pages hostname. For isolation from other projects use a dedicated trusted origin. Server access, file size and update times remain visible to the storage provider. Encryption cannot guarantee availability or prevent a provider from removing old data.
+The browser uses AES-256-GCM with a new random 96-bit nonce per write. Each device keeps the link encrypted in IndexedDB with a local non-exportable key. The current Box, up to three Box backups, favorites and checked tasks remain readable in this browser's local storage. Only use trusted profiles and trusted site code. Scripts on the same origin can access browser data, including other projects hosted under the same GitHub Pages hostname. For isolation from other projects use a dedicated trusted origin. Server access, file size and update times remain visible to the storage provider. Encryption cannot guarantee availability or prevent a provider from removing old data.
 
 Run `node --test --test-concurrency=1 tests/*.test.cjs` with Node.js 22.13 or later. Tests use synthetic data, loopback servers and a simulated GitHub API.

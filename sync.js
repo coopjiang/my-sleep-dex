@@ -95,7 +95,11 @@ window.BoxSync = (() => {
     if(link.generation!==store.generation||link.version!==version||link.base!==base||now-(link.lastSync||0)>300000){
       await remember({...link,version,base,generation:store.generation,lastSync:now});
     }
-    lastSync=now;conflict=null;failures=0;
+    conflict=null;
+    if(link.provider==='github'&&window.PrivateBook){
+      await PrivateBook.sync(link,remember);
+    }
+    lastSync=now;failures=0;
     if(store.live!==local||!store.current){queued=true;status('pending')}
     else status('synced');
   }
@@ -178,12 +182,13 @@ window.BoxSync = (() => {
   async function loadLink(){
     const saved=await vault.load();
     if(saved&&saved.provider!==config.provider)throw Error('invalid');
-    if(link?.secret!==saved?.secret){lastSync=0;conflict=null}
+    if(link?.secret!==saved?.secret||link?.repo!==saved?.repo){window.PrivateBook?.clear();lastSync=0;conflict=null}
     link=saved;lastSync=Math.max(lastSync,link?.lastSync||0);
   }
   async function task(kind,input){
     if(kind==='disconnect'){
       await vault.clear();
+      window.PrivateBook?.clear();
       link=null;conflict=null;lastSync=0;failures=0;
       status('off');notifyTabs();return;
     }
@@ -213,6 +218,7 @@ window.BoxSync = (() => {
     }catch(e){
       const safe=['offline','auth','private','key','storage','invalid','missing','exists','stale','tooLarge','unsupported','rate','busy'];
       const code=safe.includes(e?.message)?e.message:'invalid';
+      if(['auth','private','key','missing'].includes(code))window.PrivateBook?.clear();
       if(code==='busy'&&link)status('pending');
       else {failures++;status('error',code)}
       throw Error(code);
@@ -240,13 +246,18 @@ window.BoxSync = (() => {
     if(phase!=='conflict'||!conflict)return null;
     return new Blob([JSON.stringify(conflict.box)],{type:'application/json'});
   }
+  function progressChanged(){
+    if(link?.provider!=='github'||phase==='conflict')return;
+    if(running)queued=true;
+    else{status('pending');schedule(600)}
+  }
   function start(){
     store.subscribe(()=>{
       if(!link)return;
       if(running)queued=true;
       else{status('pending');schedule(600)}
     });
-    window.addEventListener('storage',e=>{if(e.key===store.key||e.key===null)schedule(100)});
+    window.addEventListener('storage',e=>{if(e.key===store.key||e.key===null||e.key===window.DexProgress?.key)schedule(100)});
     window.addEventListener('online',wake);
     window.addEventListener('focus',wake);
     window.addEventListener('pageshow',wake);
@@ -259,7 +270,7 @@ window.BoxSync = (() => {
     sync().catch(()=>{});
   }
   document.addEventListener('DOMContentLoaded',start,{once:true});
-  return Object.freeze({getState,subscribe,pairingCode,remoteBackup,sync,
+  return Object.freeze({getState,subscribe,pairingCode,remoteBackup,sync,progressChanged,
     create:options=>run('create',options),join:options=>run('join',options),
     disconnect:()=>run('disconnect'),resolve:choice=>run('resolve',choice)});
 })();

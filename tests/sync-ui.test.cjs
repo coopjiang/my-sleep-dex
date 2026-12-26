@@ -204,6 +204,29 @@ test('background sync preserves focus and clears stale errors without re-transla
  assert.equal(t.scans(),1);
 });
 
+test('sync scope distinguishes GitHub data from relay-only Box sync in both languages',async()=>{
+ const t=page({provider:'github',preview:false,connected:true,phase:'synced'});
+ t.ui.open();
+ const scope=t.find('.sync-scope');
+ assert.match(scope.textContent,/box-v1\.enc · Pokémon, Candy, Friendship Levels and Bag sync both ways/);
+ assert.match(scope.textContent,/fieldbook-v1\.enc · Teams, ratings, ingredient yields and training plans are read-only/);
+ assert.match(scope.textContent,/progress-v1\.enc · Favorites and checked training tasks sync both ways/);
+ assert.match(scope.textContent,/Language, filters and undo history stay on this device/);
+ await t.click('disconnect');
+ assert.match(t.find('.sync-confirm').textContent,/cleared from memory/);
+ assert.match(t.find('.sync-confirm').textContent,/local Box, favorites, checked tasks and all cloud files will be kept/);
+ vm.runInContext("lang='zh';localize()",t.ctx);
+ assert.match(scope.textContent,/只供查看/);
+ assert.match(scope.textContent,/双向同步收藏和已勾选的培养任务/);
+ assert.match(t.find('.sync-confirm').textContent,/从内存中清除/);
+ await t.click('cancel');
+ t.publish({provider:'relay'});
+ assert.doesNotMatch(scope.textContent,/\.enc/);
+ assert.match(scope.textContent,/仅同步 Pokémon、Candy、Friendship Level 和背包数据/);
+ assert.match(scope.textContent,/收藏和已勾选的培养任务保留在本机/);
+ assert.deepEqual(t.calls,[]);
+});
+
 test('conflicts show differing details, offer both backups and require a fresh explicit choice',async()=>{
  const local={date:'2026-01-01',count:1,candy:0,inventory:2,friendship:4,details:['#001 Bulbasaur · Lv. 10']};
  const remote={...local,details:['#001 Bulbasaur · Lv. 12','<img>','third','extra']};
@@ -282,4 +305,13 @@ test('Box allows remote refresh in sync controls but defers for open editors and
  ctx.Box.toolbar();
  await t.document.emit('click',transfer);
  assert.doesNotMatch(markup,/data-box="sync"/);
+});
+
+test('an unsaved Ingredients draft protects the Box even when the user has navigated away',()=>{
+ const {ctx}=page();
+ Object.assign(ctx,{BoxStore:{live:{pokemon:[]}},BOX_ART:{},Production:{skills:[]},IngredientBag:{isEditing:()=>true}});
+ vm.runInContext(fs.readFileSync(require.resolve('../box.js'),'utf8'),ctx);
+ assert.equal(ctx.Box.isEditing(),true);
+ ctx.IngredientBag.isEditing=()=>false;
+ assert.equal(ctx.Box.isEditing(),false);
 });

@@ -7,18 +7,24 @@ const vm=require('node:vm');
 function fixture(motion=true){
  const key='sleep.fieldbook.v1';
  const storage=new Map([[key,JSON.stringify({stars:['p25','p1','f4'],checks:['t1']})]]);
- const controls={},result={},animations=[],clicks=[];
- const tools={addEventListener(k,fn){controls[k]=fn}};
- const elements={'#tools':tools,'#result':result};
+ const controls={},result={},animations=[],clicks=[],changes=[];
+ const tools={addEventListener(k,fn){controls[k]=fn},querySelector:()=>null};
+ const dialog={querySelector:()=>null,showModal(){this.open=true},close(){this.open=false}};
+ const modal={replaceChildren(){this.innerHTML=''}};
+ const elements={'#tools':tools,'#result':result,dialog,'#modal':modal,'.close':{focus(){}}};
+ const notifications=[];
  const c=vm.createContext({
-   uiText:{},location:{hash:'#dex'},langButton:()=>'',localize(){},Box:{toolbar(){}},
+   location:{hash:'#dex'},Box:{toolbar(){},isRanking:()=>false,archive:()=>'',related:()=>''},
+   BoxSync:{progressChanged:()=>notifications.push('progress')},
+   BoxSyncUI:{open:()=>notifications.push('open')},
    localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
    document:{body:{dataset:{}},querySelector:s=>s==='#bag-form'?null:elements[s]??={},
-     addEventListener(k,fn){if(k==='click')clicks.push(fn)}},
+     addEventListener(k,fn){if(k==='click')clicks.push(fn);if(k==='change')changes.push(fn)}},
    matchMedia:()=>({matches:motion}),addEventListener(){},scrollTo(){}
  });
  c.window=c;
- for(const name of ['dex','yields','teams','production','img/box-art','img/full-art','visuals','app']){
+ for(const name of ['dex','yields','teams','zh','translate','box-zh','production','img/box-art','img/full-art','img/cooking-art','visuals','island-view','app']){
+   if(name==='app')c.localize=()=>{};
    vm.runInContext(fs.readFileSync(require.resolve('../'+name+'.js'),'utf8'),c);
  }
  function press(action,id){
@@ -27,7 +33,9 @@ function fixture(motion=true){
    for(const fn of clicks)fn({target:{closest:s=>s==='button[data-action]'?button:null}});
    return button['aria-pressed'];
  }
- return {tools,result,animations,press,saved:()=>JSON.parse(storage.get(key)),
+ return {c,tools,result,animations,press,notifications,modal,storage,saved:()=>JSON.parse(storage.get(key)),
+   change:(id,value)=>Promise.all(changes.map(fn=>fn({target:{id,value}}))),
+   visit(section){c.location.hash='#'+section;c.page()},
    ids:()=>Array.from(result.innerHTML.matchAll(/data-action="pokemon" data-id="([^"]+)"/g),m=>m[1]),
    search:value=>controls.input({target:{id:'query',value}})};
 }
@@ -65,4 +73,145 @@ test('Pokédex handles empty favorites and reduced motion',()=>{
  press('reset');
  assert.equal(ids().length,260);
  assert.equal(animations.length,0);
+});
+
+test('sync receives local progress only and external updates refresh filtered favorites',()=>{
+ const {c,ids,saved,press,notifications}=fixture(false);
+ const copy=c.DexProgress.read();
+ copy.stars.length=0;
+ press('dex-favorites');
+ assert.deepEqual(ids().sort(),['1','25']);
+ const next={stars:['p2'],checks:[]};
+ c.DexProgress.apply(next);
+ next.stars.push('p3');
+ assert.deepEqual(saved(),{stars:['p2'],checks:[]});
+ assert.deepEqual(ids(),['2']);
+ assert.deepEqual(notifications,[]);
+ press('star','p2');
+ assert.deepEqual(saved(),{stars:[],checks:[]});
+ assert.deepEqual(notifications,['progress']);
+ assert.throws(()=>c.DexProgress.apply({stars:[{}],checks:[]}),/invalid/);
+ c.localStorage.setItem=()=>{throw Error('full')};
+ assert.throws(()=>c.DexProgress.apply(next),/storage/);
+ assert.equal(c.DexProgress.read().stars.length,0);
+});
+
+// Generated from public catalog identifiers only. No real fieldbook fixture.
+function sampleBook(c){
+ const [[id,name]]=c.DEX;
+ const member={name,level:1,nature:'Example',ingredients:[1],note:'<sample note>'};
+ const shift={start:'01:00',end:'02:00',ids:[1]};
+ const mode={strength:3,rank:1,berry:2,skill:1,shifts:[shift],recipes:[]};
+ const island={name:Object.keys(c.COOKING_ART.islands)[0],bonus:0,berries:[],modes:Array(4).fill(mode)};
+ const task={title:'Sample title',text:'<sample task>',ids:[1]};
+ return {
+   BOOK:{members:{1:member},islands:[island],plan:[task]},
+   YIELDS:c.YIELDS.map(f=>({...f,rows:Array(5).fill([id,1,1])})),
+   labels:{date:'Sample day',training:'Sample plan',savedOnly:'Sample notice',
+     snapshot:'Sample archive',ingredients:'Sample settings',teams:'Sample teams'},
+   date:'2000-01-01',translations:{'Sample title':'示例标题'},tips:{1:'Sample tip'},
+   grow:[task],fixedPlan:[task],ranks:[1],
+   islandNotes:[Array(4).fill({note:'Sample island',settings:'Sample parameters'})]
+ };
+}
+
+test('private pages unlock in memory, localize and drop notes, teams and yields on disconnect',()=>{
+ const {c,visit,press,notifications,result,modal,storage}=fixture(false);
+ const appData=sampleBook(c);
+ vm.runInContext("lang='zh'",c);
+ assert.equal(c.tr('Private fieldbook'),'私有记录');
+ for(const page of ['teams','ingredients','training']){
+   visit(page);
+   assert.match(result.innerHTML,/data-action="sync"/);
+ }
+ press('sync');
+ assert.deepEqual(notifications,['open']);
+ c.applyPrivateBook(appData);
+ assert.equal(c.tr('Sample title'),'示例标题');
+ assert.match(result.innerHTML,/&lt;sample task&gt;/);
+ press('check','0-0');
+ assert.deepEqual(notifications,['open','progress']);
+ c.DexProgress.apply({stars:[],checks:[]});
+ assert.match(result.innerHTML,/aria-checked="false"/);
+ assert.deepEqual(notifications,['open','progress']);
+ visit('teams');
+ assert.match(result.innerHTML,/Sample island/);
+ c.memberDetail(1);
+ assert.match(modal.innerHTML,/&lt;sample note&gt;/);
+ visit('ingredients');
+ assert.match(result.innerHTML,/data-action="food"/);
+ c.foodDetail(1);
+ assert.match(modal.innerHTML,/Sample tip/);
+ appData.YIELDS[0].rows[0][0]='invalid';
+ assert.throws(()=>c.applyPrivateBook(appData),/invalid/);
+ assert.notEqual(c.YIELDS[0].rows[0][0],'invalid');
+ c.applyPrivateBook(null);
+ assert.equal(c.tr('Sample title'),'Sample title');
+ assert.equal(modal.innerHTML,'');
+ assert.equal(c.BOOK.islands.length+Object.keys(c.BOOK.members).length+c.BOOK.plan.length,0);
+ assert.ok(c.YIELDS.every(f=>!f.rows.length));
+ assert.match(result.innerHTML,/Private fieldbook/);
+ assert.doesNotMatch([...storage.values()].join(''),/Sample|sample/);
+});
+
+test('local estimates and Box training stay available without a paired fieldbook',()=>{
+ const {c,visit,result,press}=fixture(false);
+ Object.assign(c.Box,{hasHelpers:()=>true,isRanking:()=>true,ranking:()=>'local ranking',growth:()=>'local growth'});
+ visit('ingredients');
+ assert.equal(result.innerHTML,'local ranking');
+ visit('training');
+ assert.equal(result.innerHTML,'local growth');
+ press('track','0');
+ assert.match(result.innerHTML,/Private fieldbook/);
+ press('track','3');
+ assert.equal(result.innerHTML,'local growth');
+});
+
+test('National Dex sorting uses the displayed species and keeps Box order for alternate forms',async()=>{
+ const {c,visit,result,tools,change,ids}=fixture(false);
+ const visual=vm.runInContext('Visual',c);
+ const shown=ids().map(id=>Number(visual.dexNumber(id)));
+ assert.deepEqual(shown,[...shown].sort((a,b)=>a-b));
+ const forms=['9001-A2','1','7006','25','37','9002','710-A4','710','133','4','5','4'];
+ const pokemon=forms.map((id,i)=>({id,nature:'Hardy',type:1,berry:i%2+1,level:i+1,
+   ingredients:[1],subSkills:[],skillLevel:1,mainSkill:1}));
+ let project=false;
+ c.BoxStore={live:{pokemon,date:'2000-01-01'}};
+ c.BoxSyncUI.mount=()=>{};
+ c.Ratings={
+   preview:()=>project,sorts:()=>project?{pr:'PR ↓'}:{},includes:()=>true,
+   controls:()=>'',ratingCard:()=>'',isCompact:()=>project,
+   entry:p=>({level:p.level,record:project&&p.id==='4'?{...p,id:'6',evolvedId:'6'}:null}),
+   tile:({i})=>`<button data-box="detail" data-i="${i}"></button>`
+ };
+ vm.runInContext(fs.readFileSync(require.resolve('../box.js'),'utf8'),c);
+ visit('box');
+ const order=()=>Array.from(result.innerHTML.matchAll(/data-box="detail" data-i="(\d+)"/g),m=>Number(m[1]));
+ assert.match(tools.innerHTML,/value="dex"[^>]*>National Dex ↑/);
+ assert.equal(vm.runInContext("lang='zh';tr('National Dex ↑')",c),'全国图鉴编号 ↑');
+ await change('bx-order','dex');
+ assert.deepEqual(order(),[1,9,11,10,0,3,5,2,4,8,6,7]);
+ project=true;
+ visit('box');
+ assert.match(tools.innerHTML,/value="dex" selected/);
+ assert.deepEqual(order(),[1,10,9,11,0,3,5,2,4,8,6,7]);
+ await change('bx-berry','2');
+ assert.deepEqual(order(),[1,9,11,3,5,7]);
+ await change('bx-order','order');
+ assert.deepEqual(order(),[1,3,5,7,9,11]);
+ assert.deepEqual(pokemon.map(p=>p.id),forms);
+});
+
+test('all Box Shiny portraits use the same complete catalog as the Pokédex',()=>{
+ const {c,visit,result}=fixture(false);
+ const pokemon=c.DEX.map(([id])=>({id,shiny:true,level:1,nature:'Hardy',berry:1,type:1,
+   ingredients:[1],subSkills:[],skillLevel:1,mainSkill:1}));
+ c.BoxStore={live:{pokemon,date:'2000-01-01'}};
+ c.BoxSyncUI.mount=()=>{};
+ c.Ratings={preview:()=>false,sorts:()=>({}),includes:()=>true,entry:()=>({level:1}),
+   controls:()=>'',ratingCard:()=>'',isCompact:()=>false};
+ vm.runInContext(fs.readFileSync(require.resolve('../box.js'),'utf8'),c);
+ visit('box');
+ const ids=Array.from(result.innerHTML.matchAll(/src="img\/full\/shiny\/([^"]+)\.png"/g),m=>m[1]);
+ assert.deepEqual(ids,Array.from(c.DEX,([id])=>id));
 });

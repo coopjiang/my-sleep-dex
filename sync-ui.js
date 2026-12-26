@@ -131,7 +131,7 @@
    const provider=el(statusLine,'strong');
    const status=badge(statusLine);
    const error=el(root,'p','sync-error');error.setAttribute('role','alert');
-   const intro=el(root,'p','','Sync your Pokémon, Candy, Friendship Levels and Bag across paired devices while the site is open.');
+   const intro=el(root,'p');
    const retry=button(root,'retry','Try again','btn primary');
    const form=el(root,'form','sync-stack');
    form.autocomplete='off';
@@ -183,6 +183,13 @@
    warning.id='sync-confirm-note';
    approve.setAttribute('aria-describedby',warning.id);
    const previewHint=el(root,'small','sync-tip','This preview is temporary. Download a backup before it expires.');
+   const scope=el(root,'details','sync-scope');
+   el(scope,'summary','','What syncs');
+   const scopeBody=el(scope,'div','sync-stack');
+   const boxInfo=el(scopeBody,'small');
+   const fieldbookInfo=el(scopeBody,'small');
+   const progressInfo=el(scopeBody,'small');
+   el(scopeBody,'small','','Language, filters and undo history stay on this device.');
    const fields=[repo,key,code,token];
    const clear=()=>fields.forEach(f=>{f.input.value=''});
    function hide(){
@@ -210,7 +217,16 @@
      error.hidden=!issue;text(error,issue?message(issue):'');
      form.hidden=!ready||s.connected||s.phase==='loading';
      retry.hidden=ready||s.connected||s.phase==='loading';
-     intro.hidden=s.connected;
+     intro.hidden=!ready||s.connected;
+     text(intro,github?'Sync your Box, favorites and checked training tasks. You can also view a private fieldbook if the repository contains one.':
+       'Sync your Pokémon, Candy, Friendship Levels and Bag across paired devices while the site is open.');
+     scope.hidden=!ready;
+     text(boxInfo,github?'box-v1.enc · Pokémon, Candy, Friendship Levels and Bag sync both ways.':
+       'This service syncs Pokémon, Candy, Friendship Levels and Bag only.');
+     text(fieldbookInfo,github?'fieldbook-v1.enc · Teams, ratings, ingredient yields and training plans are read-only and stay in memory while connected.':'');
+     fieldbookInfo.hidden=!github;
+     text(progressInfo,github?'progress-v1.enc · Favorites and checked training tasks sync both ways.':
+       'Favorites and checked training tasks stay on this device.');
      connected.hidden=!s.connected;
      create.setAttribute('aria-pressed',String(creating));join.setAttribute('aria-pressed',String(!creating));
      repo.show(github&&creating);
@@ -238,7 +254,8 @@
        text(warning,{
          local:'Replace the cloud copy with this device’s Box? Other paired devices will also receive this version.',
          remote:'Replace this device’s Box with the cloud copy? Unsynced local changes will be lost.',
-         disconnect:'Disconnect and remove sync credentials from this browser? Your local Box and the cloud copy will both be kept. Save your pairing code first.'
+         disconnect:github?'Disconnect and remove sync credentials? The read-only fieldbook will be cleared from memory. Your local Box, favorites, checked tasks and all cloud files will be kept. Save your pairing code first.':
+           'Disconnect and remove sync credentials from this browser? Your local Box and the cloud copy will both be kept. Save your pairing code first.'
        }[choice]);
        text(approve,{local:'Replace cloud copy',remote:'Replace device Box',disconnect:'Disconnect'}[choice]);
      }

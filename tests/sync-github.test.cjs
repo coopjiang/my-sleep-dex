@@ -164,3 +164,32 @@ test('GitHub errors never expose response bodies, fetch exceptions or credential
   const x=mock(metadata(),stored({encoding:'none',content:''}),failure(404));
   await assert.rejects(x.client.read(),error('missing'));
 });
+
+test('only the encrypted Box, progress and read-only fieldbook paths are supported',async()=>{
+  const filename='fieldbook-v1.enc';
+  const {calls,create}=mock(metadata(),stored({path:filename}),metadata(),stored({path:'box-v1.enc'}));
+  for(const resource of ['','../progress','book','other.enc','__proto__','constructor',{}])
+    assert.throws(()=>create({repo,token,resource}),error('invalid'));
+  const book=create({repo,token,resource:'fieldbook'});
+  await assert.rejects(book.write(0,payload),error('invalid'));
+  await assert.rejects(book.write(sha,payload),error('invalid'));
+  assert.equal(calls.length,0);
+  assert.equal((await book.read(0)).data,payload);
+  await assert.rejects(book.read(sha),error('invalid'));
+  assert.equal(calls[1].url,api+'/contents/'+filename);
+  assert.ok(calls.every(q=>q.method==='GET'));
+});
+
+test('progress writes use their own file SHA and never address the legacy Box path',async()=>{
+  const path='progress-v1.enc';
+  const {calls,create}=mock(metadata(),stored({path}),metadata(),failure(409),metadata(),written());
+  const client=create({repo,token,resource:'progress'});
+  const first=await client.read();
+  await assert.rejects(client.write(first.version,payload),error('conflict'));
+  assert.equal(await client.write(0,payload),next);
+  assert.ok(calls.every(q=>q.url===api||q.url===api+'/contents/'+path));
+  const [update,fresh]=calls.filter(q=>q.method==='PUT').map(q=>JSON.parse(q.body));
+  assert.deepEqual(update,{...fresh,sha});
+  assert.equal(atob(fresh.content),payload);
+  assert.doesNotMatch(fresh.message,/Box|github_pat_/);
+});

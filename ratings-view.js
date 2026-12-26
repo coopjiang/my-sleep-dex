@@ -183,6 +183,33 @@ window.RatingView=(()=>{
      </button>`).join('')}
    </details>`;
  }
+ // Only the loaded archive can describe the original comparison settings.
+ const detailLabels=new Set();
+ function translated(en,zh){
+   if(en&&!Object.hasOwn(uiText,en)){detailLabels.add(en);uiText[en]=zh}
+   return esc(en);
+ }
+ function settingsText(s,compact=false){
+   if(!s)return '';
+   const on=v=>v?'ON':'OFF';
+   const line=(en,zh)=>translated(en.filter(Boolean).join(' · '),zh.filter(Boolean).join(' · '));
+   const map=line([s.map,s.area===null?'No island':s.area,s.event&&'Event Bonus '+s.event,
+     s.camp!=null&&'Good Camp Ticket '+on(s.camp),!compact&&s.cooking&&'Cooking Mode '+s.cooking],
+     [s.map,s.area===null?'无岛屿加成':s.area,s.event&&'活动加成 '+s.event,s.camp!=null&&'好露营券 '+on(s.camp),
+      !compact&&s.cooking&&'料理模式 '+s.cooking]);
+   if(compact)return map?'<small>'+map+'</small>':'';
+   const pool=line([s.pool,s.lockedGold!=null&&'Locked Gold Subskill Count '+s.lockedGold,
+     s.fullySeeded!=null&&'Fully Seeded '+on(s.fullySeeded),s.upgradeSelf!=null&&'Fully Upgrade Self '+on(s.upgradeSelf)],
+     [s.pool,s.lockedGold!=null&&'锁定金色副技能数 '+s.lockedGold,s.fullySeeded!=null&&'种子全满 '+on(s.fullySeeded),
+      s.upgradeSelf!=null&&'自身完全升级 '+on(s.upgradeSelf)]);
+   const sleep=Array.isArray(s.sleep)&&s.sleep.join('–');
+   const options=line([s.additionalHelpingBonus!=null&&'Helping Bonus Stacks '+s.additionalHelpingBonus,
+     s.inventory&&'Inventory '+s.inventory,s.collectionSeconds!=null&&'Collection '+s.collectionSeconds+'s',
+     s.energy,s.pityProc&&'Includes Pity Proc',sleep],
+     [s.additionalHelpingBonus!=null&&'帮忙奖励层数 '+s.additionalHelpingBonus,s.inventory&&'持有量 '+s.inventory,
+      s.collectionSeconds!=null&&'收取间隔 '+s.collectionSeconds+' 秒',s.energy,s.pityProc&&'含技能保底',sleep]);
+   return [pool,map,options].filter(Boolean).map(line=>'<p>'+line+'</p>').join('');
+ }
  function notes(record,options,pair){
    const [regular,favoriteRun]=pair,selected=pair[+options.fav];
    const metric=mode(options),shown=levelOf(record,options);
@@ -191,14 +218,13 @@ window.RatingView=(()=>{
    return `<details data-section="notes">
       <summary><span>Rating details</span><span>${selected?.peak>0?`${share(selected)} <span>of peak</span>`:'RaenonX'}</span></summary>
       <div class="rv-notes">
-       ${record.final&&record.no?`<div><span>Original Box number</span><b>Nº ${String(record.no).padStart(3,'0')}</b></div>`:''}
        ${selected?.rank!=null?`<div><span>Rank</span><b>${esc(selected.rank)} / ${esc(selected.pool)}</b></div>`:''}
        ${selected?.unit?`<div><span>Output unit</span><b>${esc(selected.unit)}</b></div>`:''}
        ${selected?.measuredAt?`<div><span>Rating date</span><b>${esc(selected.measuredAt.slice(0,10))}</b></div>`:''}
        ${regular&&favoriteRun?`<div><span>Favorite Berry effect</span><b>PR ${delta(favoriteRun.pr-regular.pr)} · ${outputName(metric)} ${delta(favoriteRun.value-regular.value,metric)}</b></div>`:''}
        ${hasBox&&shown!==record.level?`<div><b>Pokébox · Lv. ${record.level}</b><span>PR —</span></div>
          ${now.map((v,i)=>`<div><span>${conditionName(metric,i)}</span><b>${fmt(v,metric)}</b></div>`).join('')}`:''}
-       <small>Normal · No island · Event Bonus Base · Camp off</small>
+       ${settingsText(record.ratingSettings,true)}
        ${selected?.peak>0?`<small>Species peak is one of the strongest builds for this metric and level. Its ingredients and Main Skill level can differ from yours.</small>
        <small>PR ranks this Pokémon within its species. % of peak compares its output with the best at this level.</small>`:''}
       </div>
@@ -212,8 +238,7 @@ window.RatingView=(()=>{
    const label=r=>{
      if(!r.final)return `${esc(r.name)} · Main Skill ${r.maxSkillLevel?'MAX '+r.maxSkillLevel:'Lv. '+r.skillLevel}`;
      const text=r.name+' · Final · '+(r.maxSkillLevel?'Main Skill MAX '+r.maxSkillLevel:'Natural skill level');
-     uiText[text]=r.name+' · 最终形态 · '+(r.maxSkillLevel?'主技能满级 '+r.maxSkillLevel:'主技能自然等级');
-     return esc(text);
+     return translated(text,r.name+' · 最终形态 · '+(r.maxSkillLevel?'主技能满级 '+r.maxSkillLevel:'主技能自然等级'));
    };
    const art=!record||typeof Visual==='undefined'?'':Visual.full(record.id,record.shiny,'rv-form',false,34);
    if(record&&entries.length===1)return record.maxSkillLevel||record.final?`<div class="rv-top rv-profile">${art}<span>${label(record)}</span></div>`:'';
@@ -237,7 +262,7 @@ window.RatingView=(()=>{
    // A missing favorite result must never silently display the regular peak.
    const selected=pair[+fav];
    const currentLabel=`Lv. ${Number(record.level)} · Now`;
-   uiText[currentLabel]=`Lv. ${Number(record.level)} · 当前`;
+   translated(currentLabel,`Lv. ${Number(record.level)} · 当前`);
    const berryId=metric==='total'&&artKey('berry',record.berry);
    return `${profilePicker(record,options)}<div class="rv-top">
       <label class="rv-metrics">${symbol(record,metric)}<select aria-label="Rating metric" data-rv="metric">
@@ -311,12 +336,17 @@ window.RatingView=(()=>{
    'Your build':'当前配置','Species peak':'同种族巅峰','Peak':'巅峰',
    'Regular Berry':'非偏好 Berry','Favorite Berry':'偏好 Berry','Favorite Berry effect':'偏好 Berry 加成',
    'of peak':'巅峰达成率','% of peak':'达成率','Not rated':'未评分',
-   'Normal · No island · Event Bonus Base · Camp off':'Normal · 无岛屿 · Event Bonus Base · 无 Good Camp Ticket','Level comparison':'各等级对比','Imported Box stats':'导入的 Box 数据',
+   'Level comparison':'各等级对比','Imported Box stats':'导入的 Box 数据',
    'These values retain the original Box settings. Compare builds using the ratings above.':'这里保留导入时的设置，可能含岛屿或活动加成。对比配置时请使用上方相同条件下的数值。',
    'Sub Skill preview':'模拟更换 Sub Skill','With swap':'更换后','Swap effect':'相对当前配置',
    'Preview only. Your Pokémon Box stays unchanged.':'仅供模拟，不会修改 Pokémon Box。',
    'Build unavailable':'未记录配置','Rating level':'评估等级','Current level':'当前等级',
    'PR ranks this Pokémon within its species. % of peak compares its output with the best at this level.':'PR 是同种族中的百分位。达成率是当前配置的产出除以同等级、同条件下的巅峰产出。'
  });
- return Object.freeze({card,detail,run,rows,boxValue,donut});
+ function clear(){
+   current=undefined;
+   for(const key of detailLabels)delete uiText[key];
+   detailLabels.clear();
+ }
+ return Object.freeze({card,detail,run,rows,boxValue,donut,settingsText,clear});
 })();
