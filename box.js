@@ -3,7 +3,7 @@ window.Box=(()=>{
 const store=BoxStore, art=BOX_ART, skills=Production.skills;
 const get=()=>store.live, list=()=>get().pokemon;
 const defaults=()=>list().some(p=>!p.stats)?'local':'stats';
-let tab='all', order=null, filter=0, source=defaults(), minimum=0, pending=null;
+let tab='all', order=null, filter=0, source=defaults(), sourceSelected=false, minimum=0, pending=null;
 const boxSorts={level:'Level ↓',name:'A–Z',order:'Box order',strength:'Strength ↓',yield:'Daily yield ↓'};
 function boxOrder(){
   if(order&&(Object.hasOwn(boxSorts,order)||Object.hasOwn(Ratings.sorts(),order)))return order;
@@ -14,7 +14,8 @@ const palette=['#b6b8a8','#f49b6d','#70b3e4','#f1c549','#82be70','#6dcfd3','#e38
 const unlocks=[10,25,50,70,80], steps=[1,30,60];
 const special='Only the supplied slots are shown. Missing slot positions are unknown.';
 const notes='Direct gathering only. Energy stays above 80 with immediate collection. Includes personal bonuses. Excludes teammates, events, inventory limits and Main Skill drops.';
-const localInfo='Local changes stay in this browser. Download a backup before switching devices or clearing site data.';
+const localInfo='Your Box stays in this browser unless you enable Box sync. Download a backup before clearing site data.';
+const syncing=()=>window.BoxSyncUI?.enabled()===true;
 const warning='Game Data Sync can access your game account. My Sleep Dex only checks the DB header and never uploads your file.';
 const invalid='Check the level, slots and skill selections.';
 const savedOnly='The saved team search and training notes stay on Dec 21, 2026. Updating the Box does not run Team Maker.';
@@ -39,6 +40,7 @@ function boxToolbar(){
   const have=list().length>0;
   if(state.page==='box'){
     if(location.hash==='#box/ratings')history.replaceState(null,'','#box');
+    window.BoxSyncUI?.mount(tools);
     const inBox=tab==='all'||tab==='shiny';
     tools.innerHTML=group(tabsBox,tab,'tab')+search(inBox?'Pokémon, skill, nature or ingredient':tab==='bag'?'Search ingredients':'Search Pokémon')+
       (inBox?select('bx-berry','Berry',{0:'All Berries',...art.berry},filter)+select('bx-order','Sort',{...Ratings.sorts(),...boxSorts},boxOrder()):'')+
@@ -202,6 +204,29 @@ function exportCsv(){
  download('my-sleep-dex-yields-'+get().date+'.csv','\uFEFF'+cells.map(row=>row.join(',')).join('\r\n'),'text/csv;charset=utf-8');
 }
 function refresh(){toolbar();render()}
+// Remote changes must not replace an unsaved Bag or invalidate a dialog's Box index.
+function isEditing(){
+ const modal=document.querySelector('dialog[open]');
+ if(modal&&!modal.querySelector('[data-sync-panel]'))return true;
+ const active=document.activeElement;
+ if(active?.matches('input,textarea,select,[contenteditable=true]')&&!active.closest('[data-sync-panel]'))return true;
+ const bag=document.querySelector('#bag-form');
+ return !!bag&&Array.from(bag.querySelectorAll('input')).some(f=>f.value!==f.defaultValue||f.validity?.badInput);
+}
+function applied(){
+ if(!sourceSelected)source=defaults();
+ if(state.track===3&&!list().length)state.track=0;
+ if(!['box','ingredients','training'].includes(document.body?.dataset.page))return;
+ const active=document.activeElement;
+ const focused=active?.closest('#tools button,#result button');
+ const area=focused?.closest('#tools,#result');
+ refresh();
+ if(area&&focused){
+   const key=JSON.stringify(focused.dataset);
+   const replacement=Array.from(area.querySelectorAll('button')).find(b=>JSON.stringify(b.dataset)===key);
+   (replacement||document.querySelector('.sync-home'))?.focus({preventScroll:true});
+ }
+}
 function report(message){
  const msg=document.createElement('p');msg.className='box-error';msg.setAttribute('role','alert');
  msg.textContent=Object.hasOwn(uiText,message)?message:invalid;
@@ -216,7 +241,7 @@ function saveBox(data,imported=false){
  }catch(err){report(err.message);return false}
  if(dialog.open)dialog.close();
  if(imported){state.q='';reset();pending=null}
- source=defaults();minimum=0;
+ source=defaults();sourceSelected=false;minimum=0;
  if(state.track===3&&!list().length)state.track=0;
  refresh();
  return true;
@@ -257,6 +282,7 @@ function saveHelper(idx){
 function transfer(){
  pending=null;
  show('Import / Export',`<p>${localInfo}</p>
+ ${window.BoxSyncUI?button('sync','Box sync','','btn sync-entry'):''}
  <label class="file-pick">${icon('upload',26)}<b>Choose a local file</b><small>1–4 × My Sleep Dex JSON · system.db <span>format check only</span></small><input id="bx-file" type="file" multiple accept=".db,.json,application/json" aria-label="Choose a local file"></label>
  ${note(warning)}
  <details><summary>Paste JSON</summary><textarea id="bx-json" rows="4" spellcheck="false" autocorrect="off" autocomplete="off" aria-label="Paste JSON"></textarea>${button('preview','Review import','check','btn')}</details>
@@ -276,7 +302,8 @@ function review(entry){
  ${meta('Candy families',pending.candy.length)}${meta('Friendship Level',Object.keys(pending.friendship).length)}${meta('Bag',Object.keys(pending.inventory).length)}</div>
  ${entry.preserved?.length?note('Missing inventory and Friendship Level sections keep their previous values.'):''}
  ${note(entry.partial?'Only the supplied tracker data will change. Your Pokémon Box is preserved.':'This will replace your current Box. Up to three previous versions are kept in this browser.')}
- <div class="form-actions">${button('io','Back')}${button('confirm','Save to this browser','check','btn primary')}</div>`);
+ ${syncing()?note('Saving this version also updates your other paired devices.'):''}
+ <div class="form-actions">${button('io','Back')}${button('confirm',syncing()?'Save and sync':'Save to this browser','check','btn primary')}</div>`);
 }
 document.addEventListener('change',async e=>{
  const field=e.target;
@@ -309,17 +336,18 @@ document.addEventListener('click',e=>{
  const {box:k,i}=b.dataset,j=Number(i);
  switch(k){
  case 'io':return transfer();
+ case 'sync':return window.BoxSyncUI?.open();
  case 'export':return download('my-sleep-dex-'+get().date+'.json',JSON.stringify(get(),null,2),'application/json');
  case 'preview':try{review(store.parse($('#bx-json').value))}catch(err){report(err.message)}return;
  case 'restore':return review({data:store.history[j]});
  case 'confirm':if(pending)saveBox(pending,true);return;
  case 'tab':tab=i;state.q='';break;
- case 'source':source=i;state.q='';break;
+ case 'source':source=i;sourceSelected=true;state.q='';break;
  case 'detail':return detail(j);
  case 'add':return editor(-1);
  case 'edit':return editor(j);
  case 'save-helper':return saveHelper(j);
- case 'remove':return show(names[list()[j].id],`${note('Remove this individual from the local Box?')}<div class="form-actions">${button('detail','Back','','btn',j)}${button('remove-sure','Remove','','btn danger',j)}</div>`);
+ case 'remove':return show(names[list()[j].id],`${note(syncing()?'Remove this Pokémon from your Box and all paired devices?':'Remove this individual from the local Box?')}<div class="form-actions">${button('detail','Back','','btn',j)}${button('remove-sure','Remove','','btn danger',j)}</div>`);
  case 'remove-sure':return saveBox({...get(),pokemon:list().filter((_,idx)=>j!==idx)});
  case 'family':return familyDetail(j);
  case 'save-family':{
@@ -344,5 +372,5 @@ document.addEventListener('click',e=>{
  default:return}
  refresh();
 });
-return {view,toolbar:boxToolbar,reset,archive,related,isRanking,ranking,credits,growth};
+return {view,toolbar:boxToolbar,reset,archive,related,isRanking,ranking,credits,growth,isEditing,applied};
 })();

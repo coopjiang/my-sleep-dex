@@ -1,0 +1,46 @@
+# Private Box sync
+
+Sync starts off. Existing Box data stays in the browser. Use a trusted device and a current browser with HTTPS, Web Crypto, IndexedDB, Web Locks and site storage enabled. Keep a separate JSON backup in a safe place. That download contains readable gameplay data.
+
+## Connecting devices
+
+1. Start on the device that already has your Box. Under **Box sync**, select **Create new**. The service determines which setup fields appear.
+2. After the first successful sync, choose **Show pairing code**. Transfer the code privately to the other device. Store it like a recovery key. Never send it in chat, a URL, an issue or a screenshot.
+3. Open the same site on the second device, choose **Pair device**, paste the code, and complete any device-specific authorization. A new browser or a separately installed home-screen app may have its own storage and need pairing again.
+4. Check that both show **Synced** before closing them. The page checks on load, focus, and reconnect, and while visible every 8 seconds with the relay or 30 seconds with GitHub. A save schedules a write after about 0.6 seconds. If the page is closed or suspended, it catches up the next time it opens with a connection.
+
+The synced snapshot includes Pokémon, Candy, Friendship Levels and Bag. Stars, training progress, filters, language and local undo history stay on each device. This feature does not import from Pokémon Sleep or RaenonX. The public rating archives are independent of sync.
+
+If both devices changed the Box, automatic updates pause. Review the differences and download both copies before choosing one. That choice replaces the other version in full. No merge is attempted. A restored local backup also becomes an edit. An open editor or unsaved Bag can defer an incoming update.
+
+**Disconnect this device** removes the link from this browser. It keeps the local Box and the encrypted remote copy. It does not revoke another device or a copied pairing code. To change a compromised key, disconnect all devices and create a fresh sync destination from a trusted, backed-up copy. Revoke any affected GitHub tokens separately. Losing all devices and the code makes the encrypted copy unrecoverable.
+
+## Static site with private GitHub storage
+
+The static configuration uses the GitHub REST API directly from the browser. Each owner opts in separately.
+
+- Use a dedicated, initialized **private** repository with no collaborators, Pages, workflows, or other applications that need access. Creating it with a README initializes the default branch. Keep the website's own repository separate.
+- Create a fine-grained personal access token per device. Limit repository access to that one repository and grant **Contents → Read and write** plus GitHub's required metadata access. Choose a suitable expiration. Enter it only on the trusted site. The pairing code carries the repository name and a shared encryption key. Each device supplies its own token.
+- Saved changes create commits to `box-v1.enc` in the private repository. GitHub retains encrypted history and can see repository and commit metadata, file sizes and timing. Removing the latest file does not erase its history. For an expired token, save the pairing code, disconnect, and pair again with a fresh token.
+- A public, renamed, inaccessible, or read-only destination is rejected. The client checks repository metadata before writes and uses the file SHA for conditional updates.
+
+## Same-origin relay
+
+Node.js 22.13 or later with `node:sqlite` is sufficient. Run behind a trusted HTTPS gateway with a dedicated origin. Serve a clean copy of the site's static assets. Keep the database and the key file outside that tree. For a single Box, generate the service key once in a new private directory. The following commands run from the repository root with absolute paths supplied in the environment.
+
+```sh
+umask 077
+mkdir -p "$SYNC_DIR"
+node -e "const fs=require('node:fs'),c=require('node:crypto');fs.writeFileSync(process.env.SYNC_KEY_FILE,c.randomBytes(32).toString('base64url'),{mode:0o600,flag:'wx'})"
+HOST=127.0.0.1 PORT=3000 node tools/box-sync/server.cjs
+```
+
+Export `SITE_DIR`, `SYNC_DIR` and `SYNC_KEY_FILE` first. Enter the service key through **Create new** on the first device. The relay verifies this access key. The browser generates a separate encryption key. Use the same site for each device. The relay overrides the static configuration at `/box-sync-config.json`. Its SQLite database stores ciphertext and a revision number. Disable request header and body logging at the gateway. Back up the database privately.
+
+`SYNC_PREVIEW=1` is only for a temporary environment where a private gateway already authenticates the owner on every route. It replaces the file key with a separate random access key per new Box. It allows creating storage namespaces, so never expose this mode publicly. A private preview and a production site have separate browser storage and destinations.
+
+## Security boundary
+
+The browser uses AES-256-GCM with a new random 96-bit nonce per write. Each device keeps the link encrypted in IndexedDB with a local non-exportable key. The current Box and up to three backups remain readable in this browser's local storage. Only use trusted profiles and trusted site code. Scripts on the same origin can access browser data, including other projects hosted under the same GitHub Pages hostname. For isolation from other projects use a dedicated trusted origin. Server access, file size and update times remain visible to the storage provider. Encryption cannot guarantee availability or prevent a provider from removing old data.
+
+Run `node --test --test-concurrency=1 tests/*.test.cjs` with Node.js 22.13 or later. Tests use synthetic data, loopback servers and a simulated GitHub API.

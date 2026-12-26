@@ -113,31 +113,39 @@ window.BoxStore = (() => {
     }
     return parse(JSON.stringify(bundle));
   }
-  let live=empty(), history=[], unavailable=false, raw=null;
-  try{
-    raw=localStorage.getItem(key);
-    if(raw!==null){
-      const saved=JSON.parse(raw);
-      live=sanitize(saved.live);
-      history=saved.history.slice(0,3).map(x=>sanitize(x));
-    }
-  }catch{unavailable=true}
-  function replace(next) {
+  let live=empty(), history=[], unavailable=false, raw=null, generation=null;
+  const listeners=new Set();
+  function reload(){
+    const value=localStorage.getItem(key);
+    if(value===raw&&!unavailable)return false;
+    const saved=value===null?{live:empty(),history:[]}:JSON.parse(value);
+    const current=sanitize(saved.live), previous=saved.history.slice(0,3).map(x=>sanitize(x));
+    // A new storage history must not inherit an old browser's sync baseline.
+    generation=value===null?null:(typeof saved.generation==='string'?saved.generation:'legacy');
+    live=current;history=previous;raw=value;unavailable=false;
+    return true;
+  }
+  try{reload()}catch{unavailable=true}
+  function subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener)}
+  function replace(next,{remote=false}={}) {
     const data=sanitize(next);
     const prev=JSON.stringify(live);
-    if(prev===JSON.stringify(data))return false;
+    if(prev===JSON.stringify(data)&&(!remote||raw!==null))return false;
     const backups=(live.pokemon.length||live.candy.length||Object.keys(live.inventory).length||Object.keys(live.friendship).length)
       ?[live,...history].slice(0,3):history;
     if(unavailable)throw Error('Storage unavailable. Allow browser storage before saving.');
     try{
       if(localStorage.getItem(key)!==raw)throw Error('conflict');
-      const serialized=JSON.stringify({live:data,history:backups});
+      const id=generation||globalThis.crypto?.randomUUID?.()||'legacy';
+      const serialized=JSON.stringify({live:data,history:backups,generation:id});
       localStorage.setItem(key,serialized);
-      raw=serialized;
+      raw=serialized;generation=id;
     }catch(err){
       throw Error(err.message==='conflict'?'Another tab saved changes. Reload before editing.':'Could not save. Check your available browser storage.');
     }
-    history=backups;live=data;return true;
+    history=backups;live=data;
+    if(!remote)for(const notify of listeners)notify();
+    return true;
   }
   // Never compare a simulated projection with a live snapshot in the same column.
   function rank(list,mode='stats',minimum=0) {
@@ -155,5 +163,6 @@ window.BoxStore = (() => {
     return {groups,count};
   }
   return Object.freeze({get live(){return live},get history(){return history},get unavailable(){return unavailable},
+    get generation(){return generation},get saved(){return raw!==null},get current(){return !unavailable&&localStorage.getItem(key)===raw},key,reload,subscribe,sanitize,
     natures,today,replace,rank,fromFile,fromFiles,parse,helper,empty,dbMessage,badFile});
 })();

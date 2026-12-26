@@ -2,7 +2,8 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#293e74"><meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; connect-src 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; connect-src 'self' https://api.github.com; form-action 'none'; style-src 'self' 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
 <title>My Sleep Dex · Ingredients</title><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="My Sleep Dex"><link rel="icon" href="img/mark.svg"><link rel="stylesheet" href="style.css">
 <script src="dex.js" defer></script><script src="teams.js" defer></script><script src="yields.js" defer></script><script src="zh.js" defer></script><script src="translate.js" defer></script><link rel="stylesheet" href="box.css">
 <script src="img/box-art.js" defer></script>
@@ -23,6 +24,11 @@
 <script src="v2-ratings.js" defer></script>
 <script src="ratings-view.js" defer></script>
 <script src="ratings.js" defer></script>
+<link rel="stylesheet" href="sync.css">
+<script src="sync-github.js" defer></script>
+<script src="sync-storage.js" defer></script>
+<script src="sync.js" defer></script>
+<script src="sync-ui.js" defer></script>
 <script src="app.js" defer></script>
 </head><body>
 <header><div class="shell headline"><a href="#box" class="brand"><img src="img/mark.svg" width="42" height="42" alt="">My Sleep Dex</a><nav aria-label="Fieldbook"></nav><div class="extras"><button type="button" class="about" data-action="about" aria-label="Snapshot settings and data sources"></button><span id="switcher"></span></div></div></header>
