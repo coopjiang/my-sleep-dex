@@ -130,6 +130,94 @@ test('opt in, ciphertext only, two-way automatic saves, reconnect and local back
   assert.equal(a.level(),10);
 });
 
+test('manual mode restores a paired Box without requests and syncs edits only on demand',async t=>{
+  const url=await relay(t),a=await device(url),b=await device(url);
+  a.edit(7);await a.sync.create();
+  const code=await a.sync.pairingCode();
+  await b.sync.join({code});
+  assert.equal(a.state().autoSync,true);
+  a.sync.setAutoSync(false);
+  assert.equal(a.timers.size,0);
+  assert.equal(b.state().autoSync,true);
+  const resumed=await device(url,a);
+  assert.equal(resumed.state().autoSync,false);
+  assert.equal(resumed.state().phase,'manual');
+  assert.equal(resumed.state().connected,true);
+  assert.equal(await resumed.sync.pairingCode(),code);
+  assert.equal(resumed.level(),7);
+  resumed.edit(8);
+  assert.equal(resumed.state().phase,'pending');
+  for(const event of ['focus','online','visibilitychange','pageshow','close'])resumed.events[event]();
+  assert.equal(resumed.timers.size,0);
+  assert.equal(resumed.wire.length,0);
+  await b.sync.sync();assert.equal(b.level(),7);
+  await resumed.sync.sync();
+  assert.equal(resumed.timers.size,0);
+  assert.equal(resumed.state().autoSync,false);
+  await b.sync.sync();assert.equal(b.level(),8);
+});
+
+test('changing auto-sync in another tab cancels retries and resumes pending changes',async t=>{
+  const url=await relay(t),a=await device(url),key='my-sleep-dex.sync.auto';
+  a.edit(10);await a.sync.create();
+  const tab=await device(url,a);
+  tab.online=false;tab.edit(11);await tab.tick();
+  assert.equal(tab.state().error,'offline');
+  assert.equal(tab.timers.size,1);
+  a.sync.setAutoSync(false);
+  assert.equal(a.values.get(key),'0');
+  tab.events.storage({key,newValue:'0'});
+  assert.equal(tab.state().autoSync,false);
+  assert.equal(tab.timers.size,0);
+  await assert.rejects(tab.sync.sync(),/offline/);
+  tab.online=true;tab.events.online();
+  assert.equal(tab.timers.size,0);
+  a.sync.setAutoSync(true);
+  assert.equal(a.values.get(key),'1');
+  tab.events.storage({key,newValue:'1'});
+  assert.equal(tab.state().autoSync,true);
+  await tab.tick();
+  assert.equal(tab.state().phase,'synced');
+  assert.equal(tab.wire.filter(r=>r.init.method==='PUT').length,1);
+  assert.equal(tab.timers.size,1);
+});
+
+test('disabling auto-sync during a write retains later edits without scheduling another upload',async t=>{
+  const url=await relay(t),a=await device(url),b=await device(url);
+  a.edit(12);await a.sync.create();
+  await b.sync.join({code:await a.sync.pairingCode()});
+  a.edit(13);
+  a.beforeRequest=(_,init)=>{
+    if(init.method!=='PUT')return;
+    a.beforeRequest=null;
+    a.edit(14);
+    a.sync.setAutoSync(false);
+  };
+  await a.sync.sync();
+  assert.equal(a.level(),14);
+  assert.equal(a.timers.size,0);
+  assert.equal(a.state().phase,'pending');
+  await b.sync.sync();assert.equal(b.level(),13);
+  a.sync.setAutoSync(true);await a.tick();
+  await b.sync.sync();assert.equal(b.level(),14);
+});
+
+test('switching auto-sync preserves conflicts and allows manual resolution',async t=>{
+  const url=await relay(t),a=await device(url),b=await device(url);
+  a.edit(20);await a.sync.create();
+  b.edit(21);await b.sync.join({code:await a.sync.pairingCode()});
+  for(const enabled of [false,true,false]){
+    b.sync.setAutoSync(enabled);
+    assert.equal(b.state().phase,'conflict');
+    assert.equal(b.timers.size,0);
+    assert.equal(b.level(),21);
+  }
+  await b.sync.resolve('remote');
+  assert.equal(b.level(),20);
+  assert.equal(b.timers.size,0);
+  assert.equal(b.state().autoSync,false);
+});
+
 test('first join protects an existing Box, concurrent edits require a fresh choice',async t=>{
   const url=await relay(t),a=await device(url),b=await device(url);
   a.edit(5);b.edit(20);

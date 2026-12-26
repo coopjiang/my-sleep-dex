@@ -27,7 +27,11 @@ function repository(){
     return sha;
   };
   git.fetch=async(url,{method,body})=>{
-    if(url==='box-sync-config.json')return Response.json({provider:'github'});
+    if(url==='box-sync-config.json'){
+      git.configReads=(git.configReads||0)+1;
+      if(git.onConfig)await git.onConfig();
+      return Response.json({provider:'github'});
+    }
     if(url===api)return Response.json({id:42,full_name:repo,private:git.private,permissions:{push:true}});
     const file=[box,archive,progress].find(name=>url===api+'/contents/'+name);
     if(!file)return failure(400);
@@ -59,7 +63,10 @@ function device(git,{legacy=false,persisted=new Map(),vault={}}={}){
     uiText:{},location:{hash:'#teams'},langButton:()=>'',localize(){},scrollTo(){},addEventListener(){},
     matchMedia:()=>({matches:false}),
     document:{body:{dataset:{}},querySelector:s=>s in nodes?nodes[s]:nodes[s]={},
-      addEventListener(type,fn){if(type==='click')clicks.push(fn)}},
+      addEventListener(type,fn){
+        if(type==='click')clicks.push(fn);
+        if(type==='DOMContentLoaded')controls.start=fn;
+      }},
     Box:{isEditing:()=>controls.editing,applied(){},toolbar(){}}
   });
   w.window=w;
@@ -70,12 +77,26 @@ function device(git,{legacy=false,persisted=new Map(),vault={}}={}){
     if(file==='sync-storage')w.BoxSyncStorage.vault=()=>({
       async save(record){vault.value=structuredClone(record)},
       async load(){return structuredClone(vault.value)},
-      async clear(){delete vault.value}
+      async readArchive(){return structuredClone(vault.archive)},
+      async saveArchive(record){
+        if(vault.full)throw Error('storage');
+        vault.archive=structuredClone(record);
+      },
+      async clearArchive(){delete vault.archive},
+      async clear(){delete vault.value;delete vault.archive}
     });
   }
   const sync=w.BoxSync;
   return Object.assign(controls,{
     w,sync,store:w.BoxStore,
+    async boot(){
+      await new Promise(resolve=>{
+        const stop=sync.subscribe(s=>{
+          if(s.phase!=='syncing'){stop();setImmediate(resolve)}
+        });
+        controls.start();
+      });
+    },
     create:()=>sync.create({repo,token}),join:code=>sync.join({code,token}),
     edit:value=>{w.DexProgress.apply(value);sync.progressChanged()},
     press(action,id){
@@ -188,7 +209,7 @@ test('a fresh first-write conflict re-reads progress, a network error preserves 
   assert.deepEqual(b.read(),data(['f4']));
 });
 
-test('the archive is read-only, kept out of storage and released on disconnect',async()=>{
+test('the archive is read-only, cached as ciphertext and released on disconnect',async()=>{
   const {git,a,b}=await pair(data(['p1'],['1-1']));
   const contents=await a.seal('fieldbook',sample(a));
   git.put(archive,contents);
@@ -201,6 +222,7 @@ test('the archive is read-only, kept out of storage and released on disconnect',
   assert.ok(b.w.YIELDS.every(item=>item.rows.length===5));
   assert.doesNotMatch(JSON.stringify([...b.persisted.values()]),/示例|Example yields/);
   assert.ok(!JSON.stringify(b.vault.value).includes('Example yields'));
+  assert.deepEqual(b.vault.archive,{version:git.files.get(archive).sha,data:contents});
   const installed=b.w.BOOK;
   b.now+=timeout;await b.sync.sync();
   assert.equal(b.w.BOOK,installed);
@@ -208,6 +230,7 @@ test('the archive is read-only, kept out of storage and released on disconnect',
   await b.sync.disconnect();
   assert.equal(b.sync.getState().connected,false);
   assert.equal(b.vault.value,undefined);
+  assert.equal(b.vault.archive,undefined);
   assert.equal(b.w.Ratings.csvRowCount,0);
   assert.equal(Object.keys(b.w.ZH).length,0);
   assert.ok(b.w.YIELDS.every(item=>item.rows.length===0));
@@ -217,6 +240,84 @@ test('the archive is read-only, kept out of storage and released on disconnect',
   assert.ok(!git.writes().includes(archive));
   b.edit(data());
   assert.equal(b.sync.getState().phase,'off');
+});
+
+test('manual restart restores ratings without requests and retains unsynced edits',async()=>{
+  const {git,a,b}=await pair();
+  git.put(archive,await a.seal('fieldbook',sample(a)));
+  await b.sync.sync();
+  b.sync.setAutoSync(false);
+  const counts=()=>[git.configReads,git.requests.length],before=counts();
+  const reopened=device(git,b);
+  await reopened.boot();
+  assert.equal(reopened.sync.getState().phase,'manual');
+  assert.equal(reopened.w.Ratings.csvRowCount,1);
+  assert.equal(reopened.w.ZH['Example day'],'示例');
+  reopened.edit(data(['p1']));
+  const again=device(git,b);
+  await again.boot();
+  assert.equal(again.sync.getState().phase,'pending');
+  assert.deepEqual(again.read(),data(['p1']));
+  assert.deepEqual(counts(),before);
+  await again.sync.sync();
+  assert.equal(again.delay,0);
+  await a.sync.sync();
+  assert.deepEqual(a.read(),data(['p1']));
+  git.files.delete(archive);
+  await again.sync.sync();
+  assert.equal(again.w.Ratings.csvRowCount,0);
+  assert.equal(again.vault.archive,undefined);
+});
+
+test('cached ratings render before config, survive offline startup and refresh on reconnect',async()=>{
+  const {git,a,b}=await pair();
+  const original=sample(a);
+  git.put(archive,await a.seal('fieldbook',original));
+  await b.sync.sync();
+  const reopened=device(git,b);
+  let countBeforeFetch;
+  git.onConfig=()=>{
+    countBeforeFetch=reopened.w.Ratings.csvRowCount;
+    throw Error('offline');
+  };
+  await reopened.boot();
+  assert.equal(countBeforeFetch,1);
+  assert.equal(reopened.sync.getState().error,'offline');
+  assert.equal(reopened.w.Ratings.csvRowCount,1);
+  git.onConfig=null;
+  original.book.translations['Example day']='更新';
+  git.put(archive,await a.seal('fieldbook',original));
+  await reopened.sync.sync();
+  assert.equal(reopened.w.ZH['Example day'],'更新');
+  assert.doesNotMatch(JSON.stringify(b.vault.archive),/更新|Example day/);
+  git.private=false;
+  await assert.rejects(reopened.sync.sync(),/private/);
+  assert.equal(reopened.vault.archive,undefined);
+  assert.equal(reopened.w.Ratings.csvRowCount,0);
+});
+
+test('unreadable cache, wrong pairing or full device never replace a valid cloud archive',async()=>{
+  const {git,a,b}=await pair();
+  const contents=await a.seal('fieldbook',sample(a));
+  git.put(archive,contents);
+  await a.sync.sync();
+  const other=device(repository());
+  await other.create();
+  other.sync.setAutoSync(false);
+  other.vault.archive=structuredClone(a.vault.archive);
+  const unrelated=device(repository(),other);
+  await unrelated.boot();
+  assert.equal(unrelated.w.Ratings.csvRowCount,0);
+  assert.equal(other.vault.archive,undefined);
+  b.vault.archive={version:git.files.get(archive).sha,data:'invalid'};
+  b.vault.full=true;
+  const reopened=device(git,b);
+  await reopened.boot();
+  assert.equal(reopened.w.Ratings.csvRowCount,1);
+  assert.equal(reopened.sync.getState().phase,'synced');
+  assert.equal(b.vault.archive,undefined);
+  assert.equal(atob(git.files.get(archive).content),contents);
+  assert.ok(!git.writes().includes(archive));
 });
 
 test('older Box-only clients never touch the fieldbook or progress files',async()=>{

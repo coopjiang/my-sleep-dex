@@ -16,6 +16,7 @@ const special='Only the supplied slots are shown. Missing slot positions are unk
 const notes='Direct gathering only. Energy stays above 80 with immediate collection. Includes personal bonuses. Excludes teammates, events, inventory limits and Main Skill drops.';
 const localInfo='Your Box stays in this browser unless you enable Box sync. Download a backup before clearing site data.';
 const syncing=()=>window.BoxSyncUI?.enabled()===true;
+const manualSync=()=>window.BoxSync?.getState().connected&&!syncing();
 const warning='Game Data Sync can access your game account. My Sleep Dex only checks the DB header and never uploads your file.';
 const invalid='Check the level, slots and skill selections.';
 
@@ -308,7 +309,7 @@ function review(entry){
  ${meta('Candy families',pending.candy.length)}${meta('Friendship Level',Object.keys(pending.friendship).length)}${meta('Bag',Object.keys(pending.inventory).length)}</div>
  ${entry.preserved?.length?note('Missing inventory and Friendship Level sections keep their previous values.'):''}
  ${note(entry.partial?'Only the supplied tracker data will change. Your Pokémon Box is preserved.':'This will replace your current Box. Up to three previous versions are kept in this browser.')}
- ${syncing()?note('Saving this version also updates your other paired devices.'):''}
+ ${syncing()?note('Saving this version also updates your other paired devices.'):manualSync()?note('This version will be shared with your other paired devices on the next sync.'):''}
  <div class="form-actions">${button('io','Back')}${button('confirm',syncing()?'Save and sync':'Save to this browser','check','btn primary')}</div>`);
 }
 document.addEventListener('change',async e=>{
@@ -353,7 +354,11 @@ document.addEventListener('click',e=>{
  case 'add':return editor(-1);
  case 'edit':return editor(j);
  case 'save-helper':return saveHelper(j);
- case 'remove':return show(names[list()[j].id],`${note(syncing()?'Remove this Pokémon from your Box and all paired devices?':'Remove this individual from the local Box?')}<div class="form-actions">${button('detail','Back','','btn',j)}${button('remove-sure','Remove','','btn danger',j)}</div>`);
+ case 'remove':{
+   const prompt=syncing()?'Remove this Pokémon from your Box and all paired devices?':
+     manualSync()?'Remove this Pokémon? The next sync will also remove it from other paired devices.':'Remove this individual from the local Box?';
+   return show(names[list()[j].id],`${note(prompt)}<div class="form-actions">${button('detail','Back','','btn',j)}${button('remove-sure','Remove','','btn danger',j)}</div>`);
+ }
  case 'remove-sure':return saveBox({...get(),pokemon:list().filter((_,idx)=>j!==idx)});
  case 'family':return familyDetail(j);
  case 'save-family':{

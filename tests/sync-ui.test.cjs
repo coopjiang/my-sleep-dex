@@ -8,7 +8,7 @@ const source=file=>fs.readFileSync(__dirname+'/../'+file+'.js','utf8');
 function page(initial={},lang='en'){
  const calls=[],downloads=[],urls=[];
  let listener,scans=0;
- const state={provider:'relay',preview:true,phase:'off',connected:false,lastSync:0,...initial};
+ const state={provider:'relay',preview:true,phase:'off',connected:false,lastSync:0,autoSync:true,...initial};
  function publish(changes){Object.assign(state,changes);listener(state)}
  const BoxSync={
    getState:()=>state,subscribe:f=>{listener=f},
@@ -16,6 +16,7 @@ function page(initial={},lang='en'){
    join:async input=>calls.push(['join',{...input}]),
    pairingCode:async()=>{calls.push(['pair']);return 'sample-pairing-code'},
    sync:async()=>calls.push(['sync']),
+   setAutoSync:autoSync=>{calls.push(['auto',autoSync]);publish({autoSync})},
    resolve:async side=>calls.push(['resolve',side]),
    disconnect:async()=>calls.push(['disconnect']),
    remoteBackup:()=>new Blob(['{}'])
@@ -174,6 +175,33 @@ test('GitHub credentials are masked, supplied per device and never copied with t
  finish('late-code');
  await pending;
  assert.equal(revealed.value,'');
+});
+
+test('both auto-sync switches reflect this browser without disconnecting or blocking manual sync',async()=>{
+ const t=page({},'zh');
+ const toggle=t.button('auto');
+ assert.equal(toggle.hidden,true);
+ t.publish({connected:true,phase:'syncing'});
+ assert.equal(toggle.hidden,false);
+ assert.equal(toggle.getAttribute('role'),'switch');
+ assert.equal(toggle.getAttribute('aria-checked'),'true');
+ assert.equal(toggle.textContent,'自动同步');
+ await toggle.emit('click');
+ assert.equal(t.modal.open,undefined);
+ assert.equal(t.ui.enabled(),false);
+ t.ui.open();
+ const control=t.modal.querySelector('.sync-auto');
+ assert.equal(control.getAttribute('aria-checked'),'false');
+ t.publish({phase:'manual'});
+ assert.match(t.modal.textContent,/修改只保存在本机/);
+ await t.click('sync');
+ assert.equal(control.getAttribute('aria-checked'),'false');
+ vm.runInContext("lang='en';localize()",t.ctx);
+ assert.equal(toggle.textContent,'Auto-sync');
+ await control.emit('click');
+ assert.equal(t.ui.enabled(),true);
+ assert.equal(toggle.getAttribute('aria-checked'),'true');
+ assert.deepEqual(t.calls,[['auto',false],['sync'],['auto',true]]);
 });
 
 test('background sync preserves focus and clears stale errors without re-translating the page',async()=>{

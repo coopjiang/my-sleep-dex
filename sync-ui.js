@@ -3,7 +3,7 @@
  'use strict';
  const api=window.BoxSync;
  if(!api)return;
- const labels={loading:'Checking…',off:'Off',syncing:'Syncing…',synced:'Synced',pending:'Changes pending',conflict:'Needs review',error:'Sync paused'};
+ const labels={loading:'Checking…',off:'Off',manual:'Manual',syncing:'Syncing…',synced:'Synced',pending:'Changes pending',conflict:'Needs review',error:'Sync paused'};
  const errors={
    offline:'Cannot reach sync storage. Check your connection and try again.',
    auth:'Access denied. Check the access code or token and its permissions.',
@@ -67,21 +67,39 @@
    return s=>{node.dataset.phase=phase(s);text(node,labels[phase(s)])};
  }
 
+ function autoSwitch(parent){
+   const toggle=button(parent,'auto',null,'sync-auto');
+   toggle.setAttribute('role','switch');
+   el(toggle,'span','','Auto-sync');
+   el(toggle,'i').setAttribute('aria-hidden','true');
+   toggle.addEventListener('click',()=>{
+     if(toggle.getAttribute('aria-disabled')==='true')return;
+     try{api.setAutoSync(!api.getState().autoSync)}
+     catch{open('storage')}
+   });
+   return s=>{
+     toggle.hidden=!s.connected;
+     toggle.setAttribute('aria-checked',String(s.autoSync!==false));
+   };
+ }
  let home,panel;
  function mount(tools){
    if(home?.isConnected)return;
-   home=button(null,'open',null,'sync-home');
-   home.setAttribute('aria-haspopup','dialog');
-   el(home,'span','sync-cloud').setAttribute('aria-hidden','true');
-   el(home,'strong','','Box sync');
-   const status=badge(home);
-   const link=el(home,'span','sync-link');
+   home=el(null,'div','sync-card');
+   const manage=button(home,'open',null,'sync-home');
+   manage.setAttribute('aria-haspopup','dialog');
+   el(manage,'span','sync-cloud').setAttribute('aria-hidden','true');
+   el(manage,'strong','','Box sync');
+   const status=badge(manage);
+   const link=el(manage,'span','sync-link');
+   const updateAuto=autoSwitch(home);
    home.update=s=>{
-     status(s);
+     status(s);updateAuto(s);
+     home.dataset.provider=s.connected?s.provider:'';
      text(link,s.phase==='conflict'?'Review':s.connected?'Manage':'Set up');
    };
    home.update(api.getState());
-   home.addEventListener('click',open);
+   manage.addEventListener('click',()=>open());
    tools.before(home);
  }
  function summary(parent,title,choice){
@@ -119,13 +137,13 @@
    try{link.href=url;document.body.append(link);link.click()}
    finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
  }
- function open(){
+ function open(initialError=''){
    panel?.dispose();
    // The existing modal shell receives fixed markup only. All data goes into DOM properties.
    show('Box sync','<section id="sync-panel" data-sync-panel></section>');
    const root=document.querySelector('[data-sync-panel]'),modal=root.closest('dialog');
    const alive=()=>panel?.root===root&&root.isConnected&&modal.open;
-   let mode='create',working=false,failure='',choice='',reviewed='',visible=false;
+   let mode='create',working=false,failure=initialError,choice='',reviewed='',visible=false;
    const statusLine=el(root,'div','sync-line');
    statusLine.tabIndex=-1;
    const provider=el(statusLine,'strong');
@@ -153,6 +171,8 @@
    const last=el(connected,'div','sync-line');
    el(last,'span','','Last synced');
    const when=el(last,'b');
+   const updateAuto=autoSwitch(connected);
+   const autoHint=el(connected,'small');
    const conflict=el(connected,'div','sync-stack sync-conflict');
    el(conflict,'strong','','Choose which Box to keep');
    el(conflict,'p','','Both copies changed. Automatic sync is paused until you choose one version. The copies will not be merged.');
@@ -211,7 +231,10 @@
      const ready=github||s.provider==='relay';
      const busy=working||s.phase==='syncing'||s.phase==='loading';
      const disputed=s.phase==='conflict';
-     status(s);
+     status(s);updateAuto(s);
+     text(autoHint,s.autoSync!==false?'This browser syncs on open, on return and after edits.':
+       s.phase==='syncing'?'This sync will finish. Future changes stay on this device until you sync again.':
+       'Changes stay on this device until you select Sync now or turn auto-sync back on.');
      text(provider,!ready?'Sync storage':github?'Private GitHub repository':s.preview?'Private preview':'Private sync service');
      const issue=failure||(s.phase==='error'?s.error||'invalid':'');
      error.hidden=!issue;text(error,issue?message(issue):'');
@@ -223,7 +246,7 @@
      scope.hidden=!ready;
      text(boxInfo,github?'box-v1.enc · Pokémon, Candy, Friendship Levels and Bag sync both ways.':
        'This service syncs Pokémon, Candy, Friendship Levels and Bag only.');
-     text(fieldbookInfo,github?'fieldbook-v1.enc · Teams, ratings, ingredient yields and training plans are read-only and stay in memory while connected.':'');
+     text(fieldbookInfo,github?'fieldbook-v1.enc · Teams, ratings, ingredient yields and training plans are read-only. This browser caches an encrypted copy for faster loading.':'');
      fieldbookInfo.hidden=!github;
      text(progressInfo,github?'progress-v1.enc · Favorites and checked training tasks sync both ways.':
        'Favorites and checked training tasks stay on this device.');
@@ -254,13 +277,13 @@
        text(warning,{
          local:'Replace the cloud copy with this device’s Box? Other paired devices will also receive this version.',
          remote:'Replace this device’s Box with the cloud copy? Unsynced local changes will be lost.',
-         disconnect:github?'Disconnect and remove sync credentials? The read-only fieldbook will be cleared from memory. Your local Box, favorites, checked tasks and all cloud files will be kept. Save your pairing code first.':
+         disconnect:github?'Disconnect and remove sync credentials? The read-only fieldbook will be cleared from memory and its encrypted cache deleted. Your local Box, favorites, checked tasks and all cloud files will be kept. Save your pairing code first.':
            'Disconnect and remove sync credentials from this browser? Your local Box and the cloud copy will both be kept. Save your pairing code first.'
        }[choice]);
        text(approve,{local:'Replace cloud copy',remote:'Replace device Box',disconnect:'Disconnect'}[choice]);
      }
      for(const b of root.querySelectorAll('button[data-sync]')){
-       const blocked=(busy&&b!==backup&&b!==cancel&&b!==copy)||(!!choice&&b!==approve&&b!==cancel&&b!==backup&&b!==download);
+       const blocked=(busy&&b.dataset.sync!=='auto'&&b!==backup&&b!==cancel&&b!==copy)||(!!choice&&b!==approve&&b!==cancel&&b!==backup&&b!==download);
        b.setAttribute('aria-disabled',String(blocked));
      }
      if(hadFocus&&active.closest('[hidden]'))statusLine.focus({preventScroll:true});
@@ -347,5 +370,8 @@
    if(panel?.root.isConnected)panel.root.closest('dialog')?.close();
    panel?.dispose();
  });
- window.BoxSyncUI=Object.freeze({mount,open,enabled:()=>api.getState().connected});
+ window.BoxSyncUI=Object.freeze({mount,open,enabled:()=>{
+   const s=api.getState();
+   return s.connected&&s.autoSync!==false;
+ }});
 })();

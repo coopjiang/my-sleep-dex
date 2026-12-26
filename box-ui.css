@@ -43,6 +43,11 @@ body[data-page=box] #tools{display:block;margin:0;background:white;border-radius
 .cx-select>img{left:11px}
 .cx-select>svg{right:8px}
 .cx-imported{color:var(--quiet)}
+.cx-await-ratings{display:none;min-width:0;margin:0;padding:0;border:none}
+.sync-card[data-provider=github] ~ #tools .cx-await-ratings{display:block}
+.cx-await-ratings .cx-comp{opacity:.68}
+.cx-await-ratings button{cursor:default}
+#cx-rating-hint{margin:0 14px 12px;color:var(--quiet);font-size:13px;line-height:1.45}
 .cx-chips{gap:7px;flex-wrap:wrap;padding:0 18px 13px}
 .cx-chips button{background:#edf3ff;color:#345da3;padding:6px 10px;font-size:13px;border-radius:10px;white-space:normal}
 .cx-chips [data-cx=clear]{background:none}

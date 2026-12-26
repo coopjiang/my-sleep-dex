@@ -42,17 +42,42 @@ window.PrivateBook=(()=>{
       throw Error('invalid');
     }
   }
-  async function readBook(link,key,io){
+  async function restore(link,vault){
+    if(archiveVersion)return;
+    const io=window.BoxSyncStorage;
+    try{
+      const cached=await vault.readArchive();
+      if(!cached)return;
+      if(!/^[0-9a-f]{40}$/.test(cached.version))throw Error('invalid');
+      const key=await io.importKey(link.secret);
+      const text=await io.open(key,scope(link,'fieldbook'),cached.data);
+      if(window.Box.isEditing())throw Error('busy');
+      install(text);
+      archiveVersion=cached.version;
+      // A local read must not delay the next check for changes on GitHub.
+      checkedAt=0;
+    }catch(e){
+      if(e.message==='busy')throw e;
+      // A damaged or evicted cache must never prevent a fresh download.
+      await vault.clearArchive().catch(()=>{});
+    }
+  }
+  async function readBook(link,key,io,vault,force){
     // An archive rarely changes. Check at startup and periodically, never
     // resetting rating filters when the encrypted blob is unchanged.
-    if(checkedAt&&Date.now()-checkedAt<300000)return;
+    if(!force&&checkedAt&&Date.now()-checkedAt<300000)return;
     const update=await files(link,'fieldbook').read(archiveVersion);
     if(update?.version){
       const text=await io.open(key,scope(link,'fieldbook'),update.data);
       if(window.Box.isEditing())throw Error('busy');
       install(text);
       archiveVersion=update.version;
-    }else if(update?.version===0)clear();
+      // Caching is optional if the browser is out of space.
+      try{await vault.saveArchive(update)}catch{await vault.clearArchive().catch(()=>{})}
+    }else if(update?.version===0){
+      clear();
+      await vault.clearArchive().catch(()=>{});
+    }
     checkedAt=Date.now();
   }
 
@@ -119,11 +144,11 @@ window.PrivateBook=(()=>{
     }
     if(edited)throw Error('busy');
   }
-  async function sync(link,remember){
+  async function sync(link,remember,vault,force){
     const io=window.BoxSyncStorage;
     const key=await io.importKey(link.secret);
-    await readBook(link,key,io);
+    await readBook(link,key,io,vault,force);
     if(window.DexProgress)await progress(link,key,io,remember);
   }
-  return Object.freeze({sync,clear});
+  return Object.freeze({sync,restore,clear});
 })();

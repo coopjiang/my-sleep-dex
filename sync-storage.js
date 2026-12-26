@@ -83,7 +83,17 @@ window.BoxSyncStorage = (() => {
           await access('readwrite',s=>s.put({device,payload},'link'));
         }catch{throw Error('storage')}
       },
-      async clear(){await access('readwrite',s=>s.delete('link'))}
+      // The read-only archive is already sealed for this pairing. Keep it out
+      // of the small credential record rewritten on each acknowledgement.
+      readArchive:()=>access('readonly',s=>s.get('fieldbook')),
+      saveArchive:({version,data})=>access('readwrite',s=>s.put({version,data},'fieldbook')),
+      clearArchive:()=>access('readwrite',s=>s.delete('fieldbook')),
+      async clear(){
+        await access('readwrite',s=>{
+          s.delete('fieldbook');
+          return s.delete('link');
+        });
+      }
     };
   }
   async function request(url,options={}) {

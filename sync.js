@@ -4,6 +4,11 @@ window.BoxSync = (() => {
   'use strict';
   const io=window.BoxSyncStorage, store=window.BoxStore, vault=io.vault();
   const subscribers=new Set(), lockName='my-sleep-dex.sync.v1';
+  const autoKey='my-sleep-dex.sync.auto';
+  function preference(){
+    try{return localStorage.getItem(autoKey)!=='0'}catch{return false}
+  }
+  let autoSync=preference(),localDeferred=false;
   let config=null, link=null, conflict=null, channel, timer, running=false, queued=false;
   let phase='loading', error='', failures=0, lastSync=0;
   const summary=data=>({count:data.pokemon.length,date:data.date,candy:data.candy.length,
@@ -45,7 +50,7 @@ window.BoxSync = (() => {
     }
     return {local:a,cloud:b};
   }
-  const getState=()=>({provider:config?.provider||null,preview:!!config?.preview,connected:!!link,
+  const getState=()=>({provider:link?.provider||config?.provider||null,preview:!!config?.preview,connected:!!link,autoSync,
     repo:link?.repo||'',phase,error,lastSync,local:{...summary(store.live),details:conflict?.local.slice()||[]},
     remote:conflict?{...summary(conflict.box),details:conflict.cloud.slice()}:null});
   function status(next,code=''){
@@ -90,20 +95,20 @@ window.BoxSync = (() => {
     await vault.save(next);
     link=next;
   }
-  async function acknowledge(version,base,local){
+  async function acknowledge(version,base,local,force){
     const now=Date.now();
     if(link.generation!==store.generation||link.version!==version||link.base!==base||now-(link.lastSync||0)>300000){
       await remember({...link,version,base,generation:store.generation,lastSync:now});
     }
     conflict=null;
     if(link.provider==='github'&&window.PrivateBook){
-      await PrivateBook.sync(link,remember);
+      await PrivateBook.sync(link,remember,vault,force);
     }
     lastSync=now;failures=0;
     if(store.live!==local||!store.current){queued=true;status('pending')}
     else status('synced');
   }
-  async function reconcile(choice,attempt=0){
+  async function reconcile(choice,force,attempt=0){
     const api=backend(link);
     // A missing local store is a fresh download, never a request to delete a Box.
     const changed=await api.read(choice||!store.saved||link.generation!==store.generation?0:link.version);
@@ -127,7 +132,7 @@ window.BoxSync = (() => {
     }
     if(hash===remoteHash&&version){
       if(!store.saved)apply(local);
-      return acknowledge(version,hash,store.live);
+      return acknowledge(version,hash,store.live,force);
     }
     if(remote&&!choice&&(detached||remoteHash!==link.base)){
       if(!store.saved||(!detached&&hash===link.base))choice='remote';
@@ -139,18 +144,18 @@ window.BoxSync = (() => {
     }
     if(choice==='remote'){
       apply(remote.box);
-      return acknowledge(version,remoteHash,store.live);
+      return acknowledge(version,remoteHash,store.live,force);
     }
     // A fresh create or a local edit against an unchanged remote snapshot.
     const data=await encode(link,json);
     if(local!==store.live||!store.current)throw Error('busy');
     try{
       const next=await api.write(version,data);
-      return acknowledge(next,hash,local);
+      return acknowledge(next,hash,local,force);
     }catch(e){
       if(e.message!=='conflict')throw e;
       if(attempt)throw Error('stale');
-      return reconcile(null,attempt+1);
+      return reconcile(null,force,attempt+1);
     }
   }
   async function connect(kind,input){
@@ -177,13 +182,35 @@ window.BoxSync = (() => {
   }
   function schedule(delay){
     clearTimeout(timer);
-    timer=setTimeout(()=>sync().catch(()=>{}),delay);
+    if(autoSync)timer=setTimeout(()=>run('auto').catch(()=>{}),delay);
+  }
+  function updateAuto(enabled){
+    if(autoSync===enabled)return;
+    autoSync=enabled;
+    clearTimeout(timer);
+    status(!enabled&&phase==='synced'?'manual':phase,error);
+    if(enabled&&link&&!running&&phase!=='conflict')schedule(100);
+  }
+  function setAutoSync(enabled){
+    if(typeof enabled!=='boolean')throw Error('invalid');
+    try{localStorage.setItem(autoKey,enabled?'1':'0')}catch{throw Error('storage')}
+    updateAuto(enabled);
   }
   async function loadLink(){
     const saved=await vault.load();
-    if(saved&&saved.provider!==config.provider)throw Error('invalid');
+    if(saved&&!['github','relay'].includes(saved.provider))throw Error('invalid');
     if(link?.secret!==saved?.secret||link?.repo!==saved?.repo){window.PrivateBook?.clear();lastSync=0;conflict=null}
     link=saved;lastSync=Math.max(lastSync,link?.lastSync||0);
+  }
+  async function localStatus(){
+    if(conflict){status('conflict');return}
+    const progress=link.provider==='github'&&window.DexProgress;
+    const current=progress&&progress.snapshot();
+    if(current&&JSON.stringify(current)!==JSON.stringify(progress.read()))progress.apply(current);
+    const dirty=store.saved&&await io.digest(snapshot(store.live))!==link.base;
+    const changed=current&&!['stars','checks'].every(k=>
+      JSON.stringify([...current[k]].sort())===JSON.stringify(link.progress?.data[k]||[]));
+    status(dirty||changed?'pending':'manual');
   }
   async function task(kind,input){
     if(kind==='disconnect'){
@@ -193,33 +220,54 @@ window.BoxSync = (() => {
       status('off');notifyTabs();return;
     }
     if(!window.isSecureContext||!crypto?.subtle||!window.indexedDB||!navigator.locks)throw Error('unsupported');
-    if(!config)config=await io.config();
     await loadLink();
     checkStore();
+    // Restore the paired device's last validated ciphertext before even
+    // fetching site configuration. Manual mode makes no startup requests.
+    localDeferred=false;
+    if(link?.provider==='github')await window.PrivateBook?.restore(link,vault);
+    const background=kind==='auto'||kind==='local';
+    if(background)autoSync=preference();
+    if(link&&background&&(!autoSync||kind==='local'))return localStatus();
+    if(link)status('syncing');
+    if(!config)config=await io.config();
+    if(link&&link.provider!==config.provider)throw Error('invalid');
+    if(link&&background&&!autoSync)return localStatus();
     if(kind==='create'||kind==='join'){
       await connect(kind,input);
       notifyTabs();
     }
     if(!link){status('off');return}
     if(kind==='resolve'&&!['local','remote'].includes(input))throw Error('invalid');
-    status('syncing');
-    await reconcile(kind==='resolve'?input:null);
+    if(phase!=='syncing')status('syncing');
+    await reconcile(kind==='resolve'?input:null,kind==='sync');
   }
   async function run(kind='sync',input={}){
+    const background=kind==='auto'||kind==='local';
     if(running){
+      if(background){localDeferred=true;return}
       if(kind==='sync'){queued=true;return}
       throw Error('busy');
     }
     running=true;clearTimeout(timer);queued=false;
-    if(kind!=='sync')status('syncing');
+    if(!background&&kind!=='sync')status('syncing');
     try{
       if(!navigator.locks)throw Error('unsupported');
-      await navigator.locks.request(lockName,()=>task(kind,input));
+      await navigator.locks.request(lockName,async()=>{
+        try{await task(kind,input)}
+        catch(e){
+          if(['auth','private','key','missing','invalid'].includes(e.message)&&link?.provider==='github'){
+            window.PrivateBook?.clear();
+            await vault.clearArchive().catch(()=>{});
+            channel?.postMessage('clear-archive');
+          }
+          throw e;
+        }
+      });
     }catch(e){
       const safe=['offline','auth','private','key','storage','invalid','missing','exists','stale','tooLarge','unsupported','rate','busy'];
       const code=safe.includes(e?.message)?e.message:'invalid';
-      if(['auth','private','key','missing'].includes(code))window.PrivateBook?.clear();
-      if(code==='busy'&&link)status('pending');
+      if(code==='busy'&&link){localDeferred=true;status('pending')}
       else {failures++;status('error',code)}
       throw Error(code);
     }finally{
@@ -233,7 +281,14 @@ window.BoxSync = (() => {
   }
   function sync(){return run()}
   function wake(){
-    if(!document.hidden&&!running&&phase!=='conflict')schedule(100);
+    if(!document.hidden&&!running&&phase!=='conflict'){
+      if(autoSync)schedule(100);
+      else if(localDeferred)run('local').catch(()=>{});
+    }
+  }
+  function refreshTab(){
+    if(autoSync)schedule(100);
+    else run('local').catch(()=>{});
   }
   const notifyTabs=()=>channel?.postMessage('refresh');
   async function pairingCode(){
@@ -257,20 +312,27 @@ window.BoxSync = (() => {
       if(running)queued=true;
       else{status('pending');schedule(600)}
     });
-    window.addEventListener('storage',e=>{if(e.key===store.key||e.key===null||e.key===window.DexProgress?.key)schedule(100)});
+    window.addEventListener('storage',e=>{
+      if(e.key===autoKey||e.key===null)updateAuto(preference());
+      if(e.key===store.key||e.key===null||e.key===window.DexProgress?.key)refreshTab();
+    });
     window.addEventListener('online',wake);
     window.addEventListener('focus',wake);
     window.addEventListener('pageshow',wake);
     document.addEventListener('visibilitychange',wake);
     document.addEventListener('close',()=>{if(phase==='pending')wake()},true);
+    document.addEventListener('focusout',()=>{if(localDeferred)wake()});
     try{
       channel=new BroadcastChannel(lockName);
-      channel.onmessage=()=>schedule(100);
+      channel.onmessage=e=>{
+        if(e.data==='clear-archive')window.PrivateBook?.clear();
+        else refreshTab();
+      };
     }catch{}
-    sync().catch(()=>{});
+    run('auto').catch(()=>{});
   }
   document.addEventListener('DOMContentLoaded',start,{once:true});
-  return Object.freeze({getState,subscribe,pairingCode,remoteBackup,sync,progressChanged,
+  return Object.freeze({getState,subscribe,pairingCode,remoteBackup,sync,progressChanged,setAutoSync,
     create:options=>run('create',options),join:options=>run('join',options),
     disconnect:()=>run('disconnect'),resolve:choice=>run('resolve',choice)});
 })();

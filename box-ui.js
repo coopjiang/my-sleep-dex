@@ -131,11 +131,15 @@ function tabsHTML(){
 }
 function quick(){
  const now=actual(),mode=activeMode(),q=t('对比等级','Compare level');
- const lv=`<div class="cx-rail cx-level" role="group" aria-label="${q}">${['now','50','60','70'].map(x=>btn('level',x,x==='now'?t('当前','Now'):'Lv. '+x,ui.level===x)).join('')}${btn('other-level','', ['10','25','30'].includes(ui.level)?'Lv. '+ui.level:glyph('dots',16),['10','25','30'].includes(ui.level),'cx-extra',t('更多等级','Other levels'))}</div>`;
+ const activeLevel=now?'now':ui.level;
+ const lv=`<div class="cx-rail cx-level" role="group" aria-label="${q}">${['now','50','60','70'].map(x=>btn('level',x,x==='now'?t('当前','Now'):'Lv. '+x,activeLevel===x)).join('')}${btn('other-level','', ['10','25','30'].includes(activeLevel)?'Lv. '+activeLevel:glyph('dots',16),['10','25','30'].includes(activeLevel),'cx-extra',t('更多等级','Other levels'))}</div>`;
  const form=`<div class="cx-rail cx-form" role="group" aria-label="${t('进化形态','Evolution stage')}">${btn('form','base',t('原形态','Box form'),now||mode==='base') }${btn('form','full',glyph('evol',14)+t('最终进化','Fully Evolved'),!now&&mode==='full')}</div>`;
  const metric=now?`<div class="cx-imported">${t('Box 实际数据','Box stats')}</div>`:select('metric',measures(),ui.metric,t('评分指标','Rating metric'),Visual.item(sym[ui.metric],18));
  const cond=!now&&ui.metric==='total'?`<div class="cx-rail cx-fav">${btn('fav','off',t('普通树果','Regular Berry'),!ui.fav)}${btn('fav','on',glyph('star',16)+t('偏好树果','Favorite Berry'),ui.fav)}</div>`:'';
- return `<div class="cx-comp">${lv}${form}${metric}${cond}</div>`;
+ const controls=`<div class="cx-comp">${lv}${form}${metric}${cond}</div>`;
+ if(Ratings.csvRowCount)return controls;
+ return `<fieldset class="cx-await-ratings" disabled aria-describedby="cx-rating-hint">${controls}
+   <p id="cx-rating-hint">${t('本机还没有评分。同步私有评分后即可按等级、进化形态和 PR 筛选。','No ratings on this device yet. Sync your private ratings to filter by level, evolution and PR.')}</p></fieldset>`;
 }
 function controls(tab){
  ui.tab=tab;
@@ -148,7 +152,7 @@ function controls(tab){
  const shiny=btn('shiny','',glyph('sparkle',17)+`<span>${t('异色','Shiny')}</span><i aria-hidden="true"></i>`,ui.shiny,'cx-shiny',t('仅显示异色宝可梦','Show only Shiny Pokémon'));
  const filters=btn('filter','',glyph('filter',18)+t('筛选','Filter')+(tags.length?'<span>'+tags.length+'</span>':''),null,'cx-filter'+(tags.length?' has-filters':''));
  const menu=btn('menu','',glyph('dots',21),null,'cx-icon',t('更多操作','More actions'));
- tools.innerHTML=`<div class="cx-top">${tabsHTML()}<div class="cx-lookup">${query}${roster()?shiny+filters+menu:''}</div></div>${roster()&&Ratings.csvRowCount?quick():''}${pills}`;
+ tools.innerHTML=`<div class="cx-top">${tabsHTML()}<div class="cx-lookup">${query}${roster()?shiny+filters+menu:''}</div></div>${roster()?quick():''}${pills}`;
  $('#query').value=state.q;
 }
 

@@ -2,7 +2,7 @@
 window.Ratings=(()=>{
  'use strict';
  // A single set of controls and listeners survives pairing and disconnects.
- // Only the active archive is held here. Never persist it in public assets or browser storage.
+ // Decrypted ratings stay in memory. The device cache holds only the sealed archive.
  let baseData,maxData,finalData,sources,settings,defaults,opts,metrics,levels,swaps;
  let archives,latestDate,csvRowCount,releaseExport;
  const berryModes={max:'Berries · Main Skill MAX',evolved:'Final Evolution · MAX',box:'Berries · Box Main Skill'};

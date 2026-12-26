@@ -7,7 +7,9 @@ Sync starts off. Existing Box data stays in the browser. Use a trusted device an
 1. For a new connection, start on the device that already has your Box. Under **Box sync**, select **Create new**. To connect to an existing encrypted Box, choose **Pair device** and use its pairing code. The service determines which setup fields appear.
 2. After the first successful sync, choose **Show pairing code**. Transfer the code privately to the other device. Store it like a recovery key. Never send it in chat, a URL, an issue or a screenshot.
 3. Open the same site on the second device, choose **Pair device**, paste the code, and complete any device-specific authorization. A new browser or a separately installed home-screen app may have its own storage and need pairing again.
-4. Check that both show **Synced** before closing them. The page checks on load, focus, and reconnect, and while visible every 8 seconds with the relay or 30 seconds with GitHub. A save schedules a write after about 0.6 seconds. If the page is closed or suspended, it catches up the next time it opens with a connection.
+4. Check that both show **Synced** before closing them. **Auto-sync** is on by default after pairing. The page checks on load, focus, and reconnect, and while visible every 8 seconds with the relay or 30 seconds with GitHub. A save schedules a write after about 0.6 seconds.
+
+Turn off **Auto-sync** on the Box sync card to use the last saved copy in this browser. A sync already underway can finish. Opening the site, returning to it and editing data will no longer start a sync. Choose **Box sync → Sync now** to send local changes and check for updates once. Turning auto-sync back on also checks for updates. Tabs sharing the same browser storage share this preference. Other devices can choose independently.
 
 ## What syncs
 
@@ -19,13 +21,15 @@ Both storage options sync Pokémon, Candy, Friendship Levels and Bag. The same-o
 | `fieldbook-v1.enc` | Island teams, ratings, ingredient yields and training plans | Read-only in the site |
 | `progress-v1.enc` | Favorites and checked training tasks | Both ways |
 
-The browser opens the optional fieldbook in memory while connected. Editing the Box or ticking a task leaves the saved fieldbook unchanged. A new Box does not generate a fieldbook. Without one, the Pokédex, local Box editing, local ingredient estimates and Box training suggestions are still available.
+The first successful download of a private fieldbook saves its encrypted contents and version in IndexedDB. On later visits the browser uses the current pairing to authenticate, decrypt and validate that copy before checking GitHub. This makes rating filters available during a slow sync or in manual mode. Decrypted ratings stay in memory. If the browser evicts the cache, use **Sync now** to load it again. Revoking GitHub access is detected on the next sync. Disconnect on a device before giving it to someone else.
+
+Editing the Box or ticking a task leaves the saved fieldbook unchanged. A new Box does not generate a fieldbook. Without one, the Pokédex, local Box editing, local ingredient estimates and Box training suggestions are still available.
 
 Language, filters and undo history stay on each device. The relay also leaves favorites and checked tasks on the device. Downloaded Box backups cover the four Box categories only. Protect your pairing code and keep separate, private backups of the encrypted files.
 
 If both devices changed the Box, automatic updates pause. Review the differences and download both copies before choosing one. That choice replaces the other version in full. No merge is attempted. A restored local backup also becomes an edit. An open editor or unsaved Bag can defer an incoming update.
 
-**Disconnect this device** removes the link and its credentials from this browser and clears the read-only fieldbook from memory. The local Box, favorites, checked tasks and encrypted cloud files are kept. Other paired devices and copies of the pairing code remain authorized. To change a compromised key, disconnect all devices and create a fresh sync destination from a trusted, backed-up copy. Revoke any affected GitHub tokens separately. Losing all devices and the code makes the encrypted copy unrecoverable.
+**Disconnect this device** removes the link, credentials and encrypted fieldbook cache from this browser and clears the read-only fieldbook from memory. The local Box, favorites, checked tasks and encrypted cloud files are kept. Other paired devices and copies of the pairing code remain authorized. To change a compromised key, disconnect all devices and create a fresh sync destination from a trusted, backed-up copy. Revoke any affected GitHub tokens separately. Losing all devices and the code makes the encrypted copy unrecoverable.
 
 ## Static site with private GitHub storage
 
