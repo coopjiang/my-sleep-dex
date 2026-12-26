@@ -12,6 +12,29 @@ const one={id:'1',level:1,nature:'Serious',skillLevel:1,subSkills:[6,7,13,2,3],i
 const file=fields=>new File([JSON.stringify({...base,...fields})],'test.json');
 const parse=fields=>BoxStore.parse(JSON.stringify({...base,...fields})).data;
 
+test('every supported nature has the correct stat changes, cancelled by a Mint',()=>{
+ const groups={
+  speed:['Adamant Brave Lonely Naughty','Bold Calm Modest Timid'],
+  mood:['Bold Impish Lax Relaxed','Gentle Hasty Lonely Mild'],
+  ingredient:['Mild Modest Quiet Rash','Adamant Careful Impish Jolly'],
+  mainSkill:['Calm Careful Gentle Sassy','Lax Naive Naughty Rash'],
+  exp:['Hasty Jolly Naive Timid','Brave Quiet Relaxed Sassy']
+ };
+ const changes=BoxStore.natures.map(nature=>[nature,Production.natureEffects({nature})]);
+ for(const [stat,[up,down]] of Object.entries(groups)){
+  const names=key=>changes.filter(([,effect])=>effect[key]===stat).map(([name])=>name).sort();
+  assert.deepEqual(names('up'),up.split(' '));
+  assert.deepEqual(names('down'),down.split(' '));
+ }
+ for(const nature of ['Bashful','Docile','Hardy','Quirky','Serious']){
+  assert.deepEqual(Production.natureEffects({nature}),{});
+ }
+ assert.equal(Production.natureEffects({nature:'Unknown'}),undefined);
+ for(const nature of [...BoxStore.natures,'Unknown']){
+  assert.deepEqual(Production.natureEffects({nature,mint:true}),{});
+ }
+});
+
 test('only the first sixteen bytes of an unsupported DB are checked',async()=>{
  const db={name:'system.db',slice(a,b){assert.equal(a,0);assert.equal(b,16);return new Blob(['not sqlite'])}};
  await assert.rejects(BoxStore.fromFile(db),/standard SQLite/);

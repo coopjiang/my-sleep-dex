@@ -573,6 +573,27 @@ test('Specialties and Shiny combine independently and no personal number appears
  press('spec','Berries');
  assert.equal(ids().length,5);
 });
+test('Box nature icons and accessible descriptions follow the saved helper in both layouts',()=>{
+ const {ctx,press,view,sheet}=roster();
+ ctx.BoxStore.live.pokemon=[helper(1,'25',{nature:'Adamant'}),psychic,water,helper(4,'7',{nature:'Hardy'})];
+ const effects=i=>view().match(new RegExp('<button [^>]*data-cx="effects" data-v="'+i+'".*?</button>'))[0];
+ assert.doesNotMatch(view(),/>Nature</);
+ assert.match(effects(0),/<b>Adamant<\/b>.*cx-effect-up.*speed\.webp.*cx-effect-down.*ingredient\.webp/);
+ assert.match(effects(0),/aria-label="Adamant · Increased speed of help · Decreased ingredient finding"/);
+ assert.match(effects(1),/<b>Bold<\/b>.*cx-effect-mint.*mint\.webp/);
+ assert.match(effects(2),/cx-effect-unknown/);
+ assert.match(effects(3),/cx-effect-even/);
+ for(const i of [1,2,3])assert.doesNotMatch(effects(i),/cx-effect-(up|down)/);
+ press('effects','1');
+ assert.match(sheet.innerHTML,/Neutralizing Mint · No stat changes/);
+ press('close');
+ vm.runInContext("lang='zh'",ctx);
+ press('layout','list');
+ assert.doesNotMatch(view(),/>性格</);
+ assert.match(effects(0),/帮忙速度提升 · 食材发现率降低/);
+ press('effects','0');
+ assert.match(sheet.innerHTML,/Adamant.*帮忙速度提升.*食材发现率降低/);
+});
 test('Combined berry selector, projected Dex order and archive lock',()=>{
  const {ctx,press,view,sheet,ids,groups}=roster();
  press('filter');

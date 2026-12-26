@@ -192,6 +192,35 @@ function candyInfo(p){
  return idx<0?`<span class="cx-candy" aria-label="${label}">${icon} —</span>`:
    `<button type="button" class="cx-candy" data-box="family" data-i="${idx}" aria-label="${label}">${icon}${amount}${glyph('next',12)}</button>`;
 }
+function effectsFor(p){
+ const effects=Production.natureEffects(p);
+ if(p.mint)return [{kind:'mint',stat:'mint',mark:'=',label:t('已使用薄荷，能力没有加减','Neutralizing Mint · No stat changes')}];
+ if(!effects)return [{kind:'unknown',mark:'?',label:t('未记录性格，效果未知','Unknown effects · No nature recorded')}];
+ if(!effects.up)return [{kind:'even',mark:'=',label:t('能力没有加减','No stat changes')}];
+ const labels={
+  speed:t('帮忙速度','speed of help'),mood:t('活力回复量','energy recovery'),
+  ingredient:t('食材发现率','ingredient finding'),mainSkill:t('主技能触发率','main skill chance'),
+  exp:t('经验获得量','EXP gains')
+ };
+ return ['up','down'].map(kind=>{
+  const stat=effects[kind],name=labels[stat];
+  const label=kind==='up'?t(name+'提升','Increased '+name):t(name+'降低','Decreased '+name);
+  return {kind,stat,mark:glyph(kind,14),label};
+ });
+}
+function effectIcon({kind,stat,mark}){
+ const img=stat?`<img src="img/specialty/${stat}.webp" alt="" width="17" height="17">`:'';
+ return `<span class="cx-effect cx-effect-${kind}" aria-hidden="true">${img}${mark}</span>`;
+}
+function natureRow(p,i){
+ const effects=effectsFor(p),name=tr(p.nature);
+ const label=enc([name,...effects.map(e=>e.label)].join(' · '));
+ return `<span class="cx-nature"><button type="button" class="cx-effects" data-cx="effects" data-v="${i}" aria-haspopup="dialog" aria-label="${label}" title="${label}"><b>${enc(name)}</b>${effects.map(effectIcon).join('')}</button></span>`;
+}
+function effectPanel(p){
+ const rows=effectsFor(p).map(e=>`<p>${effectIcon(e)}${enc(e.label)}</p>`);
+ return headSheet(enc(tr(p.nature)))+`<div class="cx-sheet-body cx-effect-info">${rows.join('')}</div>`;
+}
 function card(r){
  const {p,id,i,item,dex,berry}=r,{record,row}=item;
  const badge=actual()?`<span class="cx-lv">Lv. ${p.level}</span>`:row?RatingView.donut(row.pr,48):`<span class="cx-unrated">PR —</span>`;
@@ -205,9 +234,8 @@ function card(r){
  const fruit=`<span class="cx-card-fruit">${image('berry',berry,art.berry[berry])}</span>`;
  const identity=`<div class="cx-title"><button class="cx-detail" data-box="detail" data-i="${i}" type="button" aria-label="${helper} · Lv. ${r.lv} · ${enc(p.nature)}"><strong>${helper}</strong></button><div class="cx-family">${candyInfo(p)}${actual()?'':`<small>Lv. ${r.lv}</small>`}</div></div>`;
  const mini=`<span class="cx-mini">${image('type',record?.type||p.type,art.type[record?.type||p.type])}${items}<i></i>${Visual.skill(r.skill,17)}<em class="${skillLv==='MAX'?'cx-gold':''}">${skillLv}</em></span>`;
- const nature=`<span class="cx-nature"><span>${t('性格','Nature')}</span><b>${enc(p.nature)}</b>${p.mint?`<em>${t('薄荷','Mint')}</em>`:''}</span>`;
  return `<article class="cx-card" data-i="${i}" data-dex="${dex}" data-spec="${r.spec}" data-rated="${row?'yes':'no'}" style="--shade:${colors[(record?.type||p.type)-1]}">
-  <div class="cx-art">${num}${changed}${splash}${rating}${fruit}</div>${identity}${mini}${talents(r)}${nature}${reading(r)}</article>`;
+  <div class="cx-art">${num}${changed}${splash}${rating}${fruit}</div>${identity}${mini}${talents(r)}${natureRow(p,i)}${reading(r)}</article>`;
 }
 function content(){
  configure();
@@ -294,9 +322,9 @@ function explain(){
  ['Search and sort','Search either form by name or use #0025 for the National Dex. Missing values go last and ties keep the original order.']];
  return headSheet(t('评分与排序','Ratings and sorting'))+`<div class="cx-sheet-body cx-rules">${pairs.map(([title,body])=>heading(title)+`<p>${body}</p>`).join('')}</div>`;
 }
-function open(which){
+function open(which,p){
  kind=which;edit={...ui};
- const first=kind==='filter'?filterPanel():kind==='sort'?sortPanel():kind==='rules'?explain():
+ const first=kind==='effects'?effectPanel(p):kind==='filter'?filterPanel():kind==='sort'?sortPanel():kind==='rules'?explain():
  kind==='other-level'?headSheet(t('历史实测等级','Historical levels'))+`<div class="cx-sheet-body">${rowsOf('oldlevel',{10:'Lv. 10',25:'Lv. 25',30:'Lv. 30'},ui.level)}<p>${t('这些等级仅有原形态历史记录。','These levels only have results for the Box form.')}</p></div>`:
  headSheet(t('Box 操作','Box actions'))+`<div class="cx-sheet-body cx-menu"><button type="button" data-box="tab" data-i="candy">${Visual.item("candy",22)}${t("家族糖果","Family Candy")}</button><button type="button" data-box="add">${icon('plus',20)}${t('添加宝可梦','Add Pokémon')}</button><button type="button" data-box="io">${icon('upload',20)}${t('导入或导出','Import or export')}</button>${Ratings.csvRowCount?btn('csv','',icon('download',20)+t('导出全部实测评分 CSV','Export all ratings as CSV')):''}${btn('rules','',icon('info',20)+t('评分与排序说明','Ratings and sorting'))}${btn('reset','',glyph('reset',20)+t('还原默认视图','Reset view'))}</div>`;
  sheet.innerHTML=first;
@@ -344,6 +372,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-cx]');if(!b)return;
  const k=b.dataset.cx,v=b.dataset.v;
  switch(k){
+  case 'effects':return open(k,data()[Number(v)]);
   case 'rules':case 'menu':case 'other-level':case 'sort':case 'filter':return open(k);
   case 'csv':{
    const a=document.createElement('a');

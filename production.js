@@ -352,14 +352,24 @@
     return specialtyById[id] ?? null;
   }
 
-  const ingredientUp = ['Modest', 'Mild', 'Rash', 'Quiet'];
-  const ingredientDown = ['Impish', 'Jolly', 'Adamant', 'Careful'];
-  const speedUp = ['Lonely', 'Adamant', 'Naughty', 'Brave'];
-  const speedDown = ['Bold', 'Timid', 'Calm', 'Modest'];
-  const natures = new Set([
-    ...ingredientUp, ...ingredientDown, ...speedUp, ...speedDown, 'Bashful', 'Docile',
-    'Gentle', 'Hardy', 'Hasty', 'Lax', 'Naive', 'Quirky', 'Relaxed', 'Sassy', 'Serious',
-  ]);
+  // Rows raise a stat, columns lower one. The diagonal has no effect.
+  const stats = ['speed', 'mood', 'ingredient', 'mainSkill', 'exp'];
+  const neutral = Object.freeze({});
+  const natures = new Map();
+  [
+    ['Hardy',  'Lonely', 'Adamant', 'Naughty', 'Brave'],
+    ['Bold',   'Docile', 'Impish',  'Lax',     'Relaxed'],
+    ['Modest', 'Mild',   'Bashful', 'Rash',    'Quiet'],
+    ['Calm',   'Gentle', 'Careful', 'Quirky',  'Sassy'],
+    ['Timid',  'Hasty',  'Jolly',   'Naive',   'Serious'],
+  ].forEach((row, up) => row.forEach((name, down) => {
+    natures.set(name, up === down ? neutral : Object.freeze({ up: stats[up], down: stats[down] }));
+  }));
+
+  function natureEffects(p) {
+    return p.mint ? neutral : natures.get(p.nature);
+  }
+
   const unlocks = [10, 25, 50, 70, 80];
 
   // Expose only the unmodified species data, without projecting a personal build.
@@ -399,10 +409,10 @@
     const counts = food.map((id, slot) => pool.find(row => row[0] === id)?.[slot + 1]);
     if (counts.some(n => !n) || !seconds || !rate) return null;
 
-    const nature = p.mint ? 'Serious' : p.nature;
-    if (!natures.has(nature)) return null;
-    const finding = ingredientUp.includes(nature) ? 120 : ingredientDown.includes(nature) ? 80 : 100;
-    const speed = speedUp.includes(nature) ? 900 : speedDown.includes(nature) ? 1075 : 1000;
+    const effects = natureEffects(p);
+    if (!effects) return null;
+    const finding = effects.up === 'ingredient' ? 120 : effects.down === 'ingredient' ? 80 : 100;
+    const speed = effects.up === 'speed' ? 900 : effects.down === 'speed' ? 1075 : 1000;
     const active = subs.filter((_, slot) => lv >= unlocks[slot]);
     const finder = 100 + 18 * active.includes(12) + 36 * active.includes(13);
     const faster = 7 * active.includes(6) + 14 * active.includes(7) + 5 * active.includes(2);
@@ -424,5 +434,5 @@
     return { yields, counts, ingredientRate, helps };
   }
 
-  window.Production = Object.freeze({ estimate, defaults, options, skills, profile, specialty });
+  window.Production = Object.freeze({ estimate, defaults, options, skills, profile, specialty, natureEffects });
 })();

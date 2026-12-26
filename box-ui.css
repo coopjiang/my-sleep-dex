@@ -346,9 +346,19 @@ button.cx-candy:before{content:'';position:absolute;inset:-6px -4px}
 .cx-talents{gap:5px;min-height:26px}
 .cx-talents img{object-fit:contain;min-width:0;max-width:calc((100% - 20px)/5);aspect-ratio:1/1;height:auto;width:25px}
 .cx-talents .cx-off{opacity:.38}
-.cx-nature{gap:7px;line-height:1.4;color:#637697;margin:5px 0 9px;font-size:13px;font-weight:700}
-.cx-nature b{color:#344f7b;font-weight:810}
-.cx-nature em{font-size:11px;line-height:1.5;color:#21765f;background:#e4f6ec;padding:0 4px;border-radius:5px;font-style:normal}
+.cx-nature{margin:5px 0 9px;font-size:13px}
+.cx-effects{display:flex;align-items:center;gap:4px;position:relative;z-index:4;border-radius:6px;font:inherit}
+.cx-effects:before{content:'';position:absolute;inset:-5px -3px}
+.cx-effects b{color:#344f7b;font-weight:810;margin-right:2px}
+.cx-effect{display:inline-flex;flex:none;align-items:center;justify-content:center;padding:0 3px;height:21px;min-width:25px;border-radius:7px;font-size:15px;line-height:1;font-weight:850;background:#e9eff8;color:#4a638b}
+.cx-effect-up{background:#148567;color:white}
+.cx-effect-down{background:#c94d64;color:white}
+.cx-effect-mint{background:#438475;color:white;gap:2px}
+.cx-effect svg{stroke-width:3;margin-left:-1px}
+.cx-effect-info p{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:15px;margin-top:18px}
+.cx-effect-info .cx-effect{width:44px;height:28px;border-radius:9px}
+.cx-effect-info img{width:21px;height:21px}
+.cx-effect-info svg{width:17px;height:17px}
 .cx-list .cx-card{align-items:center;grid-template-rows:auto auto auto auto;grid-template-columns:105px minmax(0,1fr);min-height:152px}
 .cx-list .cx-art{grid-row:1/5;isolation:auto}
 .cx-list .cx-card-fruit{left:65px;bottom:6px;right:auto;width:27px;height:27px}
@@ -393,7 +403,10 @@ button.cx-candy:before{content:'';position:absolute;inset:-6px -4px}
  .cx-talents,.cx-nature{padding-inline:10px}
  .cx-talents{gap:5px;min-height:23px}
  .cx-talents img{width:23px}
- .cx-nature{margin:5px 0 8px;font-size:12px;gap:5px}
+ .cx-nature{margin:5px 0 8px;font-size:12px}
+ .cx-effects{gap:3px}
+ .cx-effects b{margin-right:1px}
+ .cx-effects .cx-effect{height:20px;padding-inline:2px}
  .cx-family{height:28px}
  .cx-candy{font-size:12px;gap:2px;padding:1px 5px}
  .cx-card .cx-mini{height:26px}
