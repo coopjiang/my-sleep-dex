@@ -11,6 +11,7 @@
    key:'Check the pairing code. This device could not unlock the cloud copy.',
    storage:'Browser storage is unavailable. Allow site data and check the available space.',
    invalid:'Could not verify the sync data. Check your details and try again.',
+   ratings:'Box synced. Could not verify the encrypted ratings. Refresh the page and try again.',
    missing:'Cloud copy not found. Check the pairing code and storage access.',
    exists:'A cloud copy already exists. Connect with its pairing code.',
    stale:'The Box changed during sync. Sync again before choosing a version.',
@@ -171,6 +172,9 @@
    const last=el(connected,'div','sync-line');
    el(last,'span','','Last synced');
    const when=el(last,'b');
+   const ratings=el(connected,'small','sync-line sync-ratings');
+   el(ratings,'span','','Rating groups synced');
+   const ratingCount=el(ratings,'b');
    const updateAuto=autoSwitch(connected);
    const autoHint=el(connected,'small');
    const conflict=el(connected,'div','sync-stack sync-conflict');
@@ -207,6 +211,7 @@
    el(scope,'summary','','What syncs');
    const scopeBody=el(scope,'div','sync-stack');
    const boxInfo=el(scopeBody,'small');
+   const ratingInfo=el(scopeBody,'small');
    const fieldbookInfo=el(scopeBody,'small');
    const progressInfo=el(scopeBody,'small');
    el(scopeBody,'small','','Language, filters and undo history stay on this device.');
@@ -241,13 +246,14 @@
      form.hidden=!ready||s.connected||s.phase==='loading';
      retry.hidden=ready||s.connected||s.phase==='loading';
      intro.hidden=!ready||s.connected;
-     text(intro,github?'Sync your Box, favorites and checked training tasks. You can also view a private fieldbook if the repository contains one.':
+     text(intro,github?'Sync your Box, ratings, favorites and checked training tasks. You can also view a private fieldbook if the repository contains one.':
        'Sync your Pokémon, Candy, Friendship Levels and Bag across paired devices while the site is open.');
      scope.hidden=!ready;
-     text(boxInfo,github?'box-v1.enc · Pokémon, Candy, Friendship Levels and Bag sync both ways.':
+     text(boxInfo,github?'box-v1.enc · Pokémon, registration dates, Candy, Friendship Levels and Bag sync both ways.':
        'This service syncs Pokémon, Candy, Friendship Levels and Bag only.');
-     text(fieldbookInfo,github?'fieldbook-v1.enc · Teams, ratings, ingredient yields and training plans are read-only. This browser caches an encrypted copy for faster loading.':'');
-     fieldbookInfo.hidden=!github;
+     text(ratingInfo,github?'ratings-v1.enc · Ratings for Pokémon in your Box sync both ways. Each group covers one build, form, level and skill.':'');
+     text(fieldbookInfo,github?'fieldbook-v1.enc · Teams, historical ratings, ingredient yields and training plans are read-only. This browser caches an encrypted copy for faster loading.':'');
+     ratingInfo.hidden=fieldbookInfo.hidden=!github;
      text(progressInfo,github?'progress-v1.enc · Favorites and checked training tasks sync both ways.':
        'Favorites and checked training tasks stay on this device.');
      connected.hidden=!s.connected;
@@ -267,6 +273,8 @@
      const safeRepo=github&&typeof s.repo==='string'&&/^[\w.-]+\/[\w.-]+$/.test(s.repo)&&!s.repo.includes('github_pat_');
      repoName.hidden=!safeRepo;text(repoName,safeRepo?s.repo:'');
      text(when,stamp(s.lastSync));
+     ratings.hidden=!s.connected||!github||s.error==='ratings'||!Number.isSafeInteger(s.ratingCount)||s.ratingCount<1;
+     text(ratingCount,ratings.hidden?'':s.ratingCount.toLocaleString('en-US'));
      conflict.hidden=!disputed;sync.hidden=disputed;reveal.hidden=disputed;
      if(disputed){local(s.local);remote(s.remote)}
      text(sync,s.phase==='error'?'Try again':'Sync now');

@@ -297,7 +297,12 @@ function csv(){
  const rows=[['Ingredient','Preview','Pokémon','Level','Per day'],...food.flatMap(f=>f.rows.map(([id,l,v],i)=>[f.name,stages[i],names[id],l,qty(v)]))];
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='Ingredient-leaders-'+archiveData.date+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)
 }
-function render(){result.innerHTML=({box:Box.view,ingredients:foodTable,teams:team,dex:gallery,training})[state.page]();localize()}
+function render(){
+ if(state.page!=='box'||!window.BoxUI?.updateGrid?.(result)){
+   result.innerHTML=({box:Box.view,ingredients:foodTable,teams:team,dex:gallery,training})[state.page]();
+ }
+ localize();
+}
 function toggle(arr,x){
  // Preserve edits from other tabs even before their storage event arrives.
  const name=arr===memory.stars?'stars':'checks',add=!arr.includes(x);

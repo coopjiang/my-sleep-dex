@@ -11,6 +11,7 @@ window.BoxDetail=(()=>{
  };
  const colors=['#d3c9b5','#ffb58a','#83c1fc','#ffcb54','#92d281','#89ddd5','#faad95','#c89eda','#e5bb86','#b0bcff','#ffa2c7','#bdd662','#d1bb9a','#aaa5e3','#96c0f9','#afb1c5','#a7c5ca','#f5b3d4'];
  const paths={
+   trash:'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6',
    up:'M5 15l7-7 7 7', arrow:'M3 12h17m-6-6 6 6-6 6', plus:'M5 12h14M12 5v14',
    calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 2v6m10-6v6M3 11h18M8 15h2m4 0h2',
    back:'m15 6-6 6 6 6',next:'m9 6 6 6-6 6',fork:'M2 12h4c4 0 4-7 9-7h6m-4-4 4 4-4 4M6 12c4 0 4 7 9 7h6m-4-4 4 4-4 4',
@@ -371,6 +372,9 @@ window.BoxDetail=(()=>{
      ${seeds(p)}
      ${mainSkill(p,c)}
      <div class="bd-subs">${subSkills(p)}</div>${nature(p)}
+     <button class="bd-delete" type="button" data-box="remove" data-i="${session.i}" aria-haspopup="dialog">
+       ${mark('trash',17)}${t('删除这只宝可梦','Delete this Pokémon')}
+     </button>
    </section>`;
  }
  function actions(p){
@@ -434,6 +438,7 @@ window.BoxDetail=(()=>{
    clearChildren();
    session={i,original,areasOpen,trail:[],views:[],draft:{...original,ingredients:original.ingredients.slice(),subSkills:original.subSkills.slice()},saving:false,changes:[]};
    render(null,scroll);
+   rememberCard();
  }
  // The card and each report keep their own DOM, scroll and inputs. Native
  // modal stacking leaves only the frontmost layer interactive.
@@ -606,9 +611,61 @@ window.BoxDetail=(()=>{
      </div><div data-bd-report>${contents||`<p>${t('暂无匹配的产出，请检查已录入的配置。','No matching output. Check the saved build.')}</p>`}</div>`,
      pic(c.id));
  }
- document.querySelector?.('dialog[aria-labelledby=dialogTitle]')?.addEventListener('close',()=>{
-   if(!dialog.open){clearChildren();session=undefined}
+ // Safari's edge gesture navigates session history. Give the card one
+ // same-URL entry, without exposing the Pokémon or draft in the address.
+ const root=document.querySelector?.('dialog[aria-labelledby=dialogTitle]');
+ let cardURL,touch;
+ const mobile=()=>window.matchMedia?.('(max-width: 799px), (pointer: coarse)')?.matches;
+ function rememberCard(){
+   if(!root?.open||cardURL||!mobile()||!window.history?.pushState)return;
+   try{
+     history.pushState({...history.state,dexCard:true},'');
+     cardURL=location.href;
+   }catch{/* The sticky Back button also works without History API access. */}
+ }
+ function dismissCard(){
+   if(!session||!root?.open||session.saving||window.Box?.saving)return;
+   const sheet=root.querySelector('.bd-detail dialog[open]');
+   if(sheet){sheet.close();return}
+   if(!back()&&canLeave())root.close();
+ }
+ window.addEventListener?.('popstate',()=>{
+   if(!cardURL||history.state?.dexCard)return;
+   const here=cardURL===location.href;
+   cardURL=undefined;
+   // An actual route change still belongs to the app's hashchange guard.
+   if(!here||!session||!root?.open)return;
+   dismissCard();
+   // A nested sheet closed or the user kept their draft.
+   if(root.open)rememberCard();
  });
+ root?.addEventListener('close',()=>{
+   if(root.open)return;
+   clearChildren();session=touch=undefined;
+   const unwind=cardURL&&location.href===cardURL&&history.state?.dexCard;
+   cardURL=undefined;
+   if(unwind)history.back();
+ });
+ // An interior swipe works in standalone mode too. Leave screen edges,
+ // controls, nested sheets, pinch gestures and vertical scrolling to iOS.
+ root?.addEventListener('touchstart',e=>{
+   touch=undefined;
+   if(!session||!mobile()||e.touches.length!==1||e.target.closest('dialog')!==root||
+      e.target.closest('input,textarea,select,[contenteditable=true]'))return;
+   const {clientX:x,clientY:y}=e.touches[0];
+   if(x>28&&x<innerWidth-28)touch={x,y,top:root.scrollTop,time:e.timeStamp};
+ },{passive:true});
+ root?.addEventListener('touchcancel',()=>{touch=undefined},{passive:true});
+ root?.addEventListener('touchend',e=>{
+   const start=touch;
+   touch=undefined;
+   if(!start||e.touches.length||e.changedTouches.length!==1||e.timeStamp-start.time>750||
+      Math.abs(start.top-root.scrollTop)>8)return;
+   const p=e.changedTouches[0],dx=Math.abs(p.clientX-start.x),dy=Math.abs(p.clientY-start.y);
+   if(dx<Math.max(76,Math.min(130,innerWidth*.22))||dy>dx*.35)return;
+   if(e.cancelable)e.preventDefault();
+   dismissCard();
+ },{passive:false});
  document.addEventListener('click',e=>{
    const button=e.target.closest('[data-bd]');
    if(!button)return;

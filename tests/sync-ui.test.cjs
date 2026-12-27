@@ -236,15 +236,18 @@ test('sync scope distinguishes GitHub data from relay-only Box sync in both lang
  const t=page({provider:'github',preview:false,connected:true,phase:'synced'});
  t.ui.open();
  const scope=t.find('.sync-scope');
- assert.match(scope.textContent,/box-v1\.enc · Pokémon, Candy, Friendship Levels and Bag sync both ways/);
- assert.match(scope.textContent,/fieldbook-v1\.enc · Teams, ratings, ingredient yields and training plans are read-only/);
+ assert.match(scope.textContent,/box-v1\.enc · Pokémon, registration dates, Candy, Friendship Levels and Bag sync both ways/);
+ assert.match(scope.textContent,/ratings-v1\.enc · Ratings for Pokémon in your Box sync both ways/);
+ assert.match(scope.textContent,/fieldbook-v1\.enc · Teams, historical ratings, ingredient yields and training plans are read-only/);
  assert.match(scope.textContent,/progress-v1\.enc · Favorites and checked training tasks sync both ways/);
  assert.match(scope.textContent,/Language, filters and undo history stay on this device/);
  await t.click('disconnect');
  assert.match(t.find('.sync-confirm').textContent,/cleared from memory/);
  assert.match(t.find('.sync-confirm').textContent,/local Box, favorites, checked tasks and all cloud files will be kept/);
  vm.runInContext("lang='zh';localize()",t.ctx);
- assert.match(scope.textContent,/只供查看/);
+ assert.match(scope.textContent,/登记日期/);
+ assert.match(scope.textContent,/双向同步当前 Box 中的宝可梦评分/);
+ assert.match(scope.textContent,/历史评分.*只供查看/);
  assert.match(scope.textContent,/双向同步收藏和已勾选的培养任务/);
  assert.match(t.find('.sync-confirm').textContent,/从内存中清除/);
  await t.click('cancel');
@@ -253,6 +256,35 @@ test('sync scope distinguishes GitHub data from relay-only Box sync in both lang
  assert.match(scope.textContent,/仅同步 Pokémon、Candy、Friendship Level 和背包数据/);
  assert.match(scope.textContent,/收藏和已勾选的培养任务保留在本机/);
  assert.deepEqual(t.calls,[]);
+});
+
+test('synced rating count is shown only for paired GitHub devices with a valid count',()=>{
+ const t=page({provider:'github',connected:true,phase:'synced',preview:false});
+ t.ui.open();
+ const row=t.find('.sync-ratings');
+ assert.equal(row.hidden,true);
+ t.publish({ratingCount:1234});
+ assert.equal(row.hidden,false);
+ assert.match(row.textContent,/Rating groups synced/);
+ assert.equal(row.querySelector('b').textContent,'1,234');
+ t.publish({phase:'error',error:'ratings'});
+ assert.equal(row.hidden,true);
+ assert.match(t.find('.sync-error').textContent,/Box synced\. Could not verify the encrypted ratings/);
+ vm.runInContext("lang='zh';localize()",t.ctx);
+ assert.match(t.find('.sync-error').textContent,/Box 已同步。加密评分未通过验证/);
+ t.publish({phase:'synced',error:''});
+ assert.match(row.textContent,/已同步评分组数/);
+ t.publish({ratingCount:45});
+ assert.equal(row.querySelector('b').textContent,'45');
+ for(const ratingCount of [0,-1,1.5,'unsafe',null,undefined]){
+   t.publish({ratingCount});
+   assert.ok(row.hidden);
+   assert.equal(row.querySelector('b').textContent,'');
+ }
+ t.publish({ratingCount:52,connected:false});
+ assert.ok(row.hidden);
+ t.publish({connected:true,provider:'relay'});
+ assert.ok(row.hidden);
 });
 
 test('conflicts show differing details, offer both backups and require a fresh explicit choice',async()=>{

@@ -1,0 +1,238 @@
+// Synthetic helpers only. Each VM has its own Box, credentials, calculation
+// results and timers. The only shared state is a mock GitHub Contents API.
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const vm=require('node:vm');
+const repo='fixture-owner/encrypted',api='https://api.github.com/repos/'+repo;
+const box='box-v1.enc',ratings='ratings-v1.enc';
+const helper={id:'1',level:10,nature:'Serious',skillLevel:1,ingredients:[9,12,9],
+  subSkills:[6,7,13,2,3],registeredOn:'2024-02-29'};
+
+function repository(){
+  const files=new Map(),writes=[];
+  const git={files,writes,requests:0};
+  git.fetch=async(url,{method,body})=>{
+    git.requests++;
+    if(url==='box-sync-config.json')return Response.json({provider:'github'});
+    if(url===api)return Response.json({id:15,full_name:repo,private:true,permissions:{push:true}});
+    const path=[box,ratings,'fieldbook-v1.enc','progress-v1.enc'].find(p=>url===api+'/contents/'+p);
+    if(!path)return new Response(null,{status:400});
+    if(method==='GET'&&path===ratings&&git.beforeRead)await git.beforeRead();
+    if(method==='GET')return files.has(path)?Response.json(files.get(path)):new Response(null,{status:404});
+    if(method!=='PUT'||![box,ratings].includes(path))return new Response(null,{status:403});
+    const {sha:previous,content}=JSON.parse(body);
+    if(path===ratings&&git.beforeWrite)await git.beforeWrite();
+    if(previous!==files.get(path)?.sha)return new Response(null,{status:409});
+    const sha=String(writes.push(path)).padStart(40,'0');
+    files.set(path,{type:'file',path,encoding:'base64',sha,content,size:atob(content).length});
+    return Response.json({content:{sha}});
+  };
+  return git;
+}
+
+// Run the same sync and model scripts in the order shipped on the site.
+const names=new Set(['dex','yields','production','img/box-art','rating-plan','rating-results','dex-mew',
+  'box-store','dex-skill-output','box-output-data','box-output','box-ranks','box-rating-cache','box-percentiles',
+  'private-book','sync-storage','sync-github','sync-ratings','sync-model','sync']);
+const html=readFileSync(require.resolve('../index.html'),'utf8');
+const scripts=[...html.matchAll(/<script src="(([^"?]+)\.js[^"]*)"/g)]
+  .filter(([,,name])=>names.has(name)).map(([,src,name])=>({src,
+    script:new vm.Script(readFileSync(require.resolve('../'+name+'.js'),'utf8'),{filename:name+'.js'})}));
+const pool=new vm.Script(readFileSync(require.resolve('../box-pool.js'),'utf8'),{filename:'box-pool.js'});
+
+async function device(git){
+  const token='github_pat_'+crypto.randomUUID().replaceAll('-','');
+  const values=new Map(),events={},vault={};
+  let workerCalls=0;
+  const addEventListener=(type,fn)=>{events[type]=fn};
+  const w=vm.createContext({crypto,Blob,CompressionStream,DecompressionStream,TextEncoder,TextDecoder,btoa,atob,
+    AbortSignal,queueMicrotask,isSecureContext:true,navigator:{locks:{request:(_,fn)=>fn()}},
+    // Simulate an unavailable cache. Paired results still have to reach memory.
+    indexedDB:{open(){const request={};queueMicrotask(()=>request.onerror());return request}},
+    localStorage:{getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)},
+    document:{addEventListener,hidden:false},addEventListener,fetch:git.fetch,
+    clearTimeout,setTimeout,
+    Box:{isEditing:()=>false,applied(){
+      // Re-rendering the incoming Box requests its first visible score
+      // before the separate encrypted comparisons have finished loading.
+      if(current())scores.get(run(10,false));
+    }},
+    Worker:class {
+      postMessage(run){
+        workerCalls++;
+        queueMicrotask(()=>this.onmessage({data:w.BoxPool.rate(run)}));
+      }
+      terminate(){}
+    }
+  });
+  w.window=w;
+  for(const {script,src} of scripts){
+    w.document.currentScript={src};
+    script.runInContext(w);
+    if(src.startsWith('sync-storage.js'))w.BoxSyncStorage.vault=()=>({
+      async save(record){vault.link=structuredClone(record)},
+      async load(){return structuredClone(vault.link)},
+      async readArchive(){},async clearArchive(){},async clear(){delete vault.link}
+    });
+  }
+  pool.runInContext(w);
+  const {BoxStore:store,BoxSync:sync,BoxPercentiles:scores}=w;
+  const current=()=>store.live.pokemon[0];
+  const run=(level,final)=>w.BoxRanks.select(current(),level,final,'regular');
+  await new Promise(resolve=>{
+    const stop=sync.subscribe(s=>{
+      if(s.phase==='off'){stop();setImmediate(resolve)}
+    });
+    events.DOMContentLoaded();
+  });
+  sync.setAutoSync(false);
+  return {sync,current,w,
+    edit:(...pokemon)=>store.replace({...store.live,pokemon}),
+    create:()=>sync.create({repo,token}),join:code=>sync.join({code,token}),
+    compute:(lv,final=false)=>scores.ensure(run(lv,final)),
+    read:(lv,final=false)=>structuredClone(scores.peek(run(lv,final))),
+    workerCalls:()=>workerCalls,
+    wake:()=>{for(const type of ['focus','online','pageshow','visibilitychange'])events[type]()}
+  };
+}
+
+async function paired(){
+  const git=repository(),a=await device(git),b=await device(git);
+  a.edit(helper);
+  assert.ok(await a.compute(10));
+  await a.create();
+  const code=await a.sync.pairingCode();
+  await b.join(code);
+  return {git,a,b,code};
+}
+
+test('a new pairing restores the registration date and model results without recalculation or repeat uploads',async()=>{
+  const {git,a,b,code}=await paired();
+  assert.deepEqual(git.writes,[box,ratings]);
+  assert.equal(b.current().registeredOn,helper.registeredOn);
+  assert.equal(b.current().ratings,undefined);
+  assert.equal(b.sync.getState().ratingCount,1);
+  assert.ok(b.read(10)?.regular);
+  assert.deepEqual(b.read(10),a.read(10));
+  assert.equal(b.workerCalls(),0);
+  const io=a.w.BoxSyncStorage;
+  const key=await io.importKey(io.unpack(code,'github').secret);
+  const scope=resource=>'my-sleep-dex/'+resource+'/1/github/'+repo;
+  const opened=JSON.parse(await io.open(key,scope('box'),atob(git.files.get(box).content)));
+  assert.equal(opened.pokemon[0].registeredOn,helper.registeredOn);
+  assert.equal(opened.pokemon[0].ratings,undefined);
+  const encoded=await io.open(key,scope('ratings'),atob(git.files.get(ratings).content));
+  const entries=await a.w.SyncRatings.decode(encoded,a.w.BoxRatingCache.version);
+  assert.equal(entries.size,1);
+  await b.sync.sync();await a.sync.sync();
+  assert.deepEqual(git.writes,[box,ratings]);
+
+  // The date travels in the Box. Saving just the date keeps the model file intact.
+  b.edit({...b.current(),registeredOn:'2025-01-01'});
+  await b.sync.sync();await a.sync.sync();
+  assert.equal(a.current().registeredOn,'2025-01-01');
+  assert.deepEqual(git.writes,[box,ratings,box]);
+  assert.deepEqual(b.read(10),a.read(10));
+  assert.equal(a.workerCalls(),1);
+});
+
+test('manual mode keeps a new calculation local until Sync now, then merges concurrent scores',async()=>{
+  const {git,a,b}=await paired();
+  const requests=git.requests;
+  assert.ok(await b.compute(25));
+  assert.ok(await a.compute(10,true));
+  a.wake();b.wake();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(git.requests,requests);
+  assert.equal(a.read(25),undefined);
+  assert.equal(b.read(10,true),undefined);
+  git.beforeWrite=async()=>{
+    git.beforeWrite=null;
+    await b.sync.sync();
+  };
+  await a.sync.sync();
+  await b.sync.sync();
+  assert.deepEqual(git.writes,[box,ratings,ratings,ratings]);
+  const c=await device(git);
+  await c.join(await a.sync.pairingCode());
+  assert.ok(c.read(10)?.regular&&c.read(25)?.regular&&c.read(10,true)?.regular);
+  assert.deepEqual(c.read(10),a.read(10));
+  assert.deepEqual(c.read(25),b.read(25));
+  assert.deepEqual(c.read(10,true),a.read(10,true));
+  assert.equal(c.workerCalls(),0);
+  assert.equal(c.sync.getState().ratingCount,3);
+  assert.equal(git.writes.length,4);
+});
+
+test('a failed ratings check preserves a newly synced Box and cannot overwrite the rejected file',async()=>{
+  const {git,a,b}=await paired();
+  a.edit({...a.current(),registeredOn:'2025-02-10'});
+  await a.sync.sync();
+  // A valid Box ciphertext is invalid for the separate ratings resource.
+  const good=git.files.get(ratings);
+  const bad={...git.files.get(box),path:ratings,sha:'f'.repeat(40)};
+  git.files.set(ratings,bad);
+  await assert.rejects(b.sync.sync(),/ratings/);
+  assert.equal(b.sync.getState().error,'ratings');
+  assert.equal(b.current().registeredOn,'2025-02-10');
+  assert.equal(git.files.get(ratings),bad);
+  git.files.set(ratings,good);
+  await b.sync.sync();
+  assert.equal(b.sync.getState().phase,'synced');
+  assert.deepEqual(git.writes,[box,ratings,box]);
+});
+
+test('deleting a helper removes only unreferenced ratings and a paired device cannot restore it from cache',async()=>{
+  const {git,a,b,code}=await paired();
+  // These helpers share a Lv. 10 rating but have distinct Lv. 25 builds.
+  const second={...helper,subSkills:[6,8,13,2,3]};
+  a.edit(helper,second);
+  assert.ok(await a.compute(25));
+  await a.sync.sync();await b.sync.sync();
+  assert.equal(b.sync.getState().ratingCount,2);
+  assert.ok(b.read(25)?.regular);
+  b.edit(second);
+  await b.sync.sync();await a.sync.sync();
+  assert.equal(a.w.BoxStore.live.pokemon.length,1);
+  assert.equal(a.current().subSkills[1],8);
+  assert.equal(a.sync.getState().ratingCount,1);
+  assert.ok(a.read(10)?.regular);
+  assert.equal(a.read(25),undefined);
+
+  b.edit();
+  await b.sync.sync();await a.sync.sync();
+  const c=await device(git);
+  await c.join(code);
+  for(const device of [a,b,c]){
+    assert.equal(device.w.BoxStore.live.pokemon.length,0);
+    assert.equal(device.sync.getState().ratingCount,0);
+  }
+  assert.deepEqual(git.writes,[box,ratings,box,ratings,box,ratings,box,ratings]);
+});
+
+test('a stale Box cannot trim newer ratings and a retry restores them without a new upload',async()=>{
+  const {git,a,b}=await paired();
+  b.edit({...helper,subSkills:[6,8,13,2,3]});
+  assert.ok(await b.compute(25));
+  // A already read the old Box. B replaces both files before A reads ratings.
+  git.beforeRead=async()=>{
+    git.beforeRead=null;
+    await b.sync.sync();
+  };
+  await assert.rejects(a.sync.sync(),/stale/);
+  assert.equal(a.current().subSkills[1],7);
+  assert.equal(a.read(25),undefined);
+  assert.equal(a.sync.getState().ratingCount,1);
+  assert.deepEqual(git.writes,[box,ratings,box,ratings]);
+  const winner=git.files.get(ratings);
+  await a.sync.sync();
+  assert.equal(a.sync.getState().phase,'synced');
+  assert.equal(a.current().subSkills[1],8);
+  assert.equal(a.sync.getState().ratingCount,2);
+  assert.deepEqual(a.read(25),b.read(25));
+  assert.equal(a.workerCalls(),1);
+  assert.equal(git.files.get(ratings),winner);
+  assert.equal(git.writes.length,4);
+});

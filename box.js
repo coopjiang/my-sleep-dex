@@ -285,7 +285,7 @@ function saveBox(data,{imported=false,afterSave}={}){
 }
 // Stage one helper outside live storage. Only a fully validated build and
 // completed ratings can move the Box checkpoint and notify optional sync.
-let savingDetail=false;
+let savingDetail=false,removing;
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 function saveMessage(zh,en){return new Error(lang==='zh'?zh:en)}
 function stageHelper(old,draft){
@@ -543,11 +543,16 @@ document.addEventListener('click',e=>{
  case 'edit':return editor(j);
  case 'save-helper':return saveHelper(j);
  case 'remove':{
+   if(savingDetail||!list()[j])return;
+   removing=list()[j];
    const prompt=syncing()?'Remove this Pokémon from your Box and all paired devices?':
      manualSync()?'Remove this Pokémon? The next sync will also remove it from other paired devices.':'Remove this individual from the local Box?';
-   return show(names[list()[j].id],`${note(prompt)}<div class="form-actions">${button('detail','Back','','btn',j)}${button('remove-sure','Remove','','btn danger',j)}</div>`);
+   return show(names[list()[j].id],`${note(prompt)}<div class="form-actions">${button('back','Back','','btn',j)}${button('remove-sure','Remove','','btn danger',j)}</div>`);
  }
- case 'remove-sure':return saveBox({...get(),pokemon:list().filter((_,idx)=>j!==idx)});
+ case 'remove-sure':
+   if(!removing||removing!==list()[j]||!store.current)return report('Another tab saved changes. Reload before editing.');
+   if(saveBox({...get(),pokemon:list().filter((_,idx)=>j!==idx)}))removing=undefined;
+   return;
  case 'family':return familyDetail(j);
  case 'save-family':{
   const form=$('#family-form');if(!form.reportValidity())return;

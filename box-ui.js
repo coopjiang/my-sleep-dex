@@ -213,12 +213,9 @@ function listenForRatings(){
  subscribed=true;
  BoxPercentiles.subscribe(()=>{
    if(state.page!=='box'||!roster())return;
-   const focused=document.activeElement?.closest('.cx-card');
-   const focusIndex=focused?.dataset.i;
    render();
    window.BoxFilters?.update();
    window.BoxDetail?.update();
-   if(focusIndex!==undefined)document.querySelector(`.cx-card[data-i="${focusIndex}"] .cx-detail`)?.focus({preventScroll:true});
  });
 }
 
@@ -543,11 +540,63 @@ function card(r){
  return `<article class="cx-card" data-i="${i}" data-dex="${dex}" data-spec="${r.spec}" data-rated="${row?'yes':'no'}" style="--shade:${colors[(record?.type||p.type)-1]};--type-art:url(img/type/${record?.type||p.type}.webp)">
   <div class="cx-art">${num}${changed}${splash}${rating}${fruit}</div>${identity}${mini}${talents(r)}${natureRow(p,i)}${reading(r)}</article>`;
 }
-function content(){
+function visibleRows(){
  configure();
  const rows=sorted(filterRows());
  head(rows.length);
+ return rows;
+}
+function content(){
+ const rows=visibleRows();
  return rows.length?`<div class="cx-grid cx-${ui.layout}">${rows.map(card).join('')}</div>`:`<section class="cx-empty">${Visual.full('54',false,'cx-sprite')}<h2>${t('没有符合条件的宝可梦','No matches')}</h2>${btn('clear','',t('清空筛选','Clear filters'),null,'cx-primary')+btn('sort','',t('更改排序','Change sort'),null,'cx-neutral')}</section>`;
+}
+// Keep decoded portraits and controls mounted while levels, ranks and PR change.
+// A template is inert, so comparing the new markup never fetches a second image.
+const renderedCards=new WeakMap();
+function patchCard(node,next){
+ if(node.isEqualNode(next))return;
+ if(node.nodeType!==1||node.nodeName!==next.nodeName){node.replaceWith(next);return}
+ for(const name of node.getAttributeNames())if(!next.hasAttribute(name))node.removeAttribute(name);
+ for(const attr of next.attributes){
+   // The translator remembers each text/attribute node's original value.
+   if(node.getAttribute(attr.name)!==attr.value)node.setAttributeNode(attr.cloneNode());
+ }
+ const before=[...node.childNodes],after=[...next.childNodes];
+ for(let i=0;i<Math.max(before.length,after.length);i++){
+   if(!before[i])node.append(after[i]);
+   else if(!after[i])before[i].remove();
+   else patchCard(before[i],after[i]);
+ }
+}
+function updateGrid(host){
+ const grid=host.firstElementChild;
+ if(!grid?.classList.contains('cx-grid')||!roster()||!data().length)return false;
+ const rows=visibleRows();
+ if(!rows.length)return false;
+ const active=document.activeElement;
+ const cards=new Map([...grid.children].map(el=>[Number(el.dataset.i),el]));
+ const visible=new Set(rows.map(r=>r.i));
+ for(const [i,el] of cards)if(!visible.has(i))el.remove();
+ grid.classList.toggle('cx-list',ui.layout==='list');
+ const template=document.createElement('template');
+ let cursor=grid.firstElementChild;
+ for(const row of rows){
+   let el=cards.get(row.i);
+   const html=card(row);
+   if(renderedCards.get(el)!==html){
+     template.innerHTML=html;
+     const next=template.content.firstElementChild;
+     if(el)patchCard(el,next);
+     else el=next;
+     renderedCards.set(el,html);
+   }
+   if(el===cursor)cursor=cursor.nextElementSibling;
+   else if(grid.moveBefore&&el.isConnected)grid.moveBefore(el,cursor);
+   else grid.insertBefore(el,cursor);
+ }
+ // Older WebKit can blur a button when its card changes position.
+ if(active!==document.activeElement&&grid.contains(active))active.focus({preventScroll:true});
+ return true;
 }
 const refresh=()=>{if(state.page==='box'){toolbar();render()}};
 function heading(s,lead=''){return `<h3>${lead}${s}</h3>`}
@@ -873,5 +922,5 @@ window.addEventListener('hashchange',()=>{
  if(sheet.open)sheet.close();
  if(window.location?.hash==='#box/outputs'&&!projecting())ui.sort='projection';
 });
-return Object.freeze({ratingLabel,ratingOptions,ratingPreview,selectedRun,toolbar:controls,view:content,reset,invalidate,projectionDetail,ratingDetail,savedScore,ratingScore,detailContext,setMew});
+return Object.freeze({ratingLabel,ratingOptions,ratingPreview,selectedRun,toolbar:controls,view:content,updateGrid,reset,invalidate,projectionDetail,ratingDetail,savedScore,ratingScore,detailContext,setMew});
 })();

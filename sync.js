@@ -51,7 +51,7 @@ window.BoxSync = (() => {
     return {local:a,cloud:b};
   }
   const getState=()=>({provider:link?.provider||config?.provider||null,preview:!!config?.preview,connected:!!link,autoSync,
-    repo:link?.repo||'',phase,error,lastSync,local:{...summary(store.live),details:conflict?.local.slice()||[]},
+    repo:link?.repo||'',ratingCount:window.SyncModel?.count,phase,error,lastSync,local:{...summary(store.live),details:conflict?.local.slice()||[]},
     remote:conflict?{...summary(conflict.box),details:conflict.cloud.slice()}:null});
   function status(next,code=''){
     phase=next;error=code;
@@ -103,6 +103,15 @@ window.BoxSync = (() => {
     conflict=null;
     if(link.provider==='github'&&window.PrivateBook){
       await PrivateBook.sync(link,remember,vault,force);
+    }
+    if(link.provider==='github'&&window.SyncModel){
+      try{await SyncModel.sync(link,local,force)}
+      catch(e){
+        // A bad rating archive must not evict the independent fieldbook or
+        // undo the Box acknowledgement. Allow retry on the next manual sync.
+        if(['invalid','key','missing','unsupported','tooLarge'].includes(e.message))throw Error('ratings');
+        throw e;
+      }
     }
     lastSync=now;failures=0;
     if(store.live!==local||!store.current){queued=true;status('pending')}
@@ -199,7 +208,7 @@ window.BoxSync = (() => {
   async function loadLink(){
     const saved=await vault.load();
     if(saved&&!['github','relay'].includes(saved.provider))throw Error('invalid');
-    if(link?.secret!==saved?.secret||link?.repo!==saved?.repo){window.PrivateBook?.clear();lastSync=0;conflict=null}
+    if(link?.secret!==saved?.secret||link?.repo!==saved?.repo){window.PrivateBook?.clear();window.SyncModel?.clear();lastSync=0;conflict=null}
     link=saved;lastSync=Math.max(lastSync,link?.lastSync||0);
   }
   async function localStatus(){
@@ -215,7 +224,7 @@ window.BoxSync = (() => {
   async function task(kind,input){
     if(kind==='disconnect'){
       await vault.clear();
-      window.PrivateBook?.clear();
+      window.PrivateBook?.clear();window.SyncModel?.clear();
       link=null;conflict=null;lastSync=0;failures=0;
       status('off');notifyTabs();return;
     }
@@ -240,7 +249,12 @@ window.BoxSync = (() => {
     if(!link){status('off');return}
     if(kind==='resolve'&&!['local','remote'].includes(input))throw Error('invalid');
     if(phase!=='syncing')status('syncing');
-    await reconcile(kind==='resolve'?input:null,kind==='sync');
+    // Give a cold pairing a head start on the visible cards. Regular
+    // polling and a stalled connection must not block an Update.
+    const release=link.provider==='github'&&window.SyncModel&&SyncModel.count==null&&window.BoxPercentiles?.hold?.();
+    const timeout=release?setTimeout(release,6000):null;
+    try{await reconcile(kind==='resolve'?input:null,kind==='sync')}
+    finally{if(release){clearTimeout(timeout);release()}}
   }
   async function run(kind='sync',input={}){
     const background=kind==='auto'||kind==='local';
@@ -265,7 +279,7 @@ window.BoxSync = (() => {
         }
       });
     }catch(e){
-      const safe=['offline','auth','private','key','storage','invalid','missing','exists','stale','tooLarge','unsupported','rate','busy'];
+      const safe=['ratings','offline','auth','private','key','storage','invalid','missing','exists','stale','tooLarge','unsupported','rate','busy'];
       const code=safe.includes(e?.message)?e.message:'invalid';
       if(code==='busy'&&link){localDeferred=true;status('pending')}
       else {failures++;status('error',code)}
@@ -307,6 +321,13 @@ window.BoxSync = (() => {
     else{status('pending');schedule(600)}
   }
   function start(){
+    window.BoxPercentiles?.onComputed?.(id=>{
+      if(link?.provider!=='github'||phase==='conflict'||!window.SyncModel?.computed(id))return;
+      // Coalesce a burst of visible cards. Saves also notify via the store,
+      // after Update commits the edited helper to the live Box.
+      if(running)queued=true;
+      else if(phase==='synced'||phase==='manual'){status('pending');schedule(2200)}
+    });
     store.subscribe(()=>{
       if(!link)return;
       if(running)queued=true;
@@ -329,7 +350,11 @@ window.BoxSync = (() => {
         else refreshTab();
       };
     }catch{}
-    run('auto').catch(()=>{});
+    // A returning device may already have requested its first visible cards
+    // before IndexedDB finishes opening the vault. Let disk reads win first.
+    const release=autoSync&&store.saved&&window.SyncModel&&window.BoxPercentiles?.hold?.();
+    const timeout=release?setTimeout(release,6000):null;
+    run('auto').catch(()=>{}).finally(()=>{if(release){clearTimeout(timeout);release()}});
   }
   document.addEventListener('DOMContentLoaded',start,{once:true});
   return Object.freeze({getState,subscribe,pairingCode,remoteBackup,sync,progressChanged,setAutoSync,

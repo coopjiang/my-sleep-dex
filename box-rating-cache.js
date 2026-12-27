@@ -1,4 +1,4 @@
-// Device-only model cache. The Box is the source of truth. No build, account
+// Device-local index of calculated or synced scores. No build, account
 // identifiers, sync credentials or species labels are written to this cache.
 // Private reviews use memory only. A full/unavailable store is a cache miss.
 window.BoxRatingCache=(()=>{
@@ -84,5 +84,5 @@ window.BoxRatingCache=(()=>{
       await new Promise(resolve=>{tx.oncomplete=tx.onabort=()=>resolve()});
     }catch{}
   }
-  return Object.freeze({load,put});
+  return Object.freeze({load,put,version});
 })();

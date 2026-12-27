@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 
-function fixture(id,extra={}){
+function fixture(id,extra={},phone=false){
  const events={},writes=[],stages=[],classes=[];
  const modal={dataset:{bdIndex:'0'},isConnected:true,querySelectorAll:()=>[],querySelector:()=>null,
    append(node){modal.review=node.innerHTML},setAttribute(){},insertAdjacentHTML(_,html){modal.toast=html}};
@@ -20,6 +20,23 @@ function fixture(id,extra={}){
    Visual:{skill:()=>'',item:()=>'',full:(id,shiny,cl)=>`<span class="${cl}" data-art="${id}" data-shiny="${shiny}"></span>`,candy:()=>''},
    setTimeout(fn,ms){if(ms<=100)queueMicrotask(fn)},confirm:()=>false,
  });
+ if(phone){
+   const handlers={},history={state:null,pushes:0,backs:0,
+     pushState(data){this.state=data;this.pushes++},
+     back(){this.backs++;this.state=null;handlers.popstate()}
+   };
+   c.location={href:'https://example.test/#box'};
+   c.history=history;
+   c.matchMedia=()=>({matches:true});
+   c.addEventListener=(type,fn)=>{handlers[type]=fn};
+   c.innerWidth=390;
+   c.handlers=handlers;
+   c.document.querySelector=()=>c.dialog;
+   Object.assign(c.dialog,{
+     addEventListener:c.addEventListener,scrollTop:0,querySelector(){return this.sheet},
+     close(){this.open=false;handlers.close()}
+   });
+ }
  c.window=c;
  for(const name of ['dex','yields','img/box-art','production','rating-plan','ratings-view','dex-mew',
    'dex-skill-output','dex-pickers','box-output-data','box-output','box-ranks','box-skill-text','box-names','img/cooking-art','box-encounters','box-detail']){
@@ -424,4 +441,41 @@ test('undoing a branch restores capped levels, and costume, mythical and wild fo
  const mythical=fixture('151').modal.innerHTML;
  assert.match(mythical,/新月日限定/);
  assert.doesNotMatch(mythical,/bd-min-rank/);
+});
+
+
+test('phone history and swipe return one layer at a time and keep unsaved drafts',()=>{
+ const {c,modal,click}=fixture('25',{},true);
+ assert.match(modal.innerHTML,/class="bd-delete"[^>]*data-box="remove" data-i="0"/);
+ assert.deepEqual(Object.keys(c.history.state),['dexCard']);
+ assert.equal(c.history.pushes,1);
+ c.dialog.sheet={close:()=>{c.dialog.sheet=null}};
+ c.history.back();
+ assert.equal(c.dialog.sheet,null);
+ assert.equal(c.dialog.open,true);
+ click('shiny');
+ const pushes=c.history.pushes;
+ c.history.back();
+ assert.equal(c.history.pushes,pushes+1);
+ assert.equal(c.dialog.open,true);
+ assert.ok(c.BoxDetail.busy());
+ c.confirm=()=>true;
+ c.history.back();
+ assert.equal(c.dialog.open,false);
+ assert.equal(c.history.backs,3);
+});
+
+test('interior horizontal swipe dismisses once, leaving edge and vertical gestures alone',()=>{
+ const {c}=fixture('25',{},true);
+ const swipe=(x,dx,dy)=>{
+   const target={closest:q=>q==='dialog'?c.dialog:null};
+   c.handlers.touchstart({target,touches:[{clientX:x,clientY:240}],timeStamp:0});
+   c.handlers.touchend({touches:[],changedTouches:[{clientX:x+dx,clientY:240+dy}],timeStamp:220});
+ };
+ swipe(10,180,0);
+ swipe(280,-20,160);
+ assert.equal(c.dialog.open,true);
+ swipe(280,-160,12);
+ assert.equal(c.dialog.open,false);
+ assert.equal(c.history.backs,1);
 });

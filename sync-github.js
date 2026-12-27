@@ -1,7 +1,7 @@
 // Only the encrypted envelope crosses this boundary. No credentials in URLs or storage.
 window.BoxGithub = (() => {
   'use strict';
-  const files = new Map([['box','box-v1.enc'], ['fieldbook','fieldbook-v1.enc'], ['progress','progress-v1.enc']]);
+  const files = new Map([['box','box-v1.enc'], ['fieldbook','fieldbook-v1.enc'], ['progress','progress-v1.enc'], ['ratings','ratings-v1.enc']]);
   const limit = 4100000;
   const isSha = value => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
   const validVersion = value => value === 0 || isSha(value);
@@ -100,7 +100,9 @@ window.BoxGithub = (() => {
 
     async function write(version, data) {
       if (filename === 'fieldbook-v1.enc' || !validVersion(version)) throw Error('invalid');
-      const body = {message:filename === 'box-v1.enc' ? 'Sync encrypted Box' : 'Sync encrypted progress', content:btoa(envelope(data))};
+      const message = filename === 'box-v1.enc' ? 'Sync encrypted Box' :
+        filename === 'ratings-v1.enc' ? 'Sync encrypted ratings' : 'Sync encrypted progress';
+      const body = {message, content:btoa(envelope(data))};
       // Omitting sha asks GitHub to create a new file and fails if it exists.
       if (version !== 0) body.sha = version;
       await checkRepository();
