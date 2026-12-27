@@ -22,7 +22,11 @@ Object.assign(uiText, {
   'Rank':'排名',
   'Source':'来源',
   'Date':'日期',
+  'Date registered':'登记日期','Date Met':'相遇的日子',
   'Local estimate':'本地估算',
+  'Ingredient gathering':'食材采集',
+  'Rating history':'评分记录',
+  'Changing this build clears its previous production values and updates its ratings.':'修改配置会清除之前的产出记录，并更新评分。',
   'Saved stages':'历史预览',
   'Minimum level':'最低等级',
   'Min Lv. 30':'最低 Lv. 30',
@@ -34,7 +38,7 @@ Object.assign(uiText, {
   'Per day':'每日',
   'No reported yield':'暂无产量数据',
   'RaenonX values from the imported Box. Only direct ingredient drops are ranked.':'使用 Box 中导入的 RaenonX 数据。排名只计算直接采集的食材。',
-  'Records missing these values are excluded. Local estimates require Nature, three ingredient slots and five Sub Skills.':'缺少产量数据的个体未列入排名。本地估算需要 Nature、3 个食材槽和 5 个 Sub Skills 的完整记录。',
+  'Records missing these values are excluded.':'缺少产量数据的个体未列入排名。',
   'Minimum level only. Higher levels and current evolutions are preserved.':'只把低于所选等级的 Pokémon 提升到该等级。更高的等级和现有进化形态保持不变。',
   'Direct gathering only. Energy stays above 80 with immediate collection. Includes personal bonuses. Excludes teammates, events, inventory limits and Main Skill drops.':'只估算直接采集量。假设 Energy 始终高于 80，产出后立即收取。计入自身加成，忽略队友、活动、携带上限和 Main Skill 产出。',
   'Largest gain in one ingredient at Lv. 50. Each Pokémon keeps its current form. Candy cost and losses in other ingredients are not scored.':'按升至 Lv. 50 后单项食材的最大日产量增幅排序。每只 Pokémon 保持当前形态，评分不考虑 Candy 消耗或其他食材的减产。',
@@ -42,6 +46,8 @@ Object.assign(uiText, {
   'No Candy inventory in this backup.':'这份备份中没有 Candy 库存记录。',
   'Candy families':'Candy 家族',
   'Owned':'持有量',
+  'Friendship Level':'友好度等级',
+  'Candy & Seeds':'糖果与技能种子',
   'Stock is optional. An empty field means unknown. Team simulations keep zero starting ingredients.':'库存可选填，留空表示数量未知。配队模拟仍按零起始食材计算。',
   'Only the supplied slots are shown. Missing slot positions are unknown.':'只显示已有的槽位数据，无法确定缺失槽位的位置。',
   'A dash means no value was supplied. Skill Level does not reveal how many Seeds were used.':'“—” 表示未提供数据。仅凭 Skill Level 无法判断用过多少 Seeds。',
@@ -53,7 +59,6 @@ Object.assign(uiText, {
   'Ingredient 2':'食材槽 2',
   'Ingredient 3':'食材槽 3',
   'Choose a skill':'选择技能',
-  'Choose all five Sub Skills to estimate production.':'选齐 5 个 Sub Skills 后即可估算产量。',
   'Changing this build removes its previous RaenonX production values and switches ranking to local estimates.':'修改这只 Pokémon 的配置后，原有的 RaenonX 产量记录会被移除，排行榜将切换到本地估算。',
   'Remove this individual from the local Box?':'确定从本地 Box 移除这只 Pokémon 吗？',
   'Remove':'移除',
@@ -189,3 +194,5 @@ Object.assign(uiText,{
   'Too many requests. Wait a few minutes before trying again.':'请求过于频繁，请等待几分钟再试。',
   'Finish editing or save your Bag before syncing.':'请先完成编辑或保存背包，再进行同步。'
 });
+
+Object.assign(uiText,{'Good-Night Ribbon':'睡眠缎带'});

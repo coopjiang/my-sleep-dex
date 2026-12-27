@@ -52,6 +52,44 @@ test('allowlisted fields only, with validation before persistence',()=>{
  assert.throws(()=>parse({pokemon:[],candy:[{family:[1],count:1},{family:[1],count:2}]}));
  assert.equal(saved,null);
 });
+test('subskill slots preserve explicit gaps, all-cleared slots and legacy short lists',()=>{
+ const lists=[[null,7,null,null,3],Array(5).fill(null),[6,7],[]];
+ const snapshot=parse({pokemon:lists.map(subSkills=>({...one,subSkills}))});
+ assert.deepEqual(parse(snapshot).pokemon.map(p=>p.subSkills),lists);
+ for(const subSkills of [[6,null,6],[null,0],[null,'7'],[null,undefined],Array(2),Array(6).fill(null)]){
+   assert.throws(()=>BoxStore.helper({...one,subSkills}),/invalid/);
+ }
+});
+test('individual rating preferences are optional and only known metrics survive validation',()=>{
+ const keys=['favorite','regular','berryCount','skill','ingA','ingB','fx-strength','fx-shards',
+   ...YIELDS.map(f=>'food-'+f.id)];
+ const data=parse({pokemon:[one,...keys.map(ratingKey=>({...one,ratingKey}))]});
+ const [legacy,...helpers]=parse(data).pokemon;
+ assert.equal(Object.hasOwn(legacy,'ratingKey'),false);
+ assert.deepEqual(helpers.map(p=>p.ratingKey),keys);
+ for(const ratingKey of [null,false,1,'','__proto__','food-0','food-01','food-999','fx-unknown','Favorite']){
+   assert.throws(()=>BoxStore.helper({...one,ratingKey}),/invalid/);
+ }
+});
+test('sleep minutes derive the ribbon at each boundary and never replace missing legacy time',()=>{
+ const [legacy]=parse({pokemon:[{...one,ribbon:3}]}).pokemon;
+ assert.equal(legacy.ribbon,3);
+ assert.equal(Object.hasOwn(legacy,'sleepMinutes'),false);
+ const edges=[[0,0],[1e8,4]];
+ for(const [i,hours] of [200,500,1000,2000].entries())edges.push([hours*60-1,i],[hours*60,i+1]);
+ for(const [sleepMinutes,ribbon] of edges){
+   assert.equal(BoxStore.ribbonAt(sleepMinutes),ribbon);
+   const p={...one,sleepMinutes};
+   const [derived,explicit]=parse({pokemon:[p,{...p,ribbon}]}).pokemon;
+   assert.equal(derived.ribbon,ribbon);
+   assert.equal(derived.sleepMinutes,sleepMinutes);
+   assert.deepEqual(explicit,derived);
+   assert.throws(()=>BoxStore.helper({...p,ribbon:(ribbon+1)%5}),/invalid/);
+ }
+ for(const sleepMinutes of [null,-1,0.1,1e8+1,'12000',false]){
+   assert.throws(()=>BoxStore.helper({...one,sleepMinutes}),/invalid/);
+ }
+});
 test('importing multiple sections is atomic, preserves identical helpers and optional fields',async()=>{
  const batch=[file({pokemon:[one,one]}),file({inventory:{1:0,20:19}}),file({friendship:{1:15}}),file({candy:[{family:['1','2','3'],count:null}]})];
  const {data}=await BoxStore.fromFiles(batch);
@@ -64,6 +102,37 @@ test('importing multiple sections is atomic, preserves identical helpers and opt
  assert.deepEqual(parse(data),data);
  assert.equal(BoxStore.replace(data),false);
  assert.equal(BoxStore.history.length,0);
+});
+test('registration dates retain the original calendar day across storage, backup and partial updates',async()=>{
+ const pokemon=[one,{...one,registeredOn:'2024-02-29'},{...one,registeredOn:'2026-12-31',caughtAt:'2024-02-29T04:15+08:00'}];
+ const {data}=await BoxStore.fromFile(file({pokemon}));
+ BoxStore.replace(data);
+ assert.deepEqual(JSON.parse(saved).live.pokemon.map(p=>p.registeredOn),[undefined,'2024-02-29','2026-12-31']);
+ assert.deepEqual((await BoxStore.fromFile(file(BoxStore.live))).data.pokemon,data.pokemon);
+ assert.deepEqual(parse({friendship:{2:5}}).pokemon,data.pokemon);
+});
+test('registration dates never fall back to catch, export or import dates',()=>{
+ const invalid=[undefined,null,0,{},'','0000-01-01','2025-02-29','2026-04-31','2024-2-29','02/29/2024','2024-02-29T02:00Z'];
+ const {pokemon}=parse({pokemon:invalid.map(registeredOn=>({...one,registeredOn,caughtAt:'2024-03-30T20:00:00Z'}))});
+ assert.equal(pokemon.length,invalid.length);
+ assert.ok(pokemon.every(p=>!Object.hasOwn(p,'registeredOn')&&p.caughtAt==='2024-03-30T20:00:00.000Z'));
+});
+test('catch times survive storage, backup and partial updates as UTC instants',async()=>{
+ const pokemon=[one,{...one,caughtAt:'2024-02-29T04:15+08:00'},{...one,caughtAt:'2024-02-29T23:59:43.456Z'}];
+ const expected=[undefined,'2024-02-28T20:15:00.000Z','2024-02-29T23:59:43.456Z'];
+ const {data}=await BoxStore.fromFile(file({pokemon}));
+ BoxStore.replace(data);
+ assert.deepEqual(JSON.parse(saved).live.pokemon.map(p=>p.caughtAt),expected);
+ const backup=await BoxStore.fromFile(file(BoxStore.live));
+ assert.deepEqual(backup.data.pokemon,data.pokemon);
+ assert.deepEqual(parse({friendship:{2:5}}).pokemon,data.pokemon);
+});
+test('missing or malformed catch times stay absent even when the backup has a date',()=>{
+ const invalid=[undefined,null,0,{},'2000-01-01','2026-01-01T10:00','2026-02-29T12:34:56Z',
+  '2026-04-31T12:00+08:00','2026-06-01T24:00Z','2026-01-01T09:60Z','2026-01-01T00:00+25:00'];
+ const {pokemon}=parse({pokemon:invalid.map(caughtAt=>({...one,caughtAt}))});
+ assert.equal(pokemon.length,invalid.length);
+ assert.ok(pokemon.every(p=>!Object.hasOwn(p,'caughtAt')));
 });
 test('unknown Nature and missing slots retain recorded yields but are excluded from estimates',()=>{
  const people=parse({pokemon:[one,{...one,nature:'Unknown'},{...one,subSkills:[2]}]}).pokemon;
@@ -107,4 +176,18 @@ test('local production unlocks slot four at the same level as the Lv. 70 rating'
  const helps=(p,level)=>Production.estimate(p,level).helps;
  assert.equal(helps(fourth,69),helps(other,69));
  assert.ok(helps(fourth,70)>helps(other,70));
+});
+
+test('only supported per-Mew choices round trip through private Box serialization',()=>{
+ require('../dex-mew.js');
+ const mew={...one,id:'151',mainSkill:13,ingredients:[3,6,19],stats:undefined};
+ const choices=['best',...Object.keys(DexMew.bySkill).map(Number)];
+ const data=parse({pokemon:[mew,...choices.map(mewChoice=>({...mew,mewChoice}))]});
+ const again=BoxStore.parse(JSON.stringify(data)).data;
+ assert.deepEqual(again.pokemon.map(p=>p.mewChoice),[undefined,...choices]);
+ assert.ok(again.pokemon.every(p=>p.mainSkill===13));
+ assert.equal(parse({pokemon:[{...one,mewChoice:2}]}).pokemon[0].mewChoice,undefined);
+ for(const mewChoice of [0,9999,'auto','2',13.5,{},null]){
+  assert.throws(()=>parse({pokemon:[{...mew,mewChoice}]}));
+ }
 });

@@ -1,0 +1,665 @@
+// A detail session owns its draft until Update. Rating views keep the saved build.
+window.BoxDetail=(()=>{
+ 'use strict';
+ const t=(zh,en)=>lang==='zh'?zh:en;
+ Object.assign(uiText,{'Growth':'成长对比','Output details':'产出明细','More records':'更多记录'});
+ const levels=[10,25,50,70,80];
+ const displayName=id=>lang==='zh'&&BoxNames.mon(id)||monName(id);
+ const specialties={
+   Berries:['树果','Berries','berry'],Skills:['技能','Skills','mainSkill'],
+   Ingredients:['食材','Ingredients','ingredient'],All:['全能','All-round','all3']
+ };
+ const colors=['#d3c9b5','#ffb58a','#83c1fc','#ffcb54','#92d281','#89ddd5','#faad95','#c89eda','#e5bb86','#b0bcff','#ffa2c7','#bdd662','#d1bb9a','#aaa5e3','#96c0f9','#afb1c5','#a7c5ca','#f5b3d4'];
+ const paths={
+   up:'M5 15l7-7 7 7', arrow:'M3 12h17m-6-6 6 6-6 6', plus:'M5 12h14M12 5v14',
+   calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 2v6m10-6v6M3 11h18M8 15h2m4 0h2',
+   back:'m15 6-6 6 6 6',next:'m9 6 6 6-6 6',fork:'M2 12h4c4 0 4-7 9-7h6m-4-4 4 4-4 4M6 12c4 0 4 7 9 7h6m-4-4 4 4-4 4',
+   chart:'M4 20V11m8 9V5m8 15V8',trend:'M2.5 17l7-7 4.5 4.5L21 6m0 6V6h-6',
+   lock:'M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2ZM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
+   spark:'M10 3Q11 12 19 12Q11 13 10 21Q9 13 1 12Q9 11 10 3ZM19 2v5m-2.5-2.5h5m-2 11v5m-2.5-2.5h5'
+ };
+ const mark=(name,n=17)=>`<svg aria-hidden="true" width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
+ const image=(k,id,n=22,label='')=>`<img src="img/${k}/${id}.webp" width="${n}" height="${n}" alt="${bookText(label)}" title="${bookText(label)}">`;
+ const skillName=id=>bookText(t(DexPickers.skillAlias(String(id)),Production.skills[id])||Production.skills[id]);
+ const number=x=>x.toLocaleString('en-US',{maximumFractionDigits:2});
+ const foodLevels=[1,30,60];
+ let session;
+ const subName=k=>t(BoxNames.sub(k),BOX_ART.subSkill[k]);
+ const natureName=k=>k==='Unknown'?t('未知','Unknown'):t(BoxNames.nature(k),k);
+ const sleepLabel=()=>t('一起睡觉的时间','Hours Slept');
+ function sleepText({sleepMinutes}){
+   if(sleepMinutes==null)return '—';
+   const h=number(Math.floor(sleepMinutes/60)),m=String(sleepMinutes%60).padStart(2,'0');
+   return t(`${h}小时${m}分`,`${h} h ${m} min`);
+ }
+ const ribbonIcon=({ribbon})=>ribbon?image('ribbon',ribbon,24,t('睡眠缎带','Good-Night Ribbon')+' Lv. '+ribbon):'';
+ function dateText(day){
+   if(!day)return t('未登记','Not set');
+   const [year,month,d]=day.split('-').map(Number);
+   return t(`${year}年${month}月${d}日`,new Date(day+'T00:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',year:'numeric',month:'short',day:'numeric'}));
+ }
+ function foodLabel(k,slot){
+   const n=Production.profile(session.draft.id).slots[slot].find(([id])=>id===k)?.[1];
+   return `${DexPickers.foodLabel(k,lang)} ×${n??'—'}`;
+ }
+ function currentMew(p){
+   if(p.mewChoice==='best')return 'best';
+   return p.mewChoice??(BoxRanks.variants.includes(p.mainSkill)?p.mainSkill:2);
+ }
+ // Compare each field separately so restoring a selection also clears its badge.
+ function changes(){
+   const {original,draft}=session;
+   const fields={
+     id:t('形态','Form'),ratingKey:t('卡片评分','Card rating'),
+     level:t('等级','Level'),shiny:t('异色','Shiny'),ribbon:sleepLabel(),
+     ingredients:t('食材','Food'),subSkills:t('副技能','Sub Skill'),
+     mewChoice:t('主技能','Main Skill'),skillLevel:t('主技能等级','Main Skill level'),
+     nature:t('性格','Nature'),mint:t('性格薄荷','Neutralizing Mint'),registeredOn:t('相遇的日子','Date Met'),
+     exp:t('经验','EXP'),timesEvolved:t('进化次数','Times evolved'),mainSeeds:t('主技能种子','Main Skill Seeds'),subSeeds:t('副技能种子','Sub Skill Seeds')
+   };
+   const list=[];
+   for(const [field,label] of Object.entries(fields)){
+     if(draft.id!==original.id){
+       if(field==='id'){
+         list.push({field,label,before:formFields(original),after:formFields(draft)});
+         continue;
+       }
+       if(field==='skillLevel'||field==='timesEvolved')continue;
+     }
+     if(field==='mewChoice'&&original.id!=='151')continue;
+     if(field==='ribbon'){
+       if(original.ribbon!==draft.ribbon||original.sleepMinutes!==draft.sleepMinutes){
+         const sleep=({ribbon,sleepMinutes})=>({ribbon,sleepMinutes});
+         list.push({field,label,before:sleep(original),after:sleep(draft)});
+       }
+       continue;
+     }
+     const get=p=>field==='mewChoice'?currentMew(p):p[field];
+     const before=get(original),after=get(draft);
+     if(Array.isArray(before)){
+       const lv=field==='ingredients'?foodLevels:levels;
+       for(let slot=0;slot<lv.length;slot++){
+         if((before[slot]??null)!==(after[slot]??null))list.push({field,slot,before:before[slot],after:after[slot],label:label+' · Lv. '+lv[slot]});
+       }
+     }else if(before!==after)list.push({field,before,after,label});
+   }
+   return list;
+ }
+ function describe({field,slot},value){
+   if(field==='id'){
+     const count=value.timesEvolved??(RatingPlan.maxPast(value.id)?'—':0);
+     return image('dex',value.id,27)+bookText(displayName(value.id))+' · '+skillName(value.mainSkill)+' Lv. '+value.skillLevel+
+       ' · '+t('进化次数 ','Times evolved ')+count;
+   }
+   if(field==='ratingKey')return bookText(BoxUI.ratingLabel(value??'auto'));
+   if(field==='ribbon')return sleepText(value)+ribbonIcon(value);
+   if(value==null)return '—';
+   if(field==='registeredOn')return dateText(value);
+   if(field==='subSkills')return subName(value);
+   if(field==='ingredients')return image('food',value,20)+foodLabel(value,slot);
+   if(field==='nature')return natureName(value);
+   if(field==='mewChoice')return value==='best'?t('自动选择','Auto'):skillName(value);
+   if(typeof value==='boolean')return value?t('开启','On'):t('关闭','Off');
+   return bookText(String(value));
+ }
+ function trimAbsentSkills(){
+   const {original,draft}=session;
+   // Edits can span multiple sheets. Once an appended skill is undone, keep
+   // the original prefix length even if another field is still being edited.
+   while(draft.subSkills.length>original.subSkills.length&&draft.subSkills.at(-1)===null)draft.subSkills.pop();
+ }
+ function revert({field,slot,before}){
+   const {original,draft}=session;
+   if(field==='id'){
+     Object.assign(draft,before);
+     session.trail=[];
+     if(['849','8001'].includes(before.id)&&RatingPlan.finalId({id:'848',nature:draft.nature})!==before.id)draft.nature=original.nature;
+   }else if(slot==null){
+     if(field==='nature'&&['849','8001'].includes(draft.id)&&RatingPlan.finalId({id:'848',nature:original.nature})!==draft.id){
+       Object.assign(draft,formFields(original));
+       session.trail=[];
+     }
+     for(const key of field==='ribbon'?['ribbon','sleepMinutes']:[field]){
+       if(original[key]===undefined)delete draft[key];
+       else draft[key]=original[key];
+     }
+   }else if(field==='subSkills'){
+     const entries=draft.subSkills;
+     // An empty slot has its own level. Only undo an actual exchange when
+     // restoring a skill that has since been selected in another position.
+     const other=before==null?-1:entries.indexOf(before);
+     if(other!==-1)entries[other]=entries[slot]??null;
+     entries[slot]=before??null;
+     trimAbsentSkills();
+   }else{
+     // Ingredients still require consecutive slots.
+     if(before==null)draft.ingredients.splice(slot);
+     else draft.ingredients[slot]=before;
+   }
+ }
+ function badge(field,slot){
+   const dirty=session.changes.some(c=>field==='level'?['level','exp','timesEvolved'].includes(c.field):
+     field==='nature'?['nature','mint'].includes(c.field):
+     field==='mainSkill'?['skillLevel','mewChoice'].includes(c.field):c.field===field&&c.slot===slot);
+   return dirty?' bd-dirty':'';
+ }
+ const edit=(field,slot)=>`data-bd="field" data-field="${field}"${slot==null?'':' data-slot="'+slot+'"'} aria-haspopup="dialog"`;
+ // A single target is a direct draft edit. A split route first opens the
+ // branch list. Reversing the last step restores any capped skill exactly.
+ function formFields({id,type,berry,mainSkill,skillLevel,timesEvolved}){
+   return {id,type,berry,mainSkill,skillLevel,timesEvolved};
+ }
+ function formControls(p){
+   const {previous,next}=RatingPlan.adjacent(p);
+   function link(ids,back){
+     const multi=ids.length>1;
+     const label=multi?t('选择进化形态','Choose evolution'):
+       (back?t('退化为','Change back to '):t('进化为','Evolve to '))+displayName(ids[0]);
+     const art=ids.slice(0,2).map(id=>Visual.full(id,p.shiny,'bd-form-art',true)).join('');
+     const arrow=multi?mark('fork',19):mark('arrow',17);
+     return `<button type="button" class="bd-form-link bd-${back?'prior':'next'}"
+       data-bd="${multi?'branches':'form'}" ${multi?'aria-haspopup="dialog"':'data-id="'+ids[0]+'"'}
+       title="${bookText(label)}" aria-label="${bookText(label)}">
+       ${back?'':arrow}<span class="bd-forms">${art}</span>${back?arrow:''}</button>`;
+   }
+   return (previous?link([previous],true):'')+(next.length?link(next,false):'');
+ }
+ function branches(p){
+   const node=document.createElement('dialog');
+   node.className='bd-review bd-branches';
+   node.setAttribute('aria-labelledby','bd-branch-title');
+   const choices=RatingPlan.adjacent(p).next.map(id=>{
+     const {type}=Production.defaults(id);
+     return `<button type="button" data-bd="form" data-id="${id}">
+       ${Visual.full(id,p.shiny,'bd-branch-art',true)}<b>${bookText(displayName(id))}${id==='475'?' ♂':''}</b>${image('type',type,18)}</button>`;
+   });
+   node.innerHTML=`<div class="bd-review-head"><button data-bd="return">${t('返回','Back')}</button>
+     <b id="bd-branch-title">${t('选择进化形态','Choose evolution')}</b></div>
+     <div class="bd-branch-grid">${choices.join('')}</div>`;
+   showSheet(node);
+ }
+ function changeForm(id){
+   const {draft,trail}=session;
+   const {previous,next}=RatingPlan.adjacent(draft);
+   if(!id||previous!==id&&!next.includes(id))return;
+   const last=trail.at(-1);
+   let patch;
+   if(last?.before.id===id&&last.after.skillLevel===draft.skillLevel&&last.after.timesEvolved===draft.timesEvolved){
+     patch=trail.pop().before;
+   }else{
+     // A same-session level or Sub Skill edit must not change the inferred
+     // number of past evolutions. Use the same observation as Update.
+     const base=window.Box?.previewHelper?.(session.i,draft)??draft;
+     patch=BoxRanks.formPatch(base,id);
+     trail.push({before:formFields(draft),after:patch});
+   }
+   apply(patch,previous===id?'.bd-next':'.bd-prior');
+ }
+ function hero(p){
+   const candy=BoxStore.live.candy,idx=candy.findIndex(c=>c.family.includes(p.id));
+   const count=candy[idx]?.count;
+   const amount=Visual.candy(p.id,18)+`<span data-bd-count>${count==null?'—':fmt(count)}</span>`;
+   const label=t('家族糖果','Family Candy');
+   const owned=idx<0?`<span class="bd-candy" title="${label}">${amount}</span>`:
+     `<button class="bd-candy" aria-haspopup="dialog" data-box="family" data-i="${idx}" aria-label="${label} ${count??''}">${amount}${mark('next',12)}</button>`;
+   const spec=Production.specialty(p.id),[zh,en,img]=specialties[spec];
+   return `<div class="bd-hero">
+     <div class="bd-art">${image('type',p.type,144)}${Visual.full(p.id,p.shiny,'bd-sprite',true)}${formControls(p)}</div>
+     <div class="bd-info">
+       <div class="bd-name"><h2 id="dialogTitle" class="${badge('id')}">${bookText(displayName(p.id))}</h2></div>
+       <div class="bd-traits"><span data-bd-spec="${spec}">${image('specialty',img,19)}${t(zh,en)}</span>
+       ${image('type',p.type,21,BOX_ART.type[p.type])}${image('berry',p.berry,23,BOX_ART.berry[p.berry])}</div>
+       <div class="bd-owned"><button ${edit('level')} class="bd-level${badge('level')}"><b>Lv. ${p.level}</b></button>${owned}</div>
+     </div>
+   </div>`;
+ }
+ function metricIcon({key,run}){
+   if(key.startsWith('fx-'))return DexPickers.iconFor(key.slice(3),19);
+   const food=key.startsWith('food-')?+key.slice(5):key==='ingA'?run?.foodA:key==='ingB'?run?.foodB:null;
+   if(food)return image('food',food,20);
+   return Visual.item(({regular:'strength',favorite:'berry',skill:'skillproc',berry:'berry',berryCount:'berry'})[key]||'ingredient',19);
+ }
+ // Box sorting can require a different metric. Give an edited preference a
+ // temporary preview without changing the list or borrowing its rank.
+ const previewing=()=>session.changes.some(({field})=>field==='ratingKey'||field==='id');
+ function results(c){
+   const {p,id,lv,label,value,rank,count,pr,pending}=c;
+   const comparison=id!==p.id?bookText(displayName(id)):t('对比','Compare');
+   const context=id===p.id&&lv===p.level?'':`<b>${comparison} Lv. ${lv}</b>`;
+   const status=previewing()?`<b class="bd-preview">${t('预览','Preview')}</b>`:
+     session.changes.length?`<b>${t('更新前','Before update')}</b>`:'';
+   const place=rank?`${t('Box 排名','Box rank')} <b>#${rank}</b> / ${count}`:
+     !c.visible&&state.page==='box'?t('不符合当前条件','Outside current filters'):'';
+   return `<span class="bd-metric">${metricIcon(c)}${bookText(label)} ${context}${status}</span>
+     <span class="bd-value">${bookText(value??'—')} <small>/ ${t('天','day')}</small></span>
+     ${place?`<span class="bd-rank">${place}</span>`:''}
+     <span class="bd-pr">${RatingView.donut(pr,62)}<span>${pending&&!Number.isFinite(pr)?t('评分中…','Rating…'):t('同种族','Species')}</span></span>
+     <span class="bd-rating-next">${mark('next',15)}</span>`;
+ }
+ function summary(c){
+   session.rendered=results(c);
+   return `<section class="bd-summary">
+     <button type="button" data-bd-result ${edit('ratingKey')} title="${t('选择卡片评分','Choose card rating')}">${session.rendered}</button>
+     <div class="bd-jumps">
+       <button data-bd="output" aria-haspopup="dialog">${mark('chart')}${t('产出明细','Output')}${mark('next',14)}</button>
+       <button data-bd="growth" aria-haspopup="dialog">${mark('trend')}${t('成长对比','Growth')}${mark('next',14)}</button>
+     </div></section>`;
+ }
+ function ingredients(p){
+   const {slots}=Production.profile(p.id);
+   const foods=slots.map((options,i)=>{
+     const id=p.ingredients[i],level=foodLevels[i];
+     const count=options.find(([key])=>key===id)?.[1];
+     const fixed=!!count&&options.length===1;
+     const label=id?foodLabel(id,i):t('添加食材','Add food');
+     return `<button class="bd-slot${badge('ingredients',i)}" ${fixed?'disabled':edit('ingredients',i)} ${i>p.ingredients.length?'disabled':''} aria-label="Lv. ${level} ${bookText(label)}" title="${bookText(label)}">
+       <small>${level>p.level?mark('lock',11):''}Lv. ${level}</small>
+       <span>${id?image('food',id,26)+'×'+(count??'—'):mark('plus',19)}</span></button>`;
+   });
+   return `<div class="bd-food"><span class="bd-field">${t('食材','Food')}</span>${foods.join('')}</div>`;
+ }
+ const areas={
+   1:['萌绿之岛','Greengrass Isle'],2:['天青沙滩','Cyan Beach'],3:['灰褐洞窟','Taupe Hollow'],
+   4:['白花雪原','Snowdrop Tundra'],5:['宝蓝湖畔','Lapis Lakeside'],
+   6:['黄金旧发电厂','Old Gold Power Plant'],7:['琥褐溪谷','Amber Canyon'],
+   10001:['萌绿之岛 EX','Greengrass Isle EX'],10002:['天青沙滩 EX','Cyan Beach EX']
+ };
+ const rankNames=[null,['普通','Basic'],['超级','Great'],['高级','Ultra'],['大师','Master']];
+ const rankLabel=([,tier,n])=>t(...rankNames[tier])+' '+n;
+ function rankInfo([area,tier,n]){
+   const energy=BOX_ENCOUNTERS.strength[area][(tier-1)*5+n-1];
+   const label=t('卡比兽能量','Snorlax Strength');
+   return `<strong>${rankLabel([area,tier,n])}</strong> ${Visual.item('strength',15,'',label)}<strong aria-label="${label} ${number(energy)}">${number(energy)}</strong>`;
+ }
+ function encounters(id){
+   const data=window.BOX_ENCOUNTERS;
+   if(!data?.byId[id])return '';
+   const title=t('可遇见的岛屿','Research areas');
+   const kind=data.special[id];
+   const caption=kind==='mythical'?t('新月日限定','New Moon Day'):
+     kind==='incense'?t('特殊熏香','Special incense'):
+     kind==='event'?t('活动限定','Event only'):t('最低评价','Minimum rank');
+   if(!data.byId[id].length){
+     return `<section class="bd-areas" data-areas="${id}"><div class="bd-date"><b>${title}</b><span><small>${caption}</small></span></div></section>`;
+   }
+   const icons=[];
+   const cards=data.byId[id].map(row=>{
+     const [area,tier,n]=row;
+     const name=t(...areas[area]);
+     const art=COOKING_ART.islands[areas[area][1]];
+     const ex=name.endsWith(' EX')?'<i aria-hidden="true">EX</i>':'';
+     icons.push(`<span title="${name}"><img width="32" height="32" src="${art}" alt="${name}">${ex}</span>`);
+     const badge=tier?`<span class="bd-min-rank"><img alt="" src="img/islands/rank-${rankNames[tier][1].toLowerCase()}.png" width="19" height="19">${n}</span>`:'';
+     const contents=`<img width="39" height="39" src="${art}" alt=""><b>${name.replace(' EX',' <i>EX</i>')}</b>${badge}`;
+     if(!tier)return `<span class="bd-island" data-area="${area}">${contents}</span>`;
+     const label=name+' · '+rankLabel(row);
+     return `<button type="button" class="bd-island" data-bd="area" data-area="${area}" title="${label}" aria-label="${label}" aria-pressed="false">${contents}</button>`;
+   });
+   return `<section class="bd-areas" data-areas="${id}">
+     <button type="button" class="bd-date" data-bd="areas" aria-controls="bd-area-list" aria-expanded="${!!session.areasOpen}">
+       <b>${title}</b>
+       <span class="bd-area-icons">${icons.join('')}</span>
+       <span class="bd-area-caption" aria-live="polite"><small>${caption}</small><span class="bd-threshold"></span></span>
+       ${mark('up',15)}
+     </button>
+     <div class="bd-area-list" id="bd-area-list">${cards.join('')}</div>
+   </section>`;
+ }
+ function selectArea(button){
+   const group=button.closest('.bd-areas');
+   const row=BOX_ENCOUNTERS.byId[group.dataset.areas].find(([id])=>id===+button.dataset.area);
+   const selected=button.getAttribute('aria-pressed')!=='true';
+   for(const b of group.querySelectorAll('[data-bd="area"]'))b.setAttribute('aria-pressed',String(selected&&b===button));
+   group.querySelector('small').hidden=selected;
+   group.querySelector('.bd-threshold').innerHTML=selected?rankInfo(row):'';
+ }
+ function nature(p){
+   const stats={
+     speed:t('帮忙速度','Speed of help'),mood:t('活力回复','Energy recovery'),ingredient:t('食材发现率','Ingredient finding'),
+     mainSkill:t('主技能发动几率','Main skill chance'),exp:t('经验','EXP gains')
+   };
+   const effects=Production.natureEffects(p);
+   const chips=effects?.up?
+     `<span class="bd-up">${stats[effects.up]}<i>▲▲</i></span><span class="bd-down">${stats[effects.down]}<i>▼▼</i></span>`:
+     `<span>${p.mint?t('薄荷 · 无加减','Mint · Neutral'):effects?t('无加减','Neutral'):t('未知','Unknown')}</span>`;
+   return `<div class="bd-heading">${t('能力详情','Additional Stats')}</div>
+     <button ${edit('nature')} class="bd-nature${badge('nature')}"><span class="bd-nature-name"><b>${t('性格','Nature')}</b>${natureName(p.nature)}</span><span class="bd-effects">${chips}</span></button>
+     <button ${edit('registeredOn')} class="bd-date${badge('registeredOn')}"><b>${t('相遇的日子','Date Met')}</b><span>${mark('calendar',18)}${dateText(p.registeredOn)}</span></button>
+     ${encounters(p.id)}
+     <button ${edit('ribbon')} class="bd-date bd-sleep${badge('ribbon')}"><b>${sleepLabel()}</b>
+       <span><i aria-hidden="true">Zzz</i>${sleepText(p)}${ribbonIcon(p)}</span></button>`;
+ }
+ function seeds(p){
+   const seed=(key,slot,img,label)=>`<button ${edit('seeds',slot)} class="bd-seed${badge(key)}">
+     ${Visual.item(img,21)}<span>${label}</span><b>${p[key]==null?'—':number(p[key])}</b>${mark('next',12)}</button>`;
+   return `<div class="bd-seeds${p.mainSeeds>=1000||p.subSeeds>=1000?' bd-many-seeds':''}">
+     ${seed('mainSeeds',0,'mainskillseed',t('主技能种子','Main Seed'))}
+     ${seed('subSeeds',1,'subskillseed',t('副技能种子','Sub Seed'))}</div>`;
+ }
+ function subSkills(p){
+   return levels.map((lv,j)=>{
+     const k=p.subSkills[j],locked=lv>p.level;
+     const tier=[1,2,3,4,5,8,18].includes(k)?'gold':[7,10,11,13,15,19].includes(k)?'blue':'white';
+     return `<button ${edit('subSkills',j)} class="bd-sub bd-${tier}${locked?' bd-locked':''}${k?'':' bd-empty'}${badge('subSkills',j)}">
+       <b>${locked?mark('lock',11):''}Lv. ${lv}</b><span>${k?subName(k):t('添加副技能','Add Sub Skill')}</span></button>`;
+   }).join('');
+ }
+ function skillIcon(id,n){
+   const tone=[1,2,5,22].includes(id)?'#ffa525':[4,7,8,21,32,35].includes(id)?'#60cf74':
+     [3,6,39].includes(id)?'#a58acb':[9,14].includes(id)?'#56afe1':[16,20,37].includes(id)?'#e97570':'#f28550';
+   return `<span class="bd-skill-icon" style="--bd-icon:${tone}">${Visual.skill(id,n)}</span>`;
+ }
+ function mainSkill(p,c){
+   const mew=p.id==='151',choice=mew?currentMew(p):p.mainSkill;
+   const automatic=choice==='best';
+   // Keep the selected effect tied to this build. Choosing Auto uses the current
+   // metric, with no write to the Box and no new comparison population.
+   const id=automatic?(BoxRanks.select(p,c.lv,false,c.key,'best')?.effectSkill??2):choice;
+   const level=Math.min(p.skillLevel,DexPickers.ceiling(id)||p.skillLevel);
+   const info=BoxSkillText.describe({id:p.id,effectSkill:id,effectSkillLevel:level},lang);
+   return `<button class="bd-main${badge('mainSkill')}" ${edit('mainSkill')}>
+     ${skillIcon(id,31)}
+     <span class="bd-skill-text"><span class="bd-skill-name">
+       <span>${skillName(id)}</span>${automatic?`<i>${t('自动','Auto')}</i>`:''}
+       <b>Lv. ${level}</b>
+     </span><span class="bd-desc">${bookText(info)}</span></span>
+   </button>`;
+ }
+ function configuration(p,c){
+   return `<section class="bd-config">${ingredients(p)}
+     <div class="bd-heading">${t('主技能／副技能','Main Skill / Sub Skills')}</div>
+     ${seeds(p)}
+     ${mainSkill(p,c)}
+     <div class="bd-subs">${subSkills(p)}</div>${nature(p)}
+   </section>`;
+ }
+ function actions(p){
+   return `<div class="bd-actions">
+     <button data-action="close" class="bd-back">${mark('back',18)}Box</button>
+     <b>${t('个体配置','Build')}</b>
+     <button class="bd-shiny${badge('shiny')}" data-bd="shiny" aria-pressed="${!!p.shiny}">${mark('spark',16)}${t('异色','Shiny')}</button>
+     <button class="bd-close" aria-label="Close" data-action="close">${icon('close',19)}</button>
+   </div>`;
+ }
+ function saveButton(){
+   return `<button class="bd-update" data-bd="save">${icon('check',17)}${t('更新','Update')}</button>`;
+ }
+ const countText=n=>t(`${n} 处未保存`,`${n} unsaved`);
+ function controls(){
+   const {changes:list}=session;
+   if(!list.length)return '';
+   return `<div class="bd-controls"><button class="bd-count" data-bd="review" aria-haspopup="dialog">${countText(list.length)}${mark('up',14)}</button>
+     <button data-bd="discard">${t('放弃','Discard')}</button>${saveButton()}</div>`;
+ }
+ function review(){
+   const node=document.createElement('dialog');
+   node.className='bd-review';
+   node.setAttribute('aria-labelledby','bd-review-title');
+   const list=session.changes;
+   node.innerHTML=`<div class="bd-review-head"><button data-bd="return">${t('返回','Back')}</button><b id="bd-review-title">${countText(list.length)}</b></div>
+     <div class="bd-review-body">${list.map((row,j)=>`<div class="bd-diff">
+       <b>${row.label}</b><button data-bd="undo" data-index="${j}">${t('撤销','Undo')}</button>
+       <div><span>${describe(row,row.before)}</span>${mark('arrow',16)}<b>${describe(row,row.after)}</b></div>
+       </div>`).join('')}</div>
+     <div class="bd-controls">${saveButton()}</div>`;
+   showSheet(node);
+ }
+ function showSheet(node){
+   node.addEventListener('close',()=>node.remove(),{once:true});
+   node.addEventListener('click',event=>{
+     if(event.target!==node)return;
+     const rect=node.getBoundingClientRect();
+     if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)node.close();
+   });
+   $('#modal .bd-detail').append(node);
+   node.showModal();
+ }
+ function render(focus,scroll=dialog.scrollTop){
+   const {i,draft}=session;
+   const host=$('#modal');
+   session.changes=changes();
+   const c=previewing()?BoxUI.ratingPreview(draft,i):BoxUI.detailContext(i);
+   if(!c)return;
+   host.innerHTML=`<div class="bd-detail" data-bd-index="${i}" style="--bd-type:${colors[draft.type-1]}">
+     ${actions(draft)}<div class="bd-left">${hero(draft)}${summary(c)}</div>${configuration(draft,c)}${controls()}</div>`;
+   localize();
+   if(!dialog.open)dialog.showModal();
+   dialog.scrollTop=scroll;
+   const target=focus?host.querySelector(focus):[...host.querySelectorAll('[data-action="close"]')].find(b=>b.offsetWidth);
+   target?.focus({preventScroll:true});
+ }
+ function open(i,{areasOpen=false,scroll=0}={}){
+   const original=BoxStore.live.pokemon[i];
+   if(!original)return;
+   clearChildren();
+   session={i,original,areasOpen,trail:[],views:[],draft:{...original,ingredients:original.ingredients.slice(),subSkills:original.subSkills.slice()},saving:false,changes:[]};
+   render(null,scroll);
+ }
+ // The card and each report keep their own DOM, scroll and inputs. Native
+ // modal stacking leaves only the frontmost layer interactive.
+ function createChild(){
+   const host=$('#modal');
+   if(!session||!dialog.open||!host.querySelector('.bd-detail'))return;
+   const node=document.createElement('dialog');
+   node.className='bd-child';
+   node.setAttribute('aria-labelledby','bd-child-title-'+session.views.length);
+   const parent=session.views.at(-1)?.node||dialog;
+   session.views.push({node,parent,scroll:parent.scrollTop,focus:document.activeElement});
+   node.addEventListener('close',()=>{
+     if(session?.views.at(-1)?.node===node)back();
+   },{once:true});
+   host.append(node);
+   return node;
+ }
+ const hasChild=()=>!!(session?.views.length&&dialog.open);
+ function clearChildren(){
+   while(session?.views.length){
+     const {node}=session.views.pop();
+     node.close();
+     node.remove();
+   }
+ }
+ function back(){
+   if(!hasChild())return false;
+   const {node,parent,scroll,focus}=session.views.pop();
+   node.close();
+   node.remove();
+   if(focus&&parent.contains(focus))focus.focus({preventScroll:true});
+   parent.scrollTop=scroll;
+   return true;
+ }
+ // Saving family inventory recreates the sanitized helpers. Only rebind the
+ // draft when we still own the exact helper from before that inventory write.
+ function familySaved(previous){
+   if(!hasChild())return false;
+   if(previous[session.i]===session.original){
+     session.original=BoxStore.live.pokemon[session.i];
+     const host=$('#modal'),button=host.querySelector('button.bd-candy');
+     if(button){
+       const count=BoxStore.live.candy[button.dataset.i].count;
+       button.querySelector('[data-bd-count]').textContent=count==null?'—':fmt(count);
+       button.setAttribute('aria-label',t('家族糖果','Family Candy')+' '+(count??''));
+     }
+     window.Box?.refreshFamilyStats?.(host);
+     window.BoxRatingPanel?.rebind?.(previous[session.i],session.original);
+   }
+   return back();
+ }
+ function apply(patch,focus){
+   const {draft}=session;
+   for(const [key,value] of Object.entries(patch)){
+     if(value===undefined)delete draft[key];
+     else draft[key]=value;
+   }
+   if(patch.subSkills)trimAbsentSkills();
+   render(focus);
+ }
+ function update(){
+   // Completion of background ratings must not reset the draft or its picker.
+   const target=document.querySelector('dialog[open] [data-bd-index] [data-bd-result]');
+   if(!target||!session||session.saving)return;
+   const c=previewing()?BoxUI.ratingPreview(session.draft,session.i):BoxUI.detailContext(session.i);
+   if(!c)return;
+   // Preserve the result animation if an unrelated helper finishes rating.
+   const content=results(c);
+   if(content===session.rendered)return;
+   session.rendered=content;
+   target.innerHTML=content;
+ }
+ function busy(){
+   return !!(session&&dialog.open&&(session.views.length||$('#modal .bd-detail'))&&(session.saving||session.changes.length||window.BoxPickers?.active()));
+ }
+ function canLeave(){
+   if(!busy())return true;
+   if(session.saving||window.BoxPickers?.active())return false;
+   return !session.changes.length||confirm(t('放弃尚未保存的修改？','Discard unsaved changes?'));
+ }
+ function progress({stage,done,total,level}){
+   const bar=$('#modal .bd-controls');
+   if(!bar||!session.saving)return;
+   const label=({
+     check:t('正在检查配置','Checking build'),
+     rating:level?t(`正在评分 · Lv. ${level}`,`Rating Lv. ${level}`):t('正在计算评分','Updating ratings'),
+     save:t('正在保存','Saving changes'),
+     refresh:t('正在更新 Box','Refreshing Box')
+   })[stage];
+   const percent=total?Math.min(100,Math.floor(100*done/total)):0;
+   bar.className='bd-controls bd-progress';
+   bar.innerHTML=`<span role="status">${label}</span><b>${done} / ${total} · ${percent}%</b>
+     <progress aria-label="${label}" value="${done}" max="${total||1}"></progress>`;
+ }
+ function feedback(before,after,rated,n){
+   const updated=before.value!==after.value||before.pr!==after.pr||before.rank!==after.rank||before.key!==after.key;
+   const summary=$('#modal .bd-summary');
+   if(rated&&updated&&summary){
+     summary.classList.add('bd-refreshed');
+     setTimeout(()=>summary.classList.remove('bd-refreshed'),1500);
+     const rect=summary.getBoundingClientRect(),modalRect=dialog.getBoundingClientRect();
+     if(rect.top<modalRect.top||rect.bottom>modalRect.bottom)summary.scrollIntoView({block:'nearest'});
+   }
+   const label=after.visible===false?t('已不符合当前筛选','Outside current filters'):
+     before.rank&&after.rank&&before.rank!==after.rank?`#${before.rank} → #${after.rank}`:
+     rated&&Number.isFinite(before.pr)&&Number.isFinite(after.pr)&&before.pr!==after.pr?`PR ${before.pr} → ${after.pr}`:
+     rated&&!updated?t('当前评分未变','Current rating unchanged'):
+     t(`已保存 ${n} 处修改`,`${n} change${n>1?'s':''} saved`);
+   const host=$('#modal .bd-detail');
+   host.insertAdjacentHTML('beforeend',`<div class="bd-toast" role="status">${icon('check',17)}${t('已更新','Updated')}<span>${label}</span></div>`);
+   const toast=host.querySelector('.bd-toast');
+   setTimeout(()=>toast?.remove(),3000);
+ }
+ async function save(){
+   const active=session;
+   const {i,original,draft,changes:list}=active;
+   if(!list.length||active.saving)return;
+   active.saving=true;
+   const before=BoxUI.detailContext(i);
+   const host=$('#modal .bd-detail'),scroll=dialog.scrollTop;
+   host.querySelector('.box-error')?.remove();
+   host.setAttribute('aria-busy','true');
+   host.querySelectorAll('button').forEach(b=>b.disabled=true);
+   progress({stage:'check',done:0,total:1});
+   try{
+     const {rated}=await Box.saveDetail(i,original,draft,progress);
+     // Paint the completed progress bar before replacing it with the new card.
+     if(rated)await new Promise(resolve=>setTimeout(resolve,100));
+     if(session!==active||!dialog.open||!host.isConnected)return;
+     open(i,{areasOpen:active.areasOpen,scroll});
+     feedback(before,BoxUI.detailContext(i),rated,list.length);
+   }catch(err){
+     if(session!==active||!dialog.open||!host.isConnected)return;
+     active.saving=false;
+     render('[data-bd="save"]',scroll);
+     const message=document.createElement('div');
+     message.className='box-error';
+     message.setAttribute('role','alert');
+     message.textContent=err.message||t('保存失败，请重试。','Could not save. Try again.');
+     $('#modal .bd-controls').prepend(message);
+   }finally{active.saving=false}
+ }
+ // Decompose the modeled total, including only the skill strength not already
+ // counted as food/berries. Favorite berries also affect some skill gains.
+ function composition(run,fav){
+   if(!run)return '';
+   const value=fav?run.favorite:run.regular,berry=run.berry*(fav?2:1);
+   const skill=value-berry-run.foodStrength;
+   const pieces=[[t('树果','Berries'),berry,'#4f80cb'],[t('技能','Skill'),skill,'#9673ce'],
+     [t('料理','Cooking'),run.foodStrength,'#35af92']].filter(([,n])=>n>.00001);
+   if(!value||!pieces.length)return '';
+   const bar=pieces.map(([,n,color])=>`<i style="background:${color};width:${100*n/value}%"></i>`);
+   const rows=pieces.map(([label,n,color])=>`<div class="bd-portion"><i style="background:${color}"></i>
+     ${label}<span>${(100*n/value).toFixed(1)}%</span><b>${number(n)}</b></div>`);
+   return `<div class="bd-chart" data-bd-fav="${fav}">
+     <div class="bd-choice">${[t('普通树果','Regular'),t('偏好树果','Favorite')].map((v,i)=>
+       `<button data-bd="berry" data-mode="${i}" aria-pressed="${!!i===fav}">${v}</button>`).join('')}</div>
+     <div class="bd-value">${Visual.item('strength',22)}${number(value)} <small>/ ${t('天','day')} · Lv. ${run.level}</small></div>
+     <div class="bd-bar">${bar.join('')}</div>${rows.join('')}</div>`;
+ }
+ function secondary(which,i){
+   const c=BoxUI.detailContext(i);
+   const growth=which==='growth';
+   const contents=growth?`<div data-rating-summary="${i}">${BoxUI.ratingDetail(i)}</div>`:
+     composition(c.run,c.key==='favorite')+BoxUI.projectionDetail(i);
+   const title=growth?'Growth':'Output details';
+   show(title,`<div class="bd-return" data-bd-page="${i}">
+     <button data-bd="back">${mark('back',18)}<span>${bookText(displayName(c.p.id))}</span></button>
+     <button data-box="records" data-i="${i}">More records${mark('next',15)}</button>
+     </div><div data-bd-report>${contents||`<p>${t('暂无匹配的产出，请检查已录入的配置。','No matching output. Check the saved build.')}</p>`}</div>`,
+     pic(c.id));
+ }
+ document.querySelector?.('dialog[aria-labelledby=dialogTitle]')?.addEventListener('close',()=>{
+   if(!dialog.open){clearChildren();session=undefined}
+ });
+ document.addEventListener('click',e=>{
+   const button=e.target.closest('[data-bd]');
+   if(!button)return;
+   const action=button.dataset.bd,mode=button.dataset.mode;
+   if(action==='back')return back();
+   if(action==='berry'){
+     const i=Number($('#modal [data-bd-page]').dataset.bdPage);
+     button.closest('.bd-chart').outerHTML=composition(BoxUI.detailContext(i).run,mode==='1');
+     $('#modal .bd-choice [aria-pressed="true"]').focus({preventScroll:true});
+     return;
+   }
+   const host=button.closest('[data-bd-index]');
+   if(!host||!session||!dialog.open||session.saving)return;
+   const {i,draft}=session;
+   if(action==='output'||action==='growth')return secondary(action,i);
+   if(action==='areas'){
+     session.areasOpen=!session.areasOpen;
+     button.setAttribute('aria-expanded',String(session.areasOpen));
+     if(session.areasOpen)button.closest('.bd-areas')?.scrollIntoView({block:'nearest'});
+     return;
+   }
+   if(action==='area')return selectArea(button);
+   if(action==='branches')return branches(draft);
+   if(action==='form'){
+     button.closest('.bd-branches')?.close();
+     return changeForm(button.dataset.id);
+   }
+   if(action==='shiny')return apply({shiny:!draft.shiny},'[data-bd="shiny"]');
+   if(action==='field'){
+     const field=button.dataset.field,slot=button.dataset.slot==null?undefined:+button.dataset.slot;
+     const focus=`[data-field="${field}"]`+(slot==null?'':`[data-slot="${slot}"]`);
+     const owner=session;
+     return BoxPickers.open({field,slot,i,draft:{...draft,ingredients:draft.ingredients.slice(),subSkills:draft.subSkills.slice()},
+       onApply:patch=>{if(owner===session&&dialog.open&&!owner.saving)apply(patch,focus)}});
+   }
+   if(action==='discard'){
+     if(!canLeave())return;
+     open(i,{areasOpen:session.areasOpen,scroll:dialog.scrollTop});
+     return;
+   }
+   if(action==='review')return review();
+   const sheet=button.closest('.bd-review');
+   if(sheet)sheet.close();
+   if(action==='undo'){
+     const row=session.changes[+button.dataset.index];
+     if(!row)return;
+     revert(row);
+     render('[data-bd="review"]');
+     if(session.changes.length)review();
+   }
+   if(action==='save')return save();
+ });
+ return Object.freeze({open,update,busy,canLeave,createChild,back,hasChild,familySaved});
+})();

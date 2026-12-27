@@ -1,5 +1,5 @@
 // Each VM has independent storage, Web Crypto, timers and connectivity. Only
-// synthetic, allowlisted Box snapshots are sent, to the loopback test server.
+// synthetic, allowlisted Box snapshots are sent, to a loopback server or a GitHub mock.
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -35,7 +35,7 @@ function database(records){
     return op;
   }};
 }
-const scripts=['dex','yields','production','img/box-art','box-store','sync-storage','sync-github','sync']
+const scripts=['dex','yields','production','img/box-art','rating-plan','rating-results','box-store','sync-storage','sync-github','sync']
   .map(file=>new vm.Script(readFileSync(join(__dirname,'..',file+'.js'),'utf8'),{filename:file+'.js'}));
 async function device(url, previous={}, transport){
   const {values=new Map(),records=new Map()}=previous;
@@ -82,7 +82,7 @@ async function device(url, previous={}, transport){
     edit:level=>store.replace({...store.live,
       pokemon:[{id:'1',level,nature:'Serious',skillLevel:1,subSkills:[6,7,13,2,3],ingredients:[9,12,9]}],
       candy:[{family:['1','2','3'],count:37}],inventory:{1:51},friendship:{1:8},unknown:'never stored'}),
-    io:w.BoxSyncStorage});
+    io:w.BoxSyncStorage,ratings:w.RatingResults});
 }
 
 test('opt in, ciphertext only, two-way automatic saves, reconnect and local backups',async t=>{
@@ -308,29 +308,35 @@ test('a save during a slow upload is retried, stale tabs reload and respect disc
   assert.equal(other.level(),33);
 });
 
-test('GitHub transport pairs two independently authorized devices and stops on privacy changes',async()=>{
+function githubMock(){
   const repo='example-owner/vault';
   const token=()=> 'github_pat_'+crypto.randomUUID().replaceAll('-','');
   const alice=token(), bob=token();
-  let file=null,writes=0,privateRepo=true;
+  const mock={repo,alice,bob,file:null,writes:0,privateRepo:true};
   const github=async(path,init)=>{
     if(path==='box-sync-config.json')return Response.json({provider:'github'});
     const api='https://api.github.com/repos/'+repo;
     assert.ok(init.headers.Authorization==='Bearer '+alice||init.headers.Authorization==='Bearer '+bob);
     assert.equal(init.credentials,'omit');
-    if(path===api)return Response.json({id:15,full_name:repo,private:privateRepo,permissions:{push:true}});
+    if(path===api)return Response.json({id:15,full_name:repo,private:mock.privateRepo,permissions:{push:true}});
     assert.equal(path,api+'/contents/box-v1.enc');
+    const {file}=mock;
     if(init.method==='PUT'){
       const change=JSON.parse(init.body);
       if(file?.sha!==change.sha)return new Response(null,{status:409});
       const data=atob(change.content);
       assert.doesNotMatch(data,/Serious|pokemon|inventory|github_pat_/);
-      const sha=String(++writes).padStart(40,'0');
-      file={type:'file',path:'box-v1.enc',sha,encoding:'base64',size:data.length,content:change.content};
+      const sha=String(++mock.writes).padStart(40,'0');
+      mock.file={type:'file',path:'box-v1.enc',sha,encoding:'base64',size:data.length,content:change.content};
       return Response.json({content:{sha}});
     }
     return file?Response.json(file):new Response(null,{status:404});
   };
+  return Object.assign(mock,{github});
+}
+
+test('GitHub transport pairs two independently authorized devices and stops on privacy changes',async()=>{
+  const mock=githubMock(),{repo,alice,bob,github}=mock;
   const a=await device(null,{},github),b=await device(null,{},github);
   a.edit(41);await a.sync.create({repo,token:alice});
   const code=await a.sync.pairingCode();
@@ -342,14 +348,100 @@ test('GitHub transport pairs two independently authorized devices and stops on p
   assert.equal(b.level(),41);
   b.edit(42);await b.tick();await a.tick();
   assert.equal(a.level(),42);
-  privateRepo=false;
+  mock.privateRepo=false;
   a.edit(43);
   await assert.rejects(a.sync.sync(),/private/);
-  assert.equal(writes,2);
+  assert.equal(mock.writes,2);
   assert.equal(a.level(),43);
-  privateRepo=true;file=null;
+  mock.privateRepo=true;mock.file=null;
   await assert.rejects(a.sync.sync(),/missing/);
-  assert.equal(writes,2);
+  assert.equal(mock.writes,2);
+});
+
+test('private GitHub sync preserves empty levels, per-helper metrics and sleep time in both directions',async()=>{
+  const mock=githubMock(),{repo,alice,bob,github}=mock;
+  const a=await device(null,{},github),b=await device(null,{},github);
+  a.edit(70);
+  const [p]=a.store.live.pokemon;
+  const first={...p,subSkills:[null,2,null,8,null],ratingKey:'fx-strength',sleepMinutes:29999,ribbon:1};
+  const second={...p,subSkills:[6,7],ratingKey:'food-9'};
+  a.store.replace({...a.store.live,pokemon:[first,second]});
+  const snapshot=d=>structuredClone(d.store.live.pokemon);
+  const plaintext=/subSkills|ratingKey|sleepMinutes|fx-strength|food-9|favorite/;
+  await a.sync.create({repo,token:alice});
+  assert.doesNotMatch(atob(mock.file.content),plaintext);
+  await b.sync.join({code:await a.sync.pairingCode(),token:bob});
+  assert.deepEqual(snapshot(b),structuredClone([first,second]));
+  const [cleared,other]=snapshot(b);
+  cleared.subSkills=Array(5).fill(null);
+  delete cleared.ratingKey;
+  cleared.sleepMinutes=30000;
+  cleared.ribbon=2;
+  other.ratingKey='favorite';
+  b.store.replace({...b.store.live,pokemon:[cleared,other]});
+  await b.tick();
+  assert.equal(mock.writes,2);
+  assert.doesNotMatch(atob(mock.file.content),plaintext);
+  await a.tick();
+  assert.deepEqual(snapshot(a),[cleared,other]);
+  assert.deepEqual(snapshot(await device(null,a,github)),[cleared,other]);
+});
+
+test('completed ratings survive reload and reach a paired GitHub device only in an encrypted manual sync',async()=>{
+  const mock=githubMock(),{repo,alice,bob,github}=mock;
+  const a=await device(null,{},github),b=await device(null,{},github);
+  a.edit(41);
+  await a.sync.create({repo,token:alice});
+  await b.sync.join({code:await a.sync.pairingCode(),token:bob});
+  a.sync.setAutoSync(false);
+  const requests=a.wire.length;
+  const [p]=a.store.live.pokemon,[job]=a.ratings.missing(p);
+  const rows=[50,60].map(level=>({
+    level,pr:75,value:18.5,rank:'25 K',pool:'100 K',peak:25,bestNature:'Quiet',
+    bestSkills:['Helping Bonus','Ingredient Finder M','Helping Speed M'],
+    bestFoods:['Honey','Snoozy Tomato','Snoozy Tomato'].slice(0,level===50?2:3),
+    bestSkillLevel:3,skillLevel:3,equivalent:18.5,measuredAt:'2026-01-02T03:04:05.000Z'
+  }));
+  const ratings=a.ratings.accept(p,job,rows);
+  a.store.replace({...a.store.live,pokemon:[{...p,ratings}]});
+  assert.equal(a.state().phase,'pending');
+  assert.equal(a.timers.size,0);
+  assert.equal(a.wire.length,requests);
+  const resumed=await device(null,a,github);
+  const expected=structuredClone(ratings);
+  assert.deepEqual(structuredClone(resumed.store.live.pokemon[0].ratings),expected);
+  assert.equal(resumed.wire.length,0);
+  await b.sync.sync();
+  assert.equal(b.store.live.pokemon[0].ratings,undefined);
+  assert.equal(mock.writes,1);
+  await resumed.sync.sync();
+  assert.equal(mock.writes,2);
+  const upload=resumed.wire.find(({init})=>init.method==='PUT');
+  const plaintext=/P0-P4|"Serious"|"Quiet"|"ratings"|"bestSkills"|Snoozy Tomato|Ingredient Finder M/;
+  assert.doesNotMatch(upload.init.body,plaintext);
+  assert.doesNotMatch(atob(mock.file.content),plaintext);
+  await b.sync.sync();
+  const [received]=b.store.live.pokemon;
+  assert.deepEqual(structuredClone(received.ratings),expected);
+  assert.equal(b.ratings.missing(received).length,0);
+
+  // A registration-only edit from the other device must preserve completed ratings.
+  const registeredOn='2024-02-29';
+  b.store.replace({...b.store.live,pokemon:[{...received,registeredOn}]});
+  assert.deepEqual(structuredClone(b.store.live.pokemon[0].ratings),expected);
+  await b.sync.sync();
+  assert.equal(mock.writes,3);
+  const dateUpload=b.wire.find(({init})=>init.method==='PUT');
+  for(const body of [dateUpload.init.body,atob(mock.file.content)]){
+    assert.doesNotMatch(body,plaintext);
+    assert.doesNotMatch(body,/registeredOn|2024-02-29/);
+  }
+  await resumed.sync.sync();
+  assert.equal(mock.writes,3);
+  const [updated]=resumed.store.live.pokemon;
+  assert.equal(updated.registeredOn,registeredOn);
+  assert.deepEqual(structuredClone(updated.ratings),expected);
+  assert.equal(resumed.ratings.missing(updated).length,0);
 });
 
 test('clearing local data during a conditional read must re-fetch before any write',async t=>{

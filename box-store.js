@@ -29,13 +29,47 @@ window.BoxStore = (() => {
     check(String(+k)===k);
     return int(+k,1,YIELDS.length);
   }
+  function validDay(day) {
+    return typeof day==='string' && /^\d{4}-\d\d-\d\d$/.test(day) &&
+      !isNaN(Date.parse(day)) && new Date(day).toISOString().slice(0,10)===day;
+  }
+  // Preserve catch timestamps from older backups independently of the registration date.
+  // Check the local calendar day before Date.parse can roll an invalid one forward.
+  function catchTime(value) {
+    if(typeof value!=='string'||!validDay(value.slice(0,10)))return;
+    if(!/^T(?:[01]\d|2[0-3]):\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(value.slice(10)))return;
+    const time=Date.parse(value);
+    if(!Number.isFinite(time))return;
+    const iso=new Date(time).toISOString();
+    if(iso.length===24)return iso;
+  }
+  // Record the native skill's level. For Mew this is Versatile, even
+  // when the selected effect reaches its own limit earlier.
+  const skillCap=id=>BOX_OUTPUT_DATA.species[id][2];
+  const ribbonAt=minutes=>[200,500,1000,2000].filter(hours=>minutes>=hours*60).length;
+  // Only the display preference is synced. Its score always comes from
+  // the matching species, level, form and current build on this device.
+  const ratingKeys=new Set(['regular','favorite','berry','berryCount','skill','food','ingA','ingB',
+    ...'strength shards helps heal team self food berries pot tasty zone candy juice checks'.split(' ').map(k=>'fx-'+k)]);
   function helper(v) {
     const id = species(record(v).id);
     const defaults = Production.defaults(id);
     check(v.nature==='Unknown'||natures.includes(v.nature));
     check(Array.isArray(v.ingredients) && v.ingredients.length>=1 && v.ingredients.length<=3);
+    // The catalog owns the count. Even a locked slot must match this
+    // form's own choices. A partial record keeps its known prefix only.
+    const slots=Production.profile(id).slots;
+    check(Array.from(v.ingredients).every((id,i)=>slots[i].some(([k,n])=>k===id&&n>0)));
     check(Array.isArray(v.subSkills) && v.subSkills.length<=5);
-    const subSkills=v.subSkills.map(k=>{check(Object.hasOwn(BOX_ART.subSkill,int(k,1,99)));return k});
+    // Null records an empty level, while an older short list keeps its
+    // original length. Never compact the array or move a skill to a new level.
+    const seen=new Set();
+    const subSkills=Array.from(v.subSkills,k=>{
+      if(k===null)return null;
+      check(Object.hasOwn(BOX_ART.subSkill,int(k,1,99))&&!seen.has(k));
+      seen.add(k);
+      return k;
+    });
     const mainSkill=int(v.mainSkill??defaults.mainSkill,1,9999);
     check(Object.hasOwn(Production.skills,mainSkill));
     const p = {id, level:int(v.level,1,100), nature:v.nature,
@@ -43,7 +77,32 @@ window.BoxStore = (() => {
       skillLevel:int(v.skillLevel,1,20), berry:int(v.berry??defaults.berry,1,18),
       type:int(v.type??defaults.type,1,18), ribbon:int(v.ribbon??0,0,4)};
     for(const k of ['shiny','mint']) {check(v[k]===undefined||typeof v[k]==='boolean');p[k]=v[k]===true}
+    // Keep the calendar day unchanged across devices, regardless of time zone.
+    if(validDay(v.registeredOn)&&v.registeredOn>='0001-01-01')p.registeredOn=v.registeredOn;
+    const caughtAt=catchTime(v.caughtAt);
+    if(caughtAt)p.caughtAt=caughtAt;
+    // Versatile is an individual preference. Keep the recorded main skill
+    // intact for matching historical observations, including after undo.
+    if(id==='151'&&v.mewChoice!==undefined){
+      check(v.mewChoice==='best'||(Number.isInteger(v.mewChoice)&&Object.hasOwn(window.DexMew.bySkill,v.mewChoice)));
+      p.mewChoice=v.mewChoice;
+    }
+    if(v.ratingKey!==undefined){
+      check(ratingKeys.has(v.ratingKey)||YIELDS.some(f=>v.ratingKey==='food-'+f.id));
+      p.ratingKey=v.ratingKey;
+    }
+    if(v.sleepMinutes!==undefined){
+      p.sleepMinutes=int(v.sleepMinutes,0,1e8);
+      if(v.ribbon===undefined)p.ribbon=ribbonAt(p.sleepMinutes);
+      check(p.ribbon===ribbonAt(p.sleepMinutes));
+    }
     for(const k of ['exp','mainSeeds','subSeeds']) if(v[k]!=null) p[k]=int(v[k],0,1e8);
+    if(v.timesEvolved!==undefined)p.timesEvolved=int(v.timesEvolved,0,RatingPlan.maxPast(id));
+    else {
+      if(v.skillLevelAt!==undefined)p.skillLevelAt=int(v.skillLevelAt,1,100);
+      if(v.observedSkillBonus!==undefined)p.observedSkillBonus=int(v.observedSkillBonus,0,3);
+    }
+    if(v.ratings!==undefined)p.ratings=RatingResults.sanitize(p,v.ratings);
     if(v.stats!=null){
       const s=record(v.stats), stats={};
       for(const k of ['ingredientRate','skillRate','strength','berries','berryStrength','ingredientStrength','triggers','helps','carry'])
@@ -60,8 +119,7 @@ window.BoxStore = (() => {
   }
   function sanitize(x, base={}) {
     check(record(x).format===format);
-    check(typeof x.date==='string' && /^\d{4}-\d\d-\d\d$/.test(x.date) &&
-      !isNaN(Date.parse(x.date)) && new Date(x.date).toISOString().slice(0,10)===x.date);
+    check(validDay(x.date));
     check(Array.isArray(x.pokemon) && x.pokemon.length<=3000);
     const out={format,date:x.date,pokemon:x.pokemon.map(helper)};
     const candy = x.candy??base.candy??[], used = new Set();
@@ -127,11 +185,12 @@ window.BoxStore = (() => {
   }
   try{reload()}catch{unavailable=true}
   function subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener)}
-  function replace(next,{remote=false}={}) {
+  function replace(next,{remote=false,checkpoint=false}={}) {
     const data=sanitize(next);
     const prev=JSON.stringify(live);
     if(prev===JSON.stringify(data)&&(!remote||raw!==null))return false;
-    const backups=(live.pokemon.length||live.candy.length||Object.keys(live.inventory).length||Object.keys(live.friendship).length)
+    // Several rating groups can finish for one edit. Keep the user's undo points.
+    const backups=!checkpoint&&(live.pokemon.length||live.candy.length||Object.keys(live.inventory).length||Object.keys(live.friendship).length)
       ?[live,...history].slice(0,3):history;
     if(unavailable)throw Error('Storage unavailable. Allow browser storage before saving.');
     try{
@@ -164,5 +223,5 @@ window.BoxStore = (() => {
   }
   return Object.freeze({get live(){return live},get history(){return history},get unavailable(){return unavailable},
     get generation(){return generation},get saved(){return raw!==null},get current(){return !unavailable&&localStorage.getItem(key)===raw},key,reload,subscribe,sanitize,
-    natures,today,replace,rank,fromFile,fromFiles,parse,helper,empty,dbMessage,badFile});
+    natures,today,replace,rank,fromFile,fromFiles,parse,helper,skillCap,ribbonAt,empty,dbMessage,badFile});
 })();

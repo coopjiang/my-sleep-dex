@@ -2,14 +2,15 @@
 window.Ratings=(()=>{
  'use strict';
  // A single set of controls and listeners survives pairing and disconnects.
- // Decrypted ratings stay in memory. The device cache holds only the sealed archive.
+ // The decrypted fieldbook stays in memory. New measurements travel with the Box.
  let baseData,maxData,finalData,sources,settings,defaults,opts,metrics,levels,swaps;
  let archives,latestDate,csvRowCount,releaseExport;
+ let fieldbook,liveHelpers,liveProfiles;
  const berryModes={max:'Berries · Main Skill MAX',evolved:'Final Evolution · MAX',box:'Berries · Box Main Skill'};
  const finalModes={final:'Skills + Ingredients · Final',box:'Skills + Ingredients · Box'};
  const finalGroup=rule=>!!finalData&&['Skills','Ingredients'].includes(rule.specialty);
  const maxLevel=level=>level===50||level===70;
- const showModes=()=>!!maxData&&maxLevel(+opts.level)&&['auto','total'].includes(opts.metric);
+ const showModes=(scenario=opts)=>!!maxData&&maxLevel(+scenario.level)&&['auto','total'].includes(scenario.metric);
  const unlocks=[10,25,50,70,80];
  const layoutKey='my-sleep-dex.box.layout';
  let more=false,layout='cards';
@@ -21,8 +22,7 @@ window.Ratings=(()=>{
  const sortNames={pr:'PR ↓',prasc:'PR ↑',value:'Output ↓',peak:'Species peak ↓',ratio:'% of peak ↓',prgain:'Δ PR · Favorite ↓',gain:'Δ Strength · Favorite ↓',alt:'BFS advantage ↓'};
  const hasSwap=()=>swaps.some(p=>entry(p).row?.alt);
  const lvName=n=>n==='now'?'Current level':'Lv. '+n;
- const levelOf=p=>preview()?+opts.level:p.level;
- const buildFields=['id','nature','mainSkill','type','berry','ribbon','mint','shiny'];
+ const buildFields=['id','nature','mainSkill','type','berry','ribbon','mint','shiny','timesEvolved'];
  const sameSlots=(a,b)=>Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>v===b[i]);
  const sameBuild=(x,p)=>buildFields.every(k=>x[k]===p[k])&&
    sameSlots(x.ingredients,p.ingredients)&&sameSlots(x.subSkills,p.subSkills);
@@ -45,15 +45,23 @@ window.Ratings=(()=>{
  }
  function match(p,mode='box'){
    // Match the actual helper first. Never infer a rating from an evolved species alone.
-   const r=sources[mode]?.find(x=>x.skillLevel===p.skillLevel&&sameBuild(x,p))??maxAfterSkillChange(p,mode);
+   const saved=sources[mode]?.find(x=>x.skillLevel===p.skillLevel&&sameBuild(x,p))??maxAfterSkillChange(p,mode);
+   // Keep live results bound to this exact helper. Identical-looking siblings and
+   // removed helpers must never inherit observations from a previous Box.
+   const live=liveProfiles.get(p)?.[mode];
+   let r=live||saved;
    if(!r)return;
    if(mode==='box')return {...r,ratingSettings:baseData.settings,level:p.level,boxNow:r.level===p.level?r.boxNow:undefined};
+   if(live&&saved&&live.evolvedId===saved.evolvedId&&live.maxSkillLevel===saved.maxSkillLevel){
+     const missing=RatingView.rows(saved).filter(row=>!RatingView.run(live,row));
+     r={...live,runs:[...live.runs,...missing]};
+   }
    const projected=mode==='evolved'||mode==='final'?{
      id:r.evolvedId,name:r.evolvedName,berry:r.evolvedBerry,mainSkill:r.evolvedMainSkill,type:r.evolvedType,
      // Already fully evolved helpers have just one form, with no evolution arrow.
      evolvedId:r.evolvedId!==r.id?r.evolvedId:undefined
    }:{};
-   return {...r,...projected,ratingSettings:(mode==='final'?finalData:maxData).settings,level:p.level,boxNow:undefined,final:mode==='final'};
+   return {...r,...projected,ratingSettings:live?baseline:(mode==='final'?finalData:maxData).settings,level:p.level,boxNow:undefined,final:mode==='final'};
  }
 
  // Use the species specialty and actual food IDs, never the Main Skill or elemental type.
@@ -68,16 +76,16 @@ window.Ratings=(()=>{
    }
    return {specialty,primary:'manual'};
  }
- function entry(p){
-   const rule=plan(p),level=levelOf(p);
-   if(!preview())return {rule,level};
-   const metric=opts.metric==='auto'?rule.primary:opts.metric;
-   const fav=metric==='total'&&opts.fav;
-   const berry=(showModes()||opts.berryMode==='evolved')&&rule.specialty==='Berries';
-   const berryMode=berry?(opts.berryMode==='evolved'&&Production.profile(p.id).evolutionsLeft===0?'max':opts.berryMode):'box';
+ function entry(p,scenario=opts){
+   const rule=plan(p),previewing=csvRowCount>0&&scenario.level!=='now',level=previewing?+scenario.level:p.level;
+   if(!previewing)return {rule,level};
+   const metric=scenario.metric==='auto'?rule.primary:scenario.metric;
+   const fav=metric==='total'&&scenario.fav;
+   const berry=(showModes(scenario)||scenario.berryMode==='evolved')&&rule.specialty==='Berries';
+   const berryMode=berry?(scenario.berryMode==='evolved'&&Production.profile(p.id).evolutionsLeft===0?'max':scenario.berryMode):'box';
    // Each archive has its own skill investment and level coverage. Never fill a
    // missing final-form result with a measurement from the legacy Box.
-   const finalMode=finalGroup(rule)?opts.finalMode:null;
+   const finalMode=finalGroup(rule)?scenario.finalMode:null;
    const record=match(p,finalMode||berryMode);
    const row=record&&RatingView.run(record,{metric,level,fav});
    return {level,rule,metric,fav,record,row,berry,berryMode,finalMode};
@@ -318,34 +326,103 @@ window.Ratings=(()=>{
      }
    }
  }
+ // Only the neutral, verified RaenonX profile is accepted by the collector.
+ const baseline=Object.freeze({pool:'Intra-Species',result:'Percentile',lockedGold:0,
+   map:'Normal',area:null,event:'Base',camp:false,cooking:'As Filler',inventory:'Normal',
+   additionalHelpingBonus:0,collectionSeconds:0,energy:'Optimistic',pityProc:true,
+   fullySeeded:false,upgradeSelf:false,subSkillSeeds:0});
+ const measured={source:'https://pks.raenonx.cc/en/rating',settings:{...baseline,mainSkillMode:'max'}};
+ const speciesNames=Object.fromEntries(window.DEX||[]);
+ function liveRecord(p,no,job){
+   const {id,nature,level,skillLevel,mainSkill,berry,type,mint,shiny,ribbon,ingredients,subSkills}=p;
+   const r={no,id,nature,level,skillLevel,mainSkill,berry,type,mint,shiny,ribbon,ingredients,subSkills,
+     name:speciesNames[id],foods:ingredients.map(k=>YIELDS[k-1].name),runs:[],
+     originalTimesEvolved:job.timesEvolved-job.additionalEvolutions,timesEvolved:job.timesEvolved};
+   if(job.phase!=='P0'||job.id!==id){
+     const form=Production.defaults(job.id);
+     Object.assign(r,{evolvedId:job.id,evolvedName:speciesNames[job.id],evolvedType:form.type,
+       evolvedBerry:form.berry,evolvedMainSkill:Production.skills[mainSkill]===Production.skills[form.mainSkill]?mainSkill:form.mainSkill});
+   }
+   return r;
+ }
+ function projectLive(){
+   const records={max:[],evolved:[],final:[]};
+   liveProfiles=new WeakMap();
+   liveHelpers=window.BoxStore?.live?.pokemon;
+   liveHelpers?.forEach((p,index)=>{
+     if(!p.ratings||p.ratings.build!==RatingResults.identity(p))return;
+     const profiles={};
+     for(const {job,rows} of p.ratings.groups){
+       const mode=job.phase!=='P0'?'final':job.id===p.id?'max':'evolved';
+       const r=profiles[mode]??=liveRecord(p,index+1,job);
+       if(job.mainSkillMode==='max')r.maxSkillLevel=rows[0].skillLevel;
+       const {metric,fav}=job;
+       const unit=metric==='total'?'strength/day':metric==='skill'?'times/day':'ingredients/day';
+       for(const row of rows)r.runs.push({...row,metric,fav,unit,verifiedNature:p.mint?'Neutral':p.nature,
+         verifiedMint:p.mint,targetFood:job.targetFood?YIELDS[job.targetFood-1].name:undefined});
+     }
+     liveProfiles.set(p,profiles);
+     for(const [mode,r] of Object.entries(profiles))records[mode].push(r);
+   });
+   return records;
+ }
  function install(data){
    const base=data?.RATING_DATA,max=data?.BERRY_MAX_DATA,final=data?.FINAL_RATINGS;
    if(data!=null&&!base&&!max&&!final)throw Error('invalid');
    for(const group of [base,max,final])validate(group);
    if(final?.records.some(r=>!r.evolvedId)||max?.evolved?.some(r=>!r.evolvedId))throw Error('invalid');
 
-   releaseExport?.();
-   RatingView.clear();
-   window.BoxUI?.invalidate();
-   baseData=base;maxData=max;finalData=final;
+   fieldbook=data;
+   rebuild(true);
+   return window.Ratings;
+ }
+ function refreshLive(){
+   if(liveHelpers!==window.BoxStore?.live?.pokemon)rebuild(false);
+ }
+ function rebuild(replaceArchive){
+   const base=fieldbook?.RATING_DATA,max=fieldbook?.BERRY_MAX_DATA,final=fieldbook?.FINAL_RATINGS;
+   const live=projectLive();
+   const wasEmpty=!csvRowCount,hadMax=!!maxData,hadFinal=!!finalData;
+   // A background measurement can finish while another helper's detail
+   // dialog is open. Keep that dialog's independent controls alive.
+   if(replaceArchive){
+     releaseExport?.();
+     RatingView.clear();
+   }
+   baseData=base;
+   maxData=max||((live.max.length||live.evolved.length)?measured:undefined);
+   finalData=final||(live.final.length?measured:undefined);
+   // Only the original archives participate in the legacy build-matching heuristic.
    sources={box:base?.records||[],max:max?.records||[],evolved:max?.evolved||[],final:final?.records||[]};
-   settings=base?.settings||max?.settings||final?.settings;
-   archives=Object.entries(sources);
+   settings=base?.settings||max?.settings||final?.settings||baseline;
+   archives=[['box',sources.box,base],['max',sources.max,max],['evolved',sources.evolved,max],['final',sources.final,final]];
    latestDate=[base?.date,max?.date,final?.date].filter(Boolean).sort().at(-1)||'';
+   for(const [mode,group] of Object.entries(live)){
+     if(!group.length)continue;
+     archives.push([mode,group,measured]);
+     for(const r of group)for(const row of r.runs){
+       const date=row.measuredAt.slice(0,10);
+       if(date>latestDate)latestDate=date;
+     }
+   }
    csvRowCount=archives.reduce((n,[mode,group])=>n+group.reduce((count,r)=>count+Array.from(exportRows(r,mode)).length,0),0);
-   const allRecords=Object.values(sources).flat(),runs=allRecords.flatMap(RatingView.rows);
-   metrics={auto:'By specialty',...Object.fromEntries(Object.entries(metricName).filter(([k])=>runs.some(v=>v.metric===k)||(final&&['skill','ingA','ingB','total'].includes(k))))};
+   if(replaceArchive||wasEmpty&&csvRowCount)window.BoxUI?.invalidate();
+   const allRecords=archives.flatMap(([,group])=>group),runs=allRecords.flatMap(RatingView.rows);
+   metrics={auto:'By specialty',...Object.fromEntries(Object.entries(metricName).filter(([k])=>runs.some(v=>v.metric===k)||(finalData&&['skill','ingA','ingB','total'].includes(k))))};
    levels=[...new Set([...runs.map(r=>r.level),50,60,70])].sort((a,b)=>a-b).map(String);
    swaps=allRecords.filter(r=>RatingView.rows(r).some(row=>row.alt));
-   defaults={level:csvRowCount?'50':'now',metric:'auto',fav:false,min:'0',condition:'all',target:'any',berryMode:max?'max':'box',finalMode:final?'final':'box'};
-   reset();
-   return window.Ratings;
+   defaults={level:csvRowCount?'50':'now',metric:'auto',fav:false,min:'0',condition:'all',target:'any',berryMode:maxData?'max':'box',finalMode:finalData?'final':'box'};
+   if(replaceArchive)return reset();
+   if(wasEmpty&&opts.level==='now')opts.level=defaults.level;
+   if(!hadMax&&opts.berryMode==='box')opts.berryMode=defaults.berryMode;
+   if(!hadFinal&&opts.finalMode==='box')opts.finalMode=defaults.finalMode;
  }
  function csv(){
    const table=[['Sample','Pokémon','Shiny','Box level','Rating date','Level','Metric','Favorite Berry','Build','Nature','Active Sub Skills','Unlocked Ingredients','Main Skill Lv.','PR','Rank','Pool','Per day','Species peak','Peak nature','Peak Sub Skills','Peak Ingredients','Peak Main Skill Lv.','Source','Box Pokémon','Box Main Skill Lv.','Settings']];
-   if(finalData)table[0].push('Unit','Target ingredient','Mint','Good-Night Ribbon','Box Nature');
-   for(const [mode,group] of archives)for(const r of group){
-      const archive=mode==='box'?baseData:mode==='final'?finalData:maxData;
+   const hasLive=archives.some(([, ,archive])=>archive===measured);
+   if(finalData||hasLive)table[0].push('Unit','Target ingredient','Mint','Good-Night Ribbon','Box Nature');
+   if(hasLive)table[0].push('Box Times Evolved','Times Evolved','Rating Target Equivalent');
+   for(const [mode,group,archive] of archives)for(const r of group){
       const build={box:'Box',max:'Main Skill MAX',evolved:'Final Evolution · MAX',final:r.maxSkillLevel?'Final Evolution · MAX':'Final Evolution · Natural'}[mode];
       const config=mode==='final'?{...archive.settings,mainSkillMode:r.maxSkillLevel?'max':'natural_after_evolution'}:archive.settings;
       const name=r.evolvedName??r.name,berry=r.evolvedBerry??r.berry;
@@ -357,7 +434,8 @@ window.Ratings=(()=>{
            swap?'Sub Skill preview':build,obs.verifiedNature??r.nature,subs.join(' / '),food.join(' / '),mode==='box'?r.skillLevel:obs.skillLevel,
            obs.pr,obs.rank,obs.pool,obs.value,peak.peak,peak.bestNature,peak.bestSkills?.join(' / '),peak.bestFoods?.join(' / '),peak.bestSkillLevel,
            source,r.name,r.skillLevel,JSON.stringify(config)];
-         if(finalData)line.push(obs.unit,obs.targetFood??r.foods[{ingA:0,ingB:1,ingC:2}[metric]],obs.verifiedMint??r.mint,r.ribbon,r.nature);
+         if(finalData||hasLive)line.push(obs.unit,obs.targetFood??r.foods[{ingA:0,ingB:1,ingC:2}[metric]],obs.verifiedMint??r.mint,r.ribbon,r.nature);
+         if(hasLive)line.push(r.originalTimesEvolved,r.timesEvolved,obs.equivalent);
          table.push(line);
       }
    }
@@ -417,7 +495,7 @@ window.Ratings=(()=>{
  });
  Object.assign(uiText,{
  'By specialty':'按专长','Rating guide':'评分规则','Primary target':'主指标','Card view':'卡片视图','Compact view':'紧凑视图','Box layout':'Box 视图',
- 'All builds':'全部配置','All targets':'全部主指标','Choose manually':'手动选择','Unrated only':'仅看未评分','Saved rating settings':'实测时的设置',
+ 'All builds':'全部配置','All targets':'全部主指标','Choose manually':'手动选择','Unrated only':'仅看未评分','Saved rating settings':'评分设置',
  'Pick a group to filter the full Box by its primary target.':'点选一组，按主指标筛选整个 Box。',
  'Compare with and without Favorite Berry.':'比较开启和关闭 Favorite Berry 时的表现。',
  'Also compare Total Strength with and without Favorite Berry.':'再用 Total Strength 比较开启和关闭 Favorite Berry 时的表现。',
@@ -443,7 +521,7 @@ window.Ratings=(()=>{
  'For ABA, consider A again at Lv. 60. Skip Ingredient Count C by default.':'ABA 在 Lv. 60 后可补看 A。默认不评 Ingredient Count C。',
  'At Lv. 60, A returns in slot 3. Check A too if you need this ingredient.':'Lv. 60 第三槽又会产出 A。若需要这种食材，可以补看 A。',
  'Only Total Strength uses Favorite Berry. By specialty shows the primary target under regular conditions. A dash means no saved PR for that target.':'只有 Total Strength 比较 Favorite Berry。按专长显示常规条件下的主指标。横线表示该指标暂无实测 PR。',
- 'Past results for other metrics stay available in the metric menu and the full CSV.':'其他指标的历史实测值保留在指标菜单和完整 CSV 里。',
+ 'Past results for other metrics stay available in the metric menu and the full CSV.':'其他指标的历史评分保留在指标菜单和完整 CSV 里。',
  'Export all ratings (.csv)':'导出全部评分 (.csv)','Reset filters':'重置筛选','More filters':'更多筛选','Build':'配置','Minimum PR':'最低 PR','Any PR':'不限 PR','BFS active':'已解锁 BFS','Skill swap tested':'已测替换技能','Measured only':'仅看有评分','Output ↓':'产出 ↓','Species peak ↓':'同种族巅峰 ↓','% of peak ↓':'达成率 ↓','Δ PR · Favorite ↓':'Δ PR · 偏好 ↓','Δ Strength · Favorite ↓':'Δ 能量 · 偏好 ↓','BFS advantage ↓':'BFS 优势 ↓','Favorite effect':'偏好增益','Favorite Δ PR':'偏好 Δ PR','BFS advantage':'BFS 优势','Metric':'指标','rated':'已有 PR','rows':'行','No island':'无岛屿加成','Per day':'每日','Level':'等级','Box build':'Box 配置','Candy & Seeds':'Candy 与 Seed',
  'PR is a percentile within the species. A PR of 95 does not mean 95% of peak output.':'PR 是同种族内的百分位。PR 95 和达到巅峰产出的 95% 是两个不同的概念。'
  });
@@ -452,5 +530,5 @@ window.Ratings=(()=>{
  return Object.freeze({
    scenario(input){Object.assign(opts,input)},
    setLayout:value=>set('layout',value),
-   match,plan,entry,includes,sorts,score,isCompact,preview,controls,tile,ratingCard,ratingInfo,guidance,csv,get csvRowCount(){return csvRowCount},reset});
+   match,plan,entry,includes,sorts,score,isCompact,preview,controls,tile,ratingCard,ratingInfo,guidance,csv,get csvRowCount(){return csvRowCount},reset,refreshLive});
 })();

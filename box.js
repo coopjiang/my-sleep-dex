@@ -31,9 +31,16 @@ const button=(k,label,glyph='',style='btn',i='')=>`<button type="button" class="
 const group=(values,key,k)=>`<div class="seg">${Object.entries(values).map(([v,n])=>`<button ${action(k,v)} aria-pressed="${key===v}">${n}</button>`).join('')}</div>`;
 const family=id=>get().candy.find(c=>c.family.includes(id));
 const count=id=>family(id)?.count;
+const familyValue=(id,key)=>(key==='candy'?count(id):get().friendship[id])??'—';
+const familyStat=(id,key)=>`<span data-family-stat="${key}" data-id="${id}">${familyValue(id,key)}</span>`;
+function refreshFamilyStats(host){
+ for(const node of host.querySelectorAll('[data-family-stat]')){
+   node.textContent=familyValue(node.dataset.id,node.dataset.familyStat);
+ }
+}
 const boxNumber=i=>String(i+1).padStart(3,'0');
 const identity=i=>`Nº ${boxNumber(i)}`;
-const meta=(label,value)=>`<div><small>${Visual.statSymbol(label)}<span>${label}</span></small><b>${value??'—'}</b></div>`;
+const meta=(label,value,artwork=Visual.statSymbol(label))=>`<div><small>${artwork}<span>${label}</span></small><b>${value??'—'}</b></div>`;
 const note=s=>`<p class="box-note">${s}</p>`;
 function reset(){filter=0;order=null;tab='all';Ratings.reset();window.BoxUI?.reset()}
 function boxToolbar(){
@@ -75,7 +82,7 @@ function card({p,i,item}){
     <span class="portrait">${artPic('type',p.type,21)}<span class="level">Lv. ${lv}</span>${p.shiny?'<span class="spark" title="Shiny">✦</span>':''}${portrait(p,90)}<span class="fruit">${artPic('berry',p.berry,29)}</span></span>
     <b>${evolved?'→ ':''}${monName(p.id)}</b><small><span>${p.mint?'Neutralizing Mint':p.nature}</span></small>
     <span class="eats">${p.ingredients.map((f,j)=>`<span class="${p.ingredients.length===3&&steps[j]>lv?'off':''}">${ing(f)}</span>`).join('')}<em></em>${artPic('mainSkill',p.mainSkill,24)}${max?`<small class="pr-max" title="Main Skill MAX">MAX ${max}</small>`:`<small>Lv. ${skillLevel??'—'}</small>`}</span>
-    <span class="talents">${p.subSkills.map((s,j)=>`<span class="${sub&&unlocks[j]>lv?'off':''}">${artPic('subSkill',s,21)}</span>`).join('')}</span>${Ratings.ratingCard(p,item)}</button>`;
+    <span class="talents">${p.subSkills.map((s,j)=>`<span class="${sub&&unlocks[j]>lv?'off':''}">${s===null?'—':artPic('subSkill',s,21)}</span>`).join('')}</span>${Ratings.ratingCard(p,item)}</button>`;
 }
 function view(){
   if(tab==='candy')return candyList();
@@ -113,46 +120,63 @@ function view(){
 function candyList(){
  const rows=get().candy.map((c,i)=>({c,i})).filter(({c})=>matches(c.family.map(id=>names[id]).join(' '))).sort((a,b)=>(b.c.count??-1)-(a.c.count??-1));
  if(!get().candy.length)return note('No Candy inventory in this backup.');
- return `<div class="box-caption"><span>${rows.length} <span>Candy families</span></span><span>Friendship Level</span></div><div class="bag-grid candy-grid">${rows.map(({c,i})=>`<button ${action('family',i)}>${pic(c.family[0])}<span><b>${monName(c.family[0])} Candy</b><small>${c.family.map(id=>`<span title="${names[id]}">${pic(id)}${get().friendship[id]??'–'}</span>`).join('')}</small></span><strong>${Visual.item('candy',22)}${c.count==null?'—':fmt(c.count)}</strong>${c.count==null?'':Visual.meter(c.count,rows[0].c.count,'candy-measure')}</button>`).join('')}</div>`;
+ return `<div class="box-caption"><span>${rows.length} <span>Candy families</span></span><span>Friendship Level</span></div><div class="bag-grid candy-grid">${rows.map(({c,i})=>`<button ${action('family',i)}>${pic(c.family[0])}<span><b>${monName(c.family[0])} Candy</b><small>${c.family.map(id=>`<span title="${names[id]}">${pic(id)}${get().friendship[id]??'–'}</span>`).join('')}</small></span><strong>${Visual.candy(c.family[0],22)}${c.count==null?'—':fmt(c.count)}</strong>${c.count==null?'':Visual.meter(c.count,rows[0].c.count,'candy-measure')}</button>`).join('')}</div>`;
 }
 function inventory(){
  const quantities=Object.values(get().inventory);
  return `<div class="box-caption"><span><span>Ingredient Inventory</span> · <span id="stock-count">${quantities.length}</span> / ${food.length}</span><strong>Σ ${quantities.length?fmt(quantities.reduce((s,x)=>s+x,0)):'—'}</strong></div>`+note('Stock is optional. An empty field means unknown. Team simulations keep zero starting ingredients.')+
  `<form id="bag-form"><div class="bag-grid">${food.map(f=>`<label ${!matches(f.name)?'hidden':''}>${ing(f.id)}<b>${f.name}</b>${Visual.meter(get().inventory[f.id]||0,Math.max(1,...quantities),'mint-measure')}<input type="number" min="0" max="1000000" inputmode="numeric" placeholder="—" name="${f.id}" value="${get().inventory[f.id]??''}"></label>`).join('')}</div><div class="form-actions">${button('save-bag','Save changes','check','btn primary')}</div></form>`;
 }
+const helperName=id=>lang==='zh'&&window.BoxNames?.mon(id)||monName(id);
 function familyDetail(i){
  const c=get().candy[i];
- show(monName(c.family[0])+' Candy',`<form id="family-form" class="bxform"><label><span class="owned-label">${Visual.item('candy')}<span>Owned</span></span><input type="number" name="candies" inputmode="numeric" min="0" max="10000000" value="${c.count??''}" placeholder="—"></label><h3>Friendship Level</h3>${c.family.map(id=>`<label class="friend-row">${Visual.full(id,false,'family-art')}<span>${names[id]}</span><input type="number" name="friend-${id}" inputmode="numeric" min="0" max="1000000" value="${get().friendship[id]??''}" placeholder="—"></label>`).join('')}<div class="form-actions">${button('save-family','Save changes','check','btn primary',i)}</div></form>`,pic(c.family[0]));
+ show(helperName(c.family[0])+(lang==='zh'?'的糖果':' Candy'),`<form id="family-form" class="bxform"><label><span class="owned-label">${Visual.candy(c.family[0],22)}<span>Owned</span></span><input type="number" name="candies" inputmode="numeric" min="0" max="10000000" value="${c.count??''}" placeholder="—"></label><h3>Friendship Level</h3>${c.family.map(id=>`<label class="friend-row">${Visual.full(id,false,'family-art')}<span>${helperName(id)}</span><input type="number" name="friend-${id}" inputmode="numeric" min="0" max="1000000" value="${get().friendship[id]??''}" placeholder="—"></label>`).join('')}<div class="form-actions">${button('save-family','Save changes','check','btn primary',i)}</div></form>`,pic(c.family[0]));
 }
 function yieldRows(s,local=false){
  if(!s)return '';
  const peak=Math.max(1,...Object.values(s.yields));
  return `<div class="bx-yields">${Object.entries(s.yields).map(([id,n])=>`<button ${action(local?'local-ranking':'stat-ranking',id)}>${ing(id)}<span>${food[id-1].name}${Visual.meter(n,peak)}</span><b>${qty(n)}</b></button>`).join('')}</div>`;
 }
+function ratingHistory(i){
+ const p=list()[i],rating=Ratings.ratingInfo(p);
+ if(!window.BoxRatingPanel)return rating+Ratings.guidance(p);
+ // Keep saved comparisons and skill swap details available on demand.
+ if(!rating||!['box','max','evolved','final'].some(mode=>Ratings.match(p,mode)))return '';
+ return `<details class="box-fold"><summary>${Visual.item('rank-master',21)}<span>Rating history</span></summary>${rating}${Ratings.guidance(p)}</details>`;
+}
 function detail(i){
- const p=list()[i], e=Production.estimate(p), st=p.stats, rating=Ratings.ratingInfo(p);
+ if(window.BoxDetail&&window.BoxUI?.detailContext)return BoxDetail.open(i);
+ records(i);
+}
+function records(i,secondary=false){
+ const p=list()[i], e=Production.estimate(p), st=p.stats;
+ const panel=!secondary&&window.BoxUI?.ratingDetail?.(i);
+ const history=ratingHistory(i);
  const vals=[['Ingredient Rate',st&&st.ingredientRate!=null?st.ingredientRate+'%':null],['Skill Rate',st&&st.skillRate!=null?st.skillRate+'%':null],['Strength',st?.strength?.toLocaleString('en-US')],['Berries',st?.berries],['Berry Strength',st?.berryStrength],['Ingredient Strength',st?.ingredientStrength],['Skill triggers',st?.triggers],['Frequency',st?.frequency],['Helps',st?.helps],['Carry Limit',st?.carry]];
- show(names[p.id],`${Visual.stage(p.id,p.shiny,false)}<div class="profileline"><strong>Lv. ${p.level}</strong>${button('edit','Edit','','textBtn',i)}</div>
- ${rating}
- ${Ratings.guidance(p)}
- <details class="box-fold" ${rating?'':'open'}><summary>${Visual.item('pokebox',21)}<span>Box build</span> · Lv. ${p.level}</summary>
+ const top=secondary?`<div class="bd-return">${button('back','Back','','textBtn',i)}</div>`:
+ `${Visual.stage(p.id,p.shiny,false)}<div class="profileline"><strong>Lv. ${p.level}</strong>${button('edit','Edit','','textBtn',i)}</div>
+ <div data-rating-summary="${i}">${panel||''}</div>${window.BoxUI?.projectionDetail?.(i)||''}`;
+ show(helperName(p.id),`${top}
+ ${window.AutoRate?.panel(i)||''}
+ <div data-ar-report="${i}">${history}</div>
+ <details class="box-fold" ${secondary||panel||history?'':'open'}><summary>${Visual.item('pokebox',21)}<span>Box build</span> · Lv. ${p.level}</summary>
  <div class="bxfacts"><span>${artPic('type',p.type)}${art.type[p.type]}</span><span>${artPic('berry',p.berry)}${art.berry[p.berry]}</span><span>${p.nature}${p.mint?' · <span>Neutralizing Mint</span>':''}</span>${p.ribbon?`<span>${artPic('ribbon',p.ribbon)}${p.ribbon}</span>`:''}</div>
  <div class="skill-line">${Visual.skill(p.mainSkill,34)}<b>${skillsName(p.mainSkill)}</b><strong>Lv. ${p.skillLevel}</strong></div>
  <div class="bx-slots">${p.ingredients.map((id,j)=>`<div class="${p.ingredients.length===3&&steps[j]>p.level?'locked':''}"><small>${p.ingredients.length===3?'Lv. '+steps[j]:'—'}</small>${ing(id)}<b>${food[id-1].name}${e?' ×'+e.counts[j]:''}</b></div>`).join('')}</div>
- <div class="bx-sub">${p.subSkills.map((s,j)=>`<div class="${p.subSkills.length===5&&unlocks[j]>p.level?'locked':''}">${artPic('subSkill',s,23)}<span>${art.subSkill[s]}</span><small>${p.subSkills.length===5?'Lv. '+unlocks[j]:'—'}</small></div>`).join('')}</div>
+ <div class="bx-sub">${p.subSkills.map((s,j)=>`<div class="${p.subSkills.length===5&&unlocks[j]>p.level?'locked':''}">${artPic('subSkill',s,23)}<span>${art.subSkill[s]??'—'}</span><small>${p.subSkills.length===5?'Lv. '+unlocks[j]:'—'}</small></div>`).join('')}</div>
  ${p.ingredients.length!==3||p.subSkills.length!==5?note(special):''}
  </details>
- ${st?`<details class="box-fold"><summary>${Visual.item('strength',21)}<span>Imported Box stats</span> · <span>Per day</span></summary>${rating?note('These values retain the original Box settings. Compare builds using the ratings above.'):''}${yieldRows(st)}<div class="bx-metrics">${vals.filter(v=>v[1]!=null).map(v=>meta(...v)).join('')}</div></details>`:''}
- ${e?`<details class="box-fold"><summary>${Visual.item('ingredient',21)}<span>Local estimate</span></summary>${yieldRows(e,true)}${Visual.levelChart(p)}${note(notes)}</details>`:''}
- <details class="box-fold"><summary>${Visual.item('candy',21)}<span>Candy &amp; Seeds</span></summary>
- <div class="bx-metrics bg">${meta('Candy',count(p.id))}${meta('Friendship Level',get().friendship[p.id])}${meta('EXP',p.exp)}${meta('Main Skill Seed',p.mainSeeds)}${meta('Sub Skill Seed',p.subSeeds)}</div>
+ ${st?`<details class="box-fold"><summary>${Visual.item('strength',21)}<span>Imported Box stats</span> · <span>Per day</span></summary>${panel||history?note('These values retain the original Box settings. Compare builds using the ratings above.'):''}${yieldRows(st)}<div class="bx-metrics">${vals.filter(v=>v[1]!=null).map(v=>meta(...v)).join('')}</div></details>`:''}
+ ${e?`<details class="box-fold"><summary>${Visual.item('ingredient',21)}<span>Ingredient gathering</span></summary>${yieldRows(e,true)}${Visual.levelChart(p)}${note(notes)}</details>`:''}
+ <details class="box-fold"><summary>${Visual.candy(p.id,21)}<span>Candy &amp; Seeds</span></summary>
+ <div class="bx-metrics bg">${meta('Candy',familyStat(p.id,'candy'),Visual.candy(p.id,16))}${meta('Friendship Level',familyStat(p.id,'friendship'))}${meta('EXP',p.exp)}${meta('Main Skill Seed',p.mainSeeds)}${meta('Sub Skill Seed',p.subSeeds)}</div>
  ${note('A dash means no value was supplied. Skill Level does not reveal how many Seeds were used.')}</details>
  <div class="form-actions">${family(p.id)?button('family','Candy','','btn',get().candy.indexOf(family(p.id))):''}<button class="btn" data-action="pokemon" data-id="${p.id}" data-shiny="${p.shiny}">Pokédex</button>${button('edit','Edit','','btn primary',i)}</div>`);
 }
 function related(id){
  const helpers=list().map((p,i)=>({p,i})).filter(v=>v.p.id===id);
  return (helpers.length?'<h3>Pokémon Box</h3>':'')+helpers.map(({p,i})=>`<button class="jump" ${action('detail',i)}>${portrait(p,40)}<b>Lv. ${p.level} · ${p.nature}</b></button>`).join('')+
-  (family(id)?`<button class="jump" ${action('family',get().candy.indexOf(family(id)))}>${Visual.item('candy')}Candy · ${count(id)??'—'}<span>Friendship Level · ${get().friendship[id]??'—'}</span></button>`:'');
+  (family(id)?`<button class="jump" ${action('family',get().candy.indexOf(family(id)))}>${Visual.candy(id,22)}<span>Candy · ${familyStat(id,'candy')}</span><span>Friendship Level · ${familyStat(id,'friendship')}</span></button>`:'');
 }
 
 const isRanking=()=>list().length>0&&source!=='archive';
@@ -172,7 +196,7 @@ function ranking(){
  const visible=groups.filter(f=>(!state.fav||memory.stars.includes('f'+f.id))&&matches(f.name+' '+f.rows.map(r=>names[r.p.id]).join(' ')));
  const info=source==='stats'?'RaenonX values from the imported Box. Only direct ingredient drops are ranked.':notes;
  return `<div class="box-caption"><span>${count} / ${list().length} Pokémon · <span>Per day</span></span>${button('csv','Export CSV','download','textBtn')}</div>${note(info)}
- ${count<list().length?note('Records missing these values are excluded. Local estimates require Nature, three ingredient slots and five Sub Skills.'):''}
+ ${count<list().length?note('Records missing these values are excluded.'):''}
  ${source==='local'&&minimum?note('Minimum level only. Higher levels and current evolutions are preserved.'):''}
  ${!visible.length?blank('No matching ingredients'):`<div class="panel bx-ranks">${visible.map(f=>`<div><button class="bx-leader" ${action('rank',f.id)}>
  <span class="f-name">${ing(f.id)}<b>${f.name}</b></span>
@@ -212,6 +236,7 @@ function exportCsv(){
 function refresh(){toolbar();render()}
 // Remote changes must not replace an unsaved Bag or invalidate a dialog's Box index.
 function isEditing(){
+ if(savingDetail||window.BoxDetail?.busy?.())return true;
  if(window.IngredientBag?.isEditing())return true;
  const modal=document.querySelector('dialog[open]');
  if(modal&&!modal.querySelector('[data-sync-panel]'))return true;
@@ -221,6 +246,7 @@ function isEditing(){
  return !!bag&&Array.from(bag.querySelectorAll('input')).some(f=>f.value!==f.defaultValue||f.validity?.badInput);
 }
 function applied(){
+ Ratings.refreshLive?.();
  if(!sourceSelected)source=defaults();
  if(state.track===3&&!list().length)state.track=0;
  if(!['box','ingredients','training'].includes(document.body?.dataset.page))return;
@@ -238,53 +264,210 @@ function report(message){
  const msg=document.createElement('p');msg.className='box-error';msg.setAttribute('role','alert');
  msg.textContent=Object.hasOwn(uiText,message)?message:invalid;
  if(dialog.open){
-   $('#modal .box-error')?.remove();$('#modal').append(msg);msg.scrollIntoView({block:'nearest'});
+   const host=$('#modal > .bd-child[open]:last-child')||$('#modal');
+   host.querySelector('.box-error')?.remove();host.append(msg);msg.scrollIntoView({block:'nearest'});
  }else{result.prepend(msg);msg.scrollIntoView({block:'nearest'})}
  localize();
 }
-function saveBox(data,imported=false){
+function saveBox(data,{imported=false,afterSave}={}){
+ const previous=list();
  try{
    store.replace(imported?data:{...data,date:store.today()});
  }catch(err){report(err.message);return false}
- if(dialog.open)dialog.close();
+ if(!imported&&window.BoxRanks)list().forEach((next,i)=>BoxRanks.reuse(previous[i],next));
+ Ratings.refreshLive?.();
+ if(dialog.open&&!afterSave?.(previous))dialog.close();
  if(imported){state.q='';reset();pending=null}
  source=defaults();sourceSelected=false;minimum=0;
  if(state.track===3&&!list().length)state.track=0;
  refresh();
  return true;
 }
-function editor(idx,id){
+// Stage one helper outside live storage. Only a fully validated build and
+// completed ratings can move the Box checkpoint and notify optional sync.
+let savingDetail=false;
+const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
+function saveMessage(zh,en){return new Error(lang==='zh'?zh:en)}
+function stageHelper(old,draft){
+ const p={...draft};
+ const changedForm=old&&old.id!==p.id;
+ if(changedForm){
+   const native=Production.defaults(p.id);
+   if(!RatingPlan.sameFamily(old.id,p.id)||!native||
+      ['mainSkill','type','berry'].some(k=>p[k]!==native[k]))throw Error('invalid');
+ }
+ const diff=k=>!old||JSON.stringify(old[k])!==JSON.stringify(p[k]);
+ // Preserve older imports until the user edits the skill itself.
+ if((changedForm||diff('skillLevel'))&&p.skillLevel>store.skillCap(p.id))throw Error('invalid');
+ if(!Array.isArray(p.subSkills)||
+    !(p.ingredients?.length>=1)||p.registeredOn!=null&&(!/^\d{4}-\d\d-\d\d$/.test(p.registeredOn)||isNaN(Date.parse(p.registeredOn))))throw Error('invalid');
+ // A new or explicitly edited ordinary build has five defined positions.
+ // Short imports of the All specialty keep their known comparison range.
+ if(diff('subSkills')&&p.subSkills.length<5&&Production.specialty(p.id)!=='All'){
+   p.subSkills=p.subSkills.concat(Array(5-p.subSkills.length).fill(null));
+ }
+ if(['id','level','ingredients','subSkills','nature','mint','skillLevel','timesEvolved','ribbon'].some(diff))delete p.stats;
+ // A level-only edit gives no new evidence about past evolutions. Anchor
+ // the last known skill observation so crossing an unlock threshold cannot
+ // retrospectively subtract Skill Level Up from the old skill level.
+ delete p.skillLevelAt;
+ delete p.observedSkillBonus;
+ if(old&&!changedForm&&p.timesEvolved==null&&!diff('skillLevel')&&RatingPlan.maxPast(p.id)>0){
+   const observed=old.skillLevelAt??old.level;
+   if(observed!==p.level)p.skillLevelAt=observed;
+   // Removing Skill Level Up must not turn the old bonus into an extra
+   // evolution. Only use it to interpret the original skill observation.
+   const bonus=old.observedSkillBonus??Production.skillLevelBonus(old,observed);
+   if(bonus!==Production.skillLevelBonus(p,observed))p.observedSkillBonus=bonus;
+ }
+ // Historical measurements are for fixed levels. A date change, cosmetic
+ // change or a level-up alone leaves their tested configurations intact.
+ delete p.ratings;
+ if(old?.ratings&&!changedForm&&['ingredients','subSkills','nature','mint','skillLevel','timesEvolved','ribbon','mainSeeds','subSeeds','mainSkill'].every(k=>!diff(k))){
+   p.ratings={...old.ratings,build:RatingResults.identity(p)};
+ }
+ const clean=store.helper(p);
+ if((p.registeredOn??undefined)!==clean.registeredOn)throw Error('invalid');
+ if(!old||changedForm||diff('nature')){
+   if(['849','8001'].includes(p.id)&&RatingPlan.finalId({id:'848',nature:p.nature})!==p.id)throw Error('invalid');
+ }
+ return clean;
+}
+function previewHelper(index,draft){
+ const original=list()[index];
+ if(!original||original===draft)return draft;
+ // Preserve archive identity on display-only changes. The preference is
+ // read separately from the draft and never affects the calculation.
+ const staged=stageHelper(original,draft);
+ if(staged.level===original.level&&staged.mewChoice===original.mewChoice&&
+    staged.shiny===original.shiny&&BoxRanks.signature(staged)===BoxRanks.signature(original)&&
+    staged.skillLevel===original.skillLevel)return original;
+ return staged;
+}
+async function saveDetail(index,original,draft,onProgress=()=>{}){
+ if(savingDetail)throw saveMessage('正在保存，请稍候。','An update is already in progress.');
+ savingDetail=true;
+ try{
+   const previous=list(),adding=index===-1;
+   const stale=()=>previous!==list()||(!adding&&list()[index]!==original)||!store.current;
+   const conflict=()=>saveMessage('Box 已在别处更新，请重新打开后再试。','Box changed elsewhere. Reopen it before updating.');
+   if(stale())throw conflict();
+   let next;
+   try{next=stageHelper(original,draft)}
+   catch{throw saveMessage('配置不符合该形态的规则，请核对食材、技能及日期。','Check the ingredient slots, skills and date for this form.')}
+   // A current-level change only selects the new live projection. No fixed
+   // rating sweep or animation is started for cosmetic or metadata edits.
+   const inputs=['id','nature','mint','ingredients','subSkills','timesEvolved','ribbon','skillLevel','mainSeeds'];
+   const physical=adding||inputs.some(k=>JSON.stringify(next[k])!==JSON.stringify(original[k]));
+   const rate=adding||physical&&BoxRanks.signature(original)!==BoxRanks.signature(next);
+   const mewChanged=next.id==='151'&&original?.mewChoice!==next.mewChoice;
+   const jobs=[];
+   if(rate){
+     const known=new Set();
+     // A projected final form might never have been rated on this device.
+     // For form changes check real cache hits, including disk via ensure().
+     if(original&&original.id===next.id)for(const {run} of BoxRanks.scenarios(original))known.add(BoxPercentiles.identity(run));
+     for(const {run} of BoxRanks.scenarios(next)){
+       const id=BoxPercentiles.identity(run);
+       if(!known.has(id)&&!BoxPercentiles.peek(run)){jobs.push(run);known.add(id)}
+     }
+   }
+   // A skill pick for Mew usually hits an already rated variant. On a
+   // fresh device wait only for the selected row, including Auto's winner.
+   if(mewChanged&&!adding){
+     const selected=window.BoxUI?.selectedRun(next);
+     if(selected&&!BoxPercentiles.peek(selected)&&!jobs.some(r=>BoxPercentiles.identity(r)===BoxPercentiles.identity(selected)))jobs.unshift(selected);
+   }
+   const total=jobs.length+3;
+   let done=1;
+   onProgress({stage:'check',done,total});
+   if(jobs.length){
+     await tick();
+     for(const run of jobs){
+       if(stale())throw conflict();
+       onProgress({stage:'rating',done,total,level:run.level});
+       const score=await BoxPercentiles.ensure(run);
+       if(!score)throw saveMessage('本次评分未完成，原配置已保留。请重试。','Rating did not finish. Your saved build is unchanged. Please retry.');
+       done++;
+     }
+   }
+   if(stale())throw conflict();
+   onProgress({stage:'save',done,total});
+   const pokemon=previous.slice(),i=adding?pokemon.length:index;
+   pokemon[i]=next;
+   try{store.replace({...get(),date:store.today(),pokemon})}
+   catch{throw saveMessage('保存失败。请检查浏览器存储空间，或查看其他页面是否已修改 Box。','Could not save. Check browser storage or changes made in another tab.')}
+   list().forEach((current,j)=>BoxRanks.reuse(j===i&&rate?next:previous[j],current));
+   onProgress({stage:'refresh',done:++done,total});
+   applied();
+   onProgress({stage:'refresh',done:++done,total});
+   return {rated:rate||mewChanged,index:i};
+ }finally{savingDetail=false}
+}
+function editor(idx,id,draftDate){
  const old=list()[idx], p=old||{id:id||'1',...Production.defaults(id||'1'),level:1,nature:'Serious',skillLevel:1,ribbon:0,subSkills:[]};
+ const registeredOn=old?(old.registeredOn??''):(draftDate??store.today());
  const slot=(label,control)=>`<label><span>${label}</span>${control}</label>`;
  const number=(key,min,max,value,req='')=>`<input id="bx-${key}" type="number" inputmode="numeric" min="${min}" max="${max}" value="${value??''}" placeholder="—" ${req}>`;
- const options=Production.options(p.id);
- const foods=(j,id)=>Object.fromEntries([...new Set([...options[j],id])].map(k=>[k,food[k-1].name]));
- const selected=old?p.subSkills:[0,0,0,0,0];
+ const slots=Production.profile(p.id).slots;
+ const foods=j=>Object.fromEntries(slots[j].map(([k,n])=>[k,(window.DexPickers?.foodLabel?.(k,lang)||food[k-1].name)+' ×'+n]));
+ const selected=unlocks.map((_,j)=>p.subSkills[j]??0);
+ const past=window.RatingPlan?.maxPast(p.id);
  show(old?names[p.id]:'Add Pokémon',`<form class="bxform" id="mon-form">
  ${!old?slot('Pokémon',`<select id="bx-id">${[...dex].sort((a,b)=>a[1].localeCompare(b[1])).map(([k,n])=>opt(k,n,p.id)).join('')}</select>`):''}
  <div class="pair">${slot('Level',number('level',1,100,p.level,'required'))}${slot('Nature',select('bx-nature','Nature',Object.fromEntries((p.nature==='Unknown'?['Unknown',...store.natures]:store.natures).map(n=>[n,n])),p.nature))}</div>
- <div class="pair">${slot('Skill Level',number('skill',1,20,p.skillLevel,'required'))}${slot('Good-Night Ribbon',number('ribbon',0,4,p.ribbon,'required'))}</div>
+ <label class="bx-registered-day"><span>Date registered</span><input type="date" id="bx-registered" value="${registeredOn}" min="0001-01-01" max="9999-12-31"></label>
+ <div class="pair">${slot('Skill Level',number('skill',1,Math.max(store.skillCap(p.id),old?.skillLevel??1),p.skillLevel,'required'))}${slot('Good-Night Ribbon',number('ribbon',0,4,p.ribbon,'required'))}</div>
+ ${past?slot('Times evolved',`<select id="bx-evolutions">${opt('','Unknown',p.timesEvolved??'')}${Array.from({length:past+1},(_,i)=>opt(i,i,p.timesEvolved)).join('')}</select>`):''}
  <div class="pair">${['shiny','mint'].map(k=>`<label class="tick"><input type="checkbox" id="bx-${k}" ${p[k]?'checked':''}>${k==='shiny'?'Shiny':'Neutralizing Mint'}</label>`).join('')}</div>
  <h3>Ingredients</h3>${p.ingredients.map((id,j)=>slot(p.ingredients.length===3?'Lv. '+steps[j]:'#'+(j+1),select('bx-ing'+j,'Ingredient '+(j+1),foods(j,id),id))).join('')}
- <h3>Sub Skills</h3>${selected.map((id,j)=>slot(selected.length===5?'Lv. '+unlocks[j]:'#'+(j+1),select('bx-sub'+j,'Sub Skill '+(j+1),{0:'Choose a skill',...art.subSkill},id))).join('')}
+ <h3>Sub Skills</h3>${selected.map((id,j)=>slot('Lv. '+unlocks[j],select('bx-sub'+j,'Sub Skill '+(j+1),{0:'—',...art.subSkill},id))).join('')}
  <details><summary>EXP & Seeds</summary>${['exp','mainSeeds','subSeeds'].map((k,j)=>slot(['EXP','Main Skill Seed','Sub Skill Seed'][j],number(k,0,1e8,p[k]))).join('')}</details>
- ${note(old?'Changing this build removes its previous RaenonX production values and switches ranking to local estimates.':'Choose all five Sub Skills to estimate production.')}
+ ${window.AutoRate?.editorNote(p)||''}
  <div class="form-actions">${old?button('remove','Remove','','textBtn danger',idx):''}${button('save-helper','Save changes','check','btn primary',idx)}</div></form>`,portrait(p,50));
 }
-function saveHelper(idx){
+async function saveHelper(idx){
  if(!$('#mon-form').reportValidity())return;
  const el=k=>$('#bx-'+k), val=k=>el(k).value;
  const old=list()[idx],id=old?.id??val('id');
  const p={...old||Production.defaults(id),id,level:+val('level'),nature:val('nature'),skillLevel:+val('skill'),ribbon:+val('ribbon'),
    mint:el('mint').checked,shiny:el('shiny').checked,
    ingredients:[...document.querySelectorAll('#mon-form select[id^=bx-ing]')].map(s=>+s.value),
-   subSkills:[...document.querySelectorAll('#mon-form select[id^=bx-sub]')].map(s=>+s.value)};
- if(p.subSkills.includes(0)||new Set(p.subSkills).size!==p.subSkills.length)return report('Choose a different Sub Skill for each slot.');
+   subSkills:[...document.querySelectorAll('#mon-form select[id^=bx-sub]')].map(s=>s.value==='0'?null:+s.value)};
+ if(old&&old.ribbon!==p.ribbon)delete p.sleepMinutes;
+ if(old)while(p.subSkills.length>old.subSkills.length&&p.subSkills.at(-1)===null)p.subSkills.pop();
+ const chosen=p.subSkills.filter(k=>k!==null);
+ if(new Set(chosen).size!==chosen.length)return report('Choose a different Sub Skill for each slot.');
+ if(val('registered'))p.registeredOn=val('registered');
+ else delete p.registeredOn;
  for(const k of ['exp','mainSeeds','subSeeds'])if(val(k)!=='')p[k]=+val(k);else delete p[k];
- if(!old||['level','nature','mint','skillLevel','ribbon','ingredients','subSkills'].some(k=>String(old[k])!==String(p[k])))delete p.stats;
- const pokemon=list().slice(), i=idx<0?pokemon.length:idx;
- pokemon[i]=p;
- if(saveBox({...get(),pokemon}))detail(i);
+ if(el('evolutions')){
+   if(val('evolutions')==='')delete p.timesEvolved;
+   else p.timesEvolved=+val('evolutions');
+ }
+ if(!window.BoxPercentiles||!window.BoxRanks){
+   const pokemon=list().slice(),i=idx<0?pokemon.length:idx;
+   try{pokemon[i]=stageHelper(old,p)}catch{return report(invalid)}
+   if(saveBox({...get(),pokemon})){detail(i);window.AutoRate?.start(i)}
+   return;
+ }
+ const form=$('#mon-form');
+ const controls=[...form.querySelectorAll('button,select,input')];
+ controls.forEach(b=>b.disabled=true);
+ const pr=document.createElement('progress');
+ pr.setAttribute('aria-label',lang==='zh'?'正在更新':'Updating');
+ pr.style.width='100%';form.append(pr);
+ try{
+   const {index}=await saveDetail(idx,old,p,({done,total})=>{pr.max=total;pr.value=done});
+   if(form.isConnected&&dialog.open)detail(index);
+ }catch(e){
+   if(form.isConnected){
+     controls.forEach(b=>b.disabled=false);pr.remove();
+     form.querySelector('.box-error')?.remove();
+     const err=document.createElement('p');
+     err.textContent=e.message;err.className='box-error';err.setAttribute('role','alert');form.append(err);
+   }
+ }
 }
 function transfer(){
  pending=null;
@@ -324,7 +507,7 @@ document.addEventListener('change',async e=>{
  case 'bx-berry':filter=+field.value;break;
  case 'bx-order':order=field.value;break;
  case 'bx-min':minimum=+field.value;break;
- case 'bx-id':editor(-1,field.value);return;
+ case 'bx-id':editor(-1,field.value,$('#bx-registered').value);return;
  default:return}
  render();
 });
@@ -341,16 +524,21 @@ document.addEventListener('submit',e=>{if(e.target.matches('#mon-form,#bag-form,
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-box]');if(!b)return;
  const {box:k,i}=b.dataset,j=Number(i);
+ // Guard actions that can replace the helper being edited. Inventory and
+ // report views keep the draft and return to it on dismissal.
+ if(['detail','save-helper','remove-sure'].includes(k)&&window.BoxDetail?.canLeave?.()===false)return;
  switch(k){
  case 'io':return transfer();
  case 'sync':return window.BoxSyncUI?.open();
  case 'export':return download('my-sleep-dex-'+get().date+'.json',JSON.stringify(get(),null,2),'application/json');
  case 'preview':try{review(store.parse($('#bx-json').value))}catch(err){report(err.message)}return;
  case 'restore':return review({data:store.history[j]});
- case 'confirm':if(pending)saveBox(pending,true);return;
+ case 'confirm':if(pending)saveBox(pending,{imported:true});return;
  case 'tab':tab=i;state.q='';break;
  case 'source':source=i;sourceSelected=true;state.q='';break;
+ case 'back':if(window.BoxDetail?.back?.())return;return detail(j);
  case 'detail':return detail(j);
+ case 'records':return records(j,true);
  case 'add':return editor(-1);
  case 'edit':return editor(j);
  case 'save-helper':return saveHelper(j);
@@ -368,7 +556,7 @@ document.addEventListener('click',e=>{
   for(const id of c.family){
     const v=fields.get('friend-'+id);if(v==='')delete next.friendship[id];else next.friendship[id]=+v;
   }
-  return saveBox(next);
+  return saveBox(next,{afterSave:window.BoxDetail?.familySaved});
  }
  case 'save-bag':{
    const form=$('#bag-form');if(!form.reportValidity())return;
@@ -383,5 +571,5 @@ document.addEventListener('click',e=>{
  default:return}
  refresh();
 });
-return {view,hasHelpers:()=>list().length>0,toolbar:boxToolbar,reset,archive,related,isRanking,ranking,credits,growth,isEditing,applied};
+return {saveDetail,previewHelper,get saving(){return savingDetail},ratingHistory,view,hasHelpers:()=>list().length>0,toolbar:boxToolbar,reset,archive,related,refreshFamilyStats,isRanking,ranking,credits,growth,isEditing,applied};
 })();

@@ -371,6 +371,9 @@
   }
 
   const unlocks = [10, 25, 50, 70, 80];
+  function skillLevelBonus(p, level) {
+    return p.subSkills.reduce((sum,k,i)=>sum+(level>=unlocks[i]?(k===11?1:k===18?2:0):0),0);
+  }
 
   // Expose only the unmodified species data, without projecting a personal build.
   function profile(id) {
@@ -402,8 +405,8 @@
     if (!Array.isArray(p.ingredients) || p.ingredients.length !== 3 ||
         !Array.isArray(p.subSkills) || p.subSkills.length !== 5) return null;
     const food = Array.from(p.ingredients, Number);
-    const subs = Array.from(p.subSkills, Number);
-    if (subs.some(s => !Number.isInteger(s) || s <= 0)) return null;
+    const subs = Array.from(p.subSkills, k => k===null ? null : Number(k));
+    if (subs.some(s => s!==null && (!Number.isInteger(s) || s <= 0))) return null;
 
     const [, , seconds, rate, remaining, pool] = data;
     const counts = food.map((id, slot) => pool.find(row => row[0] === id)?.[slot + 1]);
@@ -413,7 +416,7 @@
     if (!effects) return null;
     const finding = effects.up === 'ingredient' ? 120 : effects.down === 'ingredient' ? 80 : 100;
     const speed = effects.up === 'speed' ? 900 : effects.down === 'speed' ? 1075 : 1000;
-    const active = subs.filter((_, slot) => lv >= unlocks[slot]);
+    const active = subs.filter((k, slot) => k!==null && lv >= unlocks[slot]);
     const finder = 100 + 18 * active.includes(12) + 36 * active.includes(13);
     const faster = 7 * active.includes(6) + 14 * active.includes(7) + 5 * active.includes(2);
     const ribbon = p.ribbon >= 4 ? [100, 88, 75][remaining] :
@@ -434,5 +437,5 @@
     return { yields, counts, ingredientRate, helps };
   }
 
-  window.Production = Object.freeze({ estimate, defaults, options, skills, profile, specialty, natureEffects });
+  window.Production = Object.freeze({ estimate, defaults, options, skills, profile, specialty, natureEffects, skillLevelBonus });
 })();

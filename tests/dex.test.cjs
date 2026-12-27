@@ -40,6 +40,21 @@ function fixture(motion=true){
    search:value=>controls.input({target:{id:'query',value}})};
 }
 
+test('the main header owns the language switch when opening dialogs and nested reports',()=>{
+ const {c,modal}=fixture();
+ assert.match(c.document.querySelector('#switcher').innerHTML,/data-action="lang"/);
+ c.show('Pokédex','<p>First</p>');
+ const original=modal.innerHTML;
+ assert.doesNotMatch(original,/data-action="lang"|class="language"/);
+ const child={getAttribute:()=>'child-title',querySelector:()=>({focus(){}}),showModal(){this.open=true}};
+ c.BoxDetail={createChild:()=>child};
+ c.show('Growth','<p>Second</p>');
+ assert.equal(child.open,true);
+ assert.equal(modal.innerHTML,original);
+ assert.match(child.innerHTML,/id="child-title"/);
+ assert.doesNotMatch(child.innerHTML,/data-action="lang"|class="language"/);
+});
+
 test('Pokédex filters existing favorites within search, independently of Box and ingredients',()=>{
  const {tools,result,press,saved,ids,search,animations}=fixture();
  assert.match(tools.innerHTML,/data-form="dex".*Search Pokémon.*data-action="dex-favorites"/);

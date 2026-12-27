@@ -537,20 +537,118 @@ test('a MAX fallback rejects mixed observations, ambiguous profiles and unrelate
 });
 
 // Exercise the shipped controls against synthetic helpers and the same rating module.
-function roster(){
+function roster(localStorage){
  const {ctx,groups,events,view}=fixture([psychic,water,lucario,electric,helper(5,'151')]);
+ ctx.localStorage=localStorage;
  const nodes={'h1':{},'#lead':{},'#query':{}};
- const sheet={open:false,addEventListener(){},showModal(){this.open=true},close(){this.open=false},replaceChildren(){this.innerHTML=''}};
+ const fields={},handlers={};
+ const sheet={open:false,addEventListener(k,fn){(handlers[k]??=[]).push(fn)},showModal(){this.open=true},close(){this.open=false},replaceChildren(){this.innerHTML=''},
+  classList:{contains:k=>sheet.className===k},querySelectorAll:()=>[],
+  querySelector:k=>fields[k]??=(k.startsWith('[data-cx=')?{focus(){}}:{}),
+  filterTab:value=>handlers.click.forEach(fn=>fn({target:{closest:()=>({dataset:{bf:'tab',value}})}})),
+  filterBody:()=>fields['.bf-body'].innerHTML};
  ctx.document.getElementById=()=>sheet;
  Object.assign(ctx,{tools:{querySelector:()=>null},$:key=>nodes[key],addEventListener(){},state:{page:'box',q:''},
     normalize:s=>s.toLowerCase(),toolbar:()=>ctx.Box.toolbar(),location:{hash:'#box'}});
+ ctx.bookText=String;
  ctx.BoxStore.live.candy=[{family:['25','26'],count:42}];
  ctx.Visual.dexNumber=id=>String(id).padStart(4,'0');
+ vm.runInContext(read('box-filters.js'),ctx);
  vm.runInContext(read('box-ui.js'),ctx);
- const press=(cx,v='')=>events.click.at(-1)({target:{closest:()=>({dataset:{cx,v}})}});
+ const onButton=events.click.at(-1),press=(cx,v='')=>onButton({target:{closest:()=>({dataset:{cx,v}})}});
  ctx.toolbar();
- return {ctx,groups,sheet,press,view,ids:()=>Array.from(view().matchAll(/class="cx-card" data-i="(\d+)"/g),m=>+m[1])};
+ const metric=value=>{press('sort');press('sort-sub','pr');press('rate-by',value)};
+ return {ctx,groups,sheet,press,metric,view,ids:()=>Array.from(view().matchAll(/class="cx-card" data-i="(\d+)"/g),m=>+m[1])};
 }
+function comparisonRoster(){
+ const r=roster();
+ r.press('level','50');
+ r.press('form','full');
+ r.press('order','pr');
+ return r;
+}
+test('Box opens and resets to actual forms, saved levels and newest registrations, with or without an archive',()=>{
+ const {ctx,press,ids,sheet}=roster();
+ const initial=()=>{
+   assert.match(ctx.tools.innerHTML,/data-cx="level" data-v="now"[^>]*aria-pressed="true"/);
+   assert.match(ctx.tools.innerHTML,/data-cx="form" data-v="base"[^>]*aria-pressed="true"/);
+   assert.match(ctx.tools.innerHTML,/Sort by · Date registered/);
+   const {id,lv}=ctx.BoxUI.detailContext(3);
+   assert.equal(id,electric.id);
+   assert.equal(lv,electric.level);
+   assert.deepEqual(ids(),[0,1,2,3,4]);
+ };
+ initial();
+ press('sort');
+ assert.match(sheet.innerHTML,/Newest first/);
+ assert.match(sheet.innerHTML,/data-cx="order" data-v="registered"[^>]*aria-pressed="true"/);
+ press('close');
+ press('level','70');press('form','full');press('order','dex');press('shiny');press('reverse');
+ press('reset');
+ initial();
+ ctx.applyPrivateRatings(null);
+ ctx.toolbar();
+ initial();
+});
+const quickLevels=html=>Array.from(html.matchAll(/data-cx="level" data-v="(\w+)"/g),m=>m[1]);
+test('Quick levels pin Now outside the seven choices, draft at most three numbers and persist only on Apply',()=>{
+ const values=new Map(),storage={getItem:key=>values.get(key)??null,setItem:(k,v)=>values.set(k,v)};
+ const {ctx,press,sheet}=roster(storage);
+ const levels=()=>quickLevels(ctx.tools.innerHTML);
+ assert.deepEqual(levels(),['now','50','60','70']);
+ press('level','50');press('compare');
+ assert.deepEqual(quickLevels(sheet.innerHTML),['10','25','30','50','60','70','80']);
+ assert.equal((sheet.innerHTML.match(/data-cx="level"[^>]*>\d+<\/button>/g)||[]).length,7);
+ assert.equal((sheet.innerHTML.match(/aria-pressed="false" disabled/g)||[]).length,4);
+ press('level','25'); // At the limit, an additional shortcut must not evict another one.
+ assert.match(sheet.innerHTML,/data-cx="level" data-v="25" aria-pressed="false"/);
+ press('level','70');press('level','25');press('close');
+ assert.equal(values.size,0);
+ assert.deepEqual(levels(),['now','50','60','70']);
+ press('compare');press('level','60');press('level','80');press('apply');
+ assert.equal(ctx.BoxUI.detailContext(3).lv,50);
+ assert.deepEqual(levels(),['now','50','70','80']);
+ press('compare');press('level','50');press('level','10');press('apply');
+ assert.deepEqual(levels(),['now','10','70','80']);
+ assert.equal(ctx.BoxUI.detailContext(3).lv,electric.level);
+ assert.deepEqual(quickLevels(roster(storage).ctx.tools.innerHTML),levels());
+ press('level','80');
+ assert.equal(ctx.BoxUI.detailContext(3).lv,80);
+ press('compare');press('quick-default');press('apply');
+ assert.deepEqual(levels(),['now','50','60','70']);
+ assert.deepEqual(quickLevels(roster(storage).ctx.tools.innerHTML),levels());
+});
+test('Box rejects invalid shortcut preferences and remains usable with browser storage disabled',()=>{
+ for(const value of ['invalid','["now"]','["50","50"]','["10","25","30","80"]','["45"]']){
+   const {ctx}=roster({getItem:()=>value});
+   assert.deepEqual(quickLevels(ctx.tools.innerHTML),['now','50','60','70']);
+ }
+ const blocked=()=>{throw Error('unavailable')};
+ const {ctx,press}=roster({getItem:blocked,setItem:blocked});
+ press('compare');for(const lv of ['50','60','70'])press('level',lv);press('apply');
+ assert.deepEqual(quickLevels(ctx.tools.innerHTML),['now']);
+ press('compare');press('level','70');press('level','30');press('level','25');press('apply');
+ assert.deepEqual(quickLevels(ctx.tools.innerHTML),['now','25','30','70']);
+});
+test('Registration dates sort newest first with missing days last, breaking ties by addition order',()=>{
+ const {ctx,press,view,ids}=roster();
+ const days=[null,'2026-01-01','2026-01-02',null,'2026-01-02'];
+ ctx.BoxStore.live.pokemon=ctx.BoxStore.live.pokemon.map((p,i)=>({...p,registeredOn:days[i]}));
+ assert.deepEqual(ids(),[4,2,1,0,3]);
+ assert.match(view(),/<time datetime="2026-01-02">2026-01-02/);
+ press('reverse');
+ assert.deepEqual(ids(),[1,2,4,0,3]);
+ press('order','order');
+ assert.deepEqual(ids(),[0,1,2,3,4]);
+ press('order','registered');
+ press('level','50');press('form','full');
+ assert.deepEqual(ids(),[4,2,1,0,3]);
+ press('compare');press('compare-reset');press('apply');
+ assert.equal(ctx.BoxUI.detailContext(3).id,electric.id);
+ assert.equal(ctx.BoxUI.detailContext(3).lv,electric.level);
+ press('spec','Skills');
+ assert.deepEqual(ids(),[2,0]);
+});
 test('Specialties and Shiny combine independently and no personal number appears on cards',()=>{
  const {ctx,press,view,ids}=roster();
  assert.equal((ctx.tools.innerHTML.match(/data-cx="spec"/g)||[]).length,4);
@@ -595,11 +693,12 @@ test('Box nature icons and accessible descriptions follow the saved helper in bo
  assert.match(sheet.innerHTML,/Adamant.*帮忙速度提升.*食材发现率降低/);
 });
 test('Combined berry selector, projected Dex order and archive lock',()=>{
- const {ctx,press,view,sheet,ids,groups}=roster();
+ const {ctx,press,view,sheet,ids,groups}=comparisonRoster();
  press('filter');
- assert.equal((sheet.innerHTML.match(/data-cx="berry"/g)||[]).length,18);
- for(let n=1;n<=18;n++)assert.ok(sheet.innerHTML.includes('img/berry/'+n+'.webp" alt="" width="27" height="27"><img src="img/type/'+n+'.webp'));
- assert.doesNotMatch(sheet.innerHTML,/data-cx="type"/);
+ sheet.filterTab('berry');
+ assert.equal((sheet.filterBody().match(/data-bf="berry"/g)||[]).length,18);
+ for(let n=1;n<=18;n++)assert.match(sheet.filterBody(),new RegExp('img/berry/'+n+'.webp"[^>]+><img src="img/type/'+n+'.webp'));
+ assert.doesNotMatch(sheet.filterBody(),/data-bf="type"/);
  sheet.close();
  press('sort');press('order','dex');
  assert.deepEqual(ids(),[1,3,4,0,2]);
@@ -610,4 +709,192 @@ test('Combined berry selector, projected Dex order and archive lock',()=>{
  ctx.applyPrivateRatings(groups);
  assert.match(view(),/Gardevoir/);
  assert.equal(ids()[0],0);
+});
+
+test('Box cards separate filtered output rank from measured PR in both layouts',()=>{
+ const {ctx,view,press,groups}=comparisonRoster();
+ ctx.DEX=DEX;
+ for(const file of ['rating-plan','dex-mew','dex-skill-output','dex-pickers','box-output-data','box-output','box-ranks']){
+  vm.runInContext(read(file+'.js'),ctx);
+ }
+ const cards=()=>new Map([...view().matchAll(/<article class="cx-card" data-i="(\d+)"[\s\S]*?<\/article>/g)].map(m=>[+m[1],m[0]]));
+ const strength=(level,final)=>Number(ctx.BoxRanks.select(electric,level,final,'regular').regular.toFixed(2));
+ groups.BERRY_MAX_DATA.evolved[0].runs[0].value=strength(50,true);
+ groups.BERRY_MAX_DATA.records[0].runs[0].value=strength(50,false);
+ const initial=cards();
+ assert.match(initial.get(3),/class="cx-number"[^>]*>#0026</);
+ assert.match(initial.get(3),/aria-label="PR 43"/);
+ press('project','regular');
+ for(const layout of ['grid','list']){
+  press('layout',layout);
+  const ranked=cards();
+  assert.equal(ranked.size,5);
+  for(const [i,html] of ranked){
+   assert.match(html,/class="cx-number"[^>]*><span class="cx-rank" data-rank="(\d+)">#\1<\/span>/);
+   if(i===3)assert.match(html,/Species PR · Regular total.*aria-label="PR 43"/);
+   assert.match(html,/class="cx-family".*<small>Lv\. 50<\/small>/);
+  }
+  // Without a model, a saved skill or ingredient PR cannot fill the energy ring.
+  assert.match(initial.get(0),/aria-label="PR 100"/);
+  assert.match(initial.get(1),/aria-label="PR 0"/);
+  assert.match(ranked.get(0),/PR —/);
+  assert.match(ranked.get(1),/PR —/);
+  assert.match(ranked.get(4),/class="cx-unrated">PR —</);
+  assert.match(ranked.get(0),/class="cx-rank".*<svg/);
+ }
+ press('shiny');
+ assert.match(cards().get(0),/data-rank="1">#1<\/span>.*PR —/);
+ press('shiny');
+ press('level','70');
+ assert.match(cards().get(0),/PR —/);
+ assert.match(cards().get(1),/PR —/);
+ press('level','50');
+ press('form','base');
+ assert.match(cards().get(3),/aria-label="PR 12"/);
+ assert.match(cards().get(0),/PR —/);
+ press('order','dex');
+ assert.match(cards().get(3),/class="cx-number"[^>]*>#0025</);
+ assert.doesNotMatch(view(),/class="cx-rank"/);
+ ctx.applyPrivateRatings(null);
+ assert.doesNotMatch(view(),/rv-donut/);
+ assert.equal((view().match(/PR —/g)||[]).length,5);
+ ctx.applyPrivateRatings(groups);
+});
+test('current level stays by the candy count and only exact Box measurements fill the PR corner',()=>{
+ const {ctx,groups,press,view}=roster();
+ const p=helper(10,'25',{level:25});
+ ctx.BoxStore.live.pokemon=[p];
+ ctx.applyPrivateRatings({...groups,RATING_DATA:archive([{...p,runs:[row('total',25,0,5500)]}])});
+ press('level','now');
+ assert.match(view(),/class="cx-ring".*aria-label="PR 0"/);
+ assert.match(view(),/class="cx-family".*<small>Lv\. 25<\/small>/);
+ ctx.BoxStore.live.pokemon=[{...p,level:26}];
+ assert.match(view(),/class="cx-ring".*PR —/);
+ assert.match(view(),/class="cx-family".*<small>Lv\. 26<\/small>/);
+});
+
+test('Box fills missing PR by form and level, keeping family art, observations and CSV intact',()=>{
+ const {ctx,press,view,groups,sheet}=comparisonRoster();
+ Object.assign(ctx,{DEX,setTimeout,clearTimeout});
+ ctx.BoxStore.live.pokemon=[electric];
+ for(const f of ['rating-plan','dex-mew','dex-skill-output','dex-pickers','box-output-data','box-output','box-ranks','box-pool','img/candy-art','box-percentiles']){
+  vm.runInContext(read(f+'.js'),ctx);
+ }
+ ctx.Visual.candy=id=>'<img src="'+ctx.CandyArt[id]+'">';
+ function seed(level,final){
+   const run=ctx.BoxRanks.select(electric,level,final,'regular');
+   const result=ctx.BoxPool.rate(run);
+   assert.ok(ctx.BoxPercentiles.prime(run,result));
+   return result.regular.pr;
+ }
+ const run=ctx.BoxRanks.select(electric,50,true,'regular');
+ assert.equal(ctx.BoxUI.savedScore(electric,run,'regular',true,'50'),undefined,'mismatched output');
+ groups.BERRY_MAX_DATA.evolved[0].runs[0].value=Number(run.regular.toFixed(2));
+ ctx.applyPrivateRatings(groups);
+ const before=ctx.Ratings.csv();
+ seed(50,true);
+ assert.equal(ctx.BoxPercentiles.get(run).regular.source,'model');
+ const saved=ctx.BoxUI.savedScore(electric,run,'regular',true,'50');
+ assert.equal(saved.source,'measured');
+ assert.equal(saved.pr,43);
+ assert.equal(ctx.BoxUI.savedScore(electric,run,'favorite',true,'50'),undefined);
+ assert.equal(ctx.BoxUI.savedScore(electric,run,'regular',false,'50'),undefined);
+ const visible=()=>assert.doesNotMatch(view(),/data-source=|cx-model-tag|measured|[Cc]alc|[Ll]ocal rating|计算|实测/);
+ visible();
+ assert.match(view(),/class="cx-ring".*aria-label="PR 43"/);
+ assert.match(view(),/--type-art:url\(img\/type\/4\.webp\)/);
+ assert.match(view(),/<small>Lv\. 50<\/small><button [^>]+class="cx-candy" data-box="family"[^>]*><img src="img\/candy\/25\.webp">42<svg/);
+ press('compare');
+ assert.match(sheet.innerHTML,/data-cx="level" data-v="25"/);
+ press('close');
+ const pr=seed(25,true);
+ press('filter');
+ assert.doesNotMatch(sheet.filterBody(),/data-v="(model|measured)"|Measured|Calculated|实测|计算/);
+ press('close');
+ press('level','25');
+ assert.match(view(),new RegExp('class="cx-ring".*aria-label="PR '+pr+'"'));
+ assert.match(view(),/Raichu/);
+ visible();
+ press('form','base');
+ assert.match(view(),/Lv\. 25/);
+ assert.match(view(),/PR —/);
+ const base=seed(25,false);
+ press('layout','list');
+ assert.match(view(),new RegExp('class="cx-ring".*aria-label="PR '+base+'"'));
+ assert.match(view(),/Pikachu/);
+ assert.match(view(),/img\/candy\/25\.webp/);
+ press('project','regular');
+ assert.match(view(),/data-rank="1".*class="cx-ring"/);
+ press('order','pr');
+ assert.equal(ctx.Ratings.csv(),before);
+ assert.equal(ctx.Ratings.entry(electric).row,undefined);
+ ctx.applyPrivateRatings(null);
+ assert.match(view(),/PR —/);
+ ctx.applyPrivateRatings(groups);
+ press('level','50');
+ press('form','full');
+ assert.match(view(),/class="cx-ring".*aria-label="PR 43"/);
+});
+
+test('Ranking card, value, and detail select the ranked metric, then restore the ordinary Box filter',()=>{
+ const {ctx,press,metric,view}=comparisonRoster();
+ Object.assign(ctx,{DEX,setTimeout,clearTimeout});
+ ctx.BoxStore.live.pokemon=[psychic];
+ for(const file of ['rating-plan','dex-mew','dex-skill-output','dex-pickers','box-output-data','box-output','box-ranks','box-pool','box-percentiles','box-rating-panel']){
+   vm.runInContext(read(file+'.js'),ctx);
+ }
+ const run=ctx.BoxRanks.select(psychic,50,true,'regular');
+ const scores=ctx.BoxPool.rate(run);
+ assert.ok(ctx.BoxPercentiles.prime(run,scores));
+ assert.notEqual(scores.regular.pr,scores.skill.pr);
+ const ring=html=>Number(html.match(/aria-label="PR (\d+)"/)?.[1]);
+ const csv=ctx.Ratings.csv();
+ metric('favorite');
+ assert.equal(ring(view()),scores.favorite.pr);
+ for(const key of ['regular','favorite','skill','berry','berryCount','food','ingA','ingB','food-'+run.foodA,'fx-heal']){
+   press('project',key);
+   const card=view(),detail=ctx.BoxUI.ratingDetail(0);
+   const stat=key==='fx-heal'?scores.skill:key.startsWith('food-')?scores.ingA:scores[key];
+   assert.equal(ring(card),stat.pr,key);
+   assert.equal(ring(detail),stat.pr,key);
+   assert.ok(detail.includes('value="'+key+'" selected'),key);
+   assert.match(card,/data-rank="1"/);
+   const output=Number(card.match(/cx-out-rank.*?<b>([0-9.,]+)/)[1].replaceAll(',',''));
+   assert.equal(output,+ctx.BoxRanks.value(run,key).toFixed(key==='skill'?3:2),key);
+ }
+ press('order','pr');assert.equal(ring(view()),scores.favorite.pr);
+ metric('skill');assert.equal(ring(view()),scores.skill.pr);
+ press('project','regular');assert.equal(ring(view()),scores.regular.pr);
+ assert.equal(ctx.Ratings.csv(),csv);
+});
+
+test('card metrics are personal, respect shared comparisons, and return after temporary conflicts',()=>{
+ const {ctx,press,metric}=roster();
+ ctx.DEX=DEX;
+ for(const name of ['dex-mew','dex-skill-output','dex-pickers','rating-plan','box-output-data','box-output','box-ranks']){
+   vm.runInContext(read(name+'.js'),ctx);
+ }
+ ctx.BoxPercentiles={revision:0,subscribe(){},get(){return null}};
+ ctx.BoxStore.helper=p=>p;
+ const first=helper(1,'196',{level:50,ratingKey:'favorite',subSkills:[null,null,8,null,null]});
+ const second=helper(2,'196',{level:50});
+ const third=helper(3,'246',{level:15,ingredients:[11,15,15],ratingKey:'ingB'});
+ ctx.BoxStore.live.pokemon=[first,second,third];
+ const ui=ctx.BoxUI;
+ const keys=()=>[0,1,2].map(i=>ui.detailContext(i).key);
+ assert.deepEqual(keys(),['favorite','skill','ingA']);
+ assert.equal(ui.ratingOptions(first,0).override,'');
+ assert.equal(ui.ratingPreview({...first,ratingKey:'regular'},0).key,'regular');
+ assert.equal(first.ratingKey,'favorite');
+ press('level','50');
+ assert.deepEqual(keys(),['favorite','skill','ingB']);
+ press('project','skill');
+ assert.deepEqual(keys(),['skill','skill','skill']);
+ assert.ok(ui.ratingOptions(first,0).override);
+ press('order','registered');
+ assert.deepEqual(keys(),['favorite','skill','ingB']);
+ metric('regular');
+ assert.deepEqual(keys(),['regular','regular','regular']);
+ press('order','dex');
+ assert.deepEqual(keys(),['favorite','skill','ingB']);
 });

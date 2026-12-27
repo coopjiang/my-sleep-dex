@@ -144,13 +144,44 @@ function privatePage(){
  <p class="box-note">You can still add Pokémon, compare local yields and plan training in your Box.</p>
  <a href="#box" class="textBtn">Open Box</a></section>`;
 }
+function leaveDetail(){
+ return !dialog.open||(!window.Box?.saving&&(!window.BoxDetail?.canLeave||BoxDetail.canLeave()));
+}
+// A dismissal inside a Box card returns to the view that opened it. Actual
+// page navigation still goes through the unsaved-changes guard above.
+function dismissView(){
+ return !window.Box?.saving&&!window.BoxDetail?.back?.()&&leaveDetail();
+}
+// Browsers may send a non-cancelable dialog cancel event on a second
+// Escape. Handle the key in the active layer, leaving nested pickers alone.
+dialog.addEventListener?.('keydown',event=>{
+ if(event.key!=='Escape'||event.defaultPrevented||event.isComposing)return;
+ const layer=event.target.closest('dialog');
+ if(layer!==dialog&&!layer?.matches('.bd-child'))return;
+ if(!window.BoxDetail?.hasChild?.()&&!window.BoxDetail?.busy?.())return;
+ event.preventDefault();
+ if(!event.repeat&&dismissView())dialog.close();
+});
+dialog.addEventListener?.('cancel',event=>{
+ if((event.target===dialog||event.target.matches('.bd-child'))&&!dismissView())event.preventDefault();
+},true);
+let lastRoute=location.hash;
 function page(){
- let name=location.hash.slice(1).split('/')[0];if(!Object.hasOwn(tabs,name))name='box';
- state.page=name;state.q='';if(dialog.open)dialog.close();
+ if(!leaveDetail()){
+   history.replaceState(null,'',location.pathname+location.search+lastRoute);
+   return;
+ }
+ lastRoute=location.hash;
+ let name=location.hash.slice(1).split('/')[0];
+ if(name==='dex-rankings'){name='dex';window.DexPeaks?.enter()}
+ if(!Object.hasOwn(tabs,name))name='box';
+ if(name!=='dex'||state.page!=='dex')state.q='';
+ state.page=name;if(dialog.open)dialog.close();
  const [label,title,sub]=tabs[name];
  $('nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<a href="#${k}" ${name===k?'aria-current="page"':''}>${icon(k)}${v[0]}</a>`).join('');
  $('#switcher').innerHTML=langButton();
- document.title='My Sleep Dex · '+label;$('h1').textContent=title;$('#lead').textContent=sub;
+ document.title='My Sleep Dex · '+label;$('h1').textContent=title;
+ $('#lead').textContent=name==='dex'&&window.DexPeaks?'Explore 260 forms and compare their strongest builds.':sub;
  document.body.dataset.page=name;toolbar();render();window.scrollTo(0,0)
 }
 function toolbar(){
@@ -159,7 +190,7 @@ function toolbar(){
  else {
  if(state.page==='ingredients')tools.innerHTML=`<div class="preview"><span>Compare with</span>${seg(stages.slice(1),state.stage,'stage',1)}</div>${search('Search ingredient or Pokémon')}<button class="btn starred" data-action="favorites" aria-pressed="${state.fav}">${icon('star')} Saved</button><label class="msort"><select id="msort" aria-label="Sort">${[['id1','By ingredient'],['now-1','Current yield'],['preview-1','Preview yield'],['diff-1','Largest gain'],['diff1','Largest drop']].map(([v,t])=>`<option value="${v}" ${state.sort+state.order===v?'selected':''}>${t}</option>`).join('')}</select>${icon('down',16)}</label>`;
  if(state.page==='teams')tools.innerHTML=`<label class="island"><span>Island</span><select id="island" aria-label="Island">${islands.map((i,k)=>`<option value="${k}" ${state.island===k?'selected':''}>${i.name}</option>`).join('')}</select>${icon('down')}</label>${seg(modes,state.mode,'mode')}`;
- if(state.page==='dex')tools.innerHTML=Visual.dexToggle()+search('Search Pokémon')+
+ if(state.page==='dex')tools.innerHTML=(window.DexPeaks?.tabs()??'')+Visual.dexToggle()+search('Search Pokémon')+
    `<button type="button" class="star dex-favorites" data-action="dex-favorites" aria-pressed="${state.dexFavorites}" aria-label="Show only favorite Pokémon" title="Show only favorite Pokémon">${icon('star',20)}</button>`;
  }
  if(state.page==='training'){
@@ -194,8 +225,14 @@ function foodTable(){
  <div class="after"><span>${rows.length} of 20 ingredients. Select a row to see all five stages.</span><button class="textBtn" data-action="csv">${icon('download',17)} Export CSV</button></div>`
 }
 function show(title,body,art=''){
- $('#modal').innerHTML=`<div class="modalhead">${art}<h2 id="dialogTitle">${title}</h2>${langButton()}<button class="close" aria-label="Close" data-action="close">${icon('close',22)}</button></div>${body}`;
- localize();if(!dialog.open)dialog.showModal();dialog.scrollTop=0;$('.close').focus({preventScroll:true});
+ const layer=dialog.open&&window.BoxDetail?.createChild?.();
+ const host=layer||$('#modal'),view=layer||dialog;
+ const heading=layer?layer.getAttribute('aria-labelledby'):'dialogTitle';
+ host.innerHTML=`<div class="modalhead">${art}<h2 id="${heading}">${title}</h2><button class="close" aria-label="Close" data-action="close">${icon('close',22)}</button></div>${body}`;
+ localize();
+ if(!view.open)view.showModal();
+ view.scrollTop=0;
+ (layer?layer.querySelector('.close'):$('.close')).focus({preventScroll:true});
 }
 function foodDetail(id){
  if(!archiveData)return;
@@ -221,14 +258,16 @@ function memberDetail(id){
 const usageLinks=records=>IslandView.usageLinks(records);
 const related=(id)=>({refs:Object.keys(members).filter(k=>members[k].name===names[id]),wins:food.filter(f=>f.rows.some(r=>r[0]===id))});
 function gallery(){
+ const number=state.q.trim().match(/^#(\d+)$/);
  const shown=dex.filter(([id,n])=>(!state.dexFavorites||memory.stars.includes('p'+id))&&
-   matches(n+' '+id+' '+Visual.dexNumber(id)+' '+BOX_ART.type[Production.defaults(id).type]));
+   (number?+number[1]===+Visual.dexNumber(id):matches(n+' '+id+' '+Visual.dexNumber(id)+' '+BOX_ART.type[Production.defaults(id).type])));
+ if(window.DexPeaks?.active())return DexPeaks.board(shown);
  if(!shown.length)return blank(state.dexFavorites&&!state.q?'Star Pokémon to save them here.':'No matching Pokémon');
  return `<div class="gallery">${shown.map(([id,n])=>Visual.tile(id,n)).join('')}</div>`;
 }
-function pokeDetail(id,shiny=state.page==='dex'&&Visual.shiny){
+function pokeDetail(id,shiny=state.page==='dex'&&Visual.shiny,mewSkill){
  let {refs,wins}=related(id);
- show(names[id],`${Visual.stage(id,shiny)}${Visual.profile(id)}${Box.related(id)}${refs.length?'<h3>Team builds</h3>':''}${refs.map(k=>`<button class="jump" data-action="member" data-id="${k}">${memberPic(k)}${label(k)} · Lv. ${members[k].level} · ${bookText(members[k].nature)}<span>${uses(k).length} teams</span></button>`).join('')}
+ show(names[id],`${Visual.stage(id,shiny)}${window.DexPeaks?.detail(id,undefined,undefined,undefined,mewSkill)??''}${Visual.profile(id)}${Box.related(id)}${refs.length?'<h3>Team builds</h3>':''}${refs.map(k=>`<button class="jump" data-action="member" data-id="${k}">${memberPic(k)}${label(k)} · Lv. ${members[k].level} · ${bookText(members[k].nature)}<span>${uses(k).length} teams</span></button>`).join('')}
  ${wins.length?'<h3>Ingredient leads</h3>':''}${wins.map(f=>`<button class="jump" data-action="food" data-id="${f.id}">${ing(f.id)}<span>${f.name}<small>${f.rows.map((r,i)=>r[0]===id?stages[i]:'').filter(Boolean).join(', ')}</small></span></button>`).join('')}
  <div class="saveLine">${star('p'+id,names[id])} Save to Pokédex favorites</div>`)
 }
@@ -277,7 +316,7 @@ function pressStar(button,active){
  }
 }
 document.addEventListener('click',e=>{
- if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientY<r.top||e.clientX>r.right||e.clientY>r.bottom)dialog.close();return}
+ if(e.target===dialog||e.target.matches?.('dialog.bd-child')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientY<r.top||e.clientX>r.right||e.clientY>r.bottom){if(dismissView())dialog.close()}return}
  let b=e.target.closest('button[data-action]');if(!b)return;let {action:a,id}=b.dataset;
  switch(a){
  case 'sync':return window.BoxSyncUI?.open();
@@ -285,19 +324,19 @@ document.addEventListener('click',e=>{
    switchLang();
    if(state.page==='box'&&window.BoxUI){toolbar();render()}
    return;
- case 'food':return foodDetail(+id);case 'member':return memberDetail(+id);case 'pokemon':return pokeDetail(id,b.hasAttribute('data-shiny')?b.dataset.shiny==='true':undefined);
- case 'team':dialog.close();[state.island,state.mode]=id.split('-').map(Number);state.shift=0;if(state.page==='teams')page();else location.hash='teams';return;
- case 'close':return dialog.close();case 'about':return about();case 'csv':return csv();
+ case 'food':return foodDetail(+id);case 'member':return memberDetail(+id);case 'pokemon':return pokeDetail(id,b.hasAttribute('data-shiny')?b.dataset.shiny==='true':undefined,b.dataset.mewSkill);
+ case 'team':if(!leaveDetail())return;dialog.close();[state.island,state.mode]=id.split('-').map(Number);state.shift=0;if(state.page==='teams')page();else location.hash='teams';return;
+ case 'close':if(dismissView())dialog.close();return;case 'about':return about();case 'csv':return csv();
  case 'dex-favorites':state.dexFavorites=!state.dexFavorites;pressStar(b,state.dexFavorites);render();return;
  case 'star':
    toggle(memory.stars,id);pressStar(b,memory.stars.includes(id));
-   if(dialog.open||(state.page==='dex'?state.dexFavorites:state.fav))render();
+   if(dialog.open||(id==='p151'&&window.DexPeaks?.active())||(state.page==='dex'?state.dexFavorites:state.fav))render();
    return;
  case 'sort':state.order=state.sort===id?-state.order:id==='id'?1:-1;state.sort=id;break;
  case 'favorites':state.fav=!state.fav;break;
  case 'reset':
    state.q='';
-   if(state.page==='dex')state.dexFavorites=false;
+   if(state.page==='dex'){state.dexFavorites=false;window.DexPeaks?.reset()}
    else{Box.reset();state.fav=false}
    break;
  case 'check':toggle(memory.checks,id);break;

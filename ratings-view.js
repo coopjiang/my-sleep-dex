@@ -216,7 +216,7 @@ window.RatingView=(()=>{
    const now=conditions(metric).map(fav=>boxValue(record,{...options,level:'now',fav}));
    const hasBox=now.every(valid);
    return `<details data-section="notes">
-      <summary><span>Rating details</span><span>${selected?.peak>0?`${share(selected)} <span>of peak</span>`:'RaenonX'}</span></summary>
+      <summary><span>Rating details</span><span>${selected?.peak>0?`${share(selected)} <span>of peak</span>`:''}</span></summary>
       <div class="rv-notes">
        ${selected?.rank!=null?`<div><span>Rank</span><b>${esc(selected.rank)} / ${esc(selected.pool)}</b></div>`:''}
        ${selected?.unit?`<div><span>Output unit</span><b>${esc(selected.unit)}</b></div>`:''}
@@ -325,7 +325,7 @@ window.RatingView=(()=>{
  document.addEventListener('change',e=>{if(e.target.matches('select[data-rv]'))preview(e.target)});
  Object.assign(uiText,{
    'Select the rated Berry above to view its results.':'此偏好未评分，可点另一种 Berry 查看对应的结果。',
-   'No saved result for this build.':'此配置尚无实测结果。',
+   'No saved result for this build.':'此配置暂无历史记录。',
    'Daily output from Pokébox. No PR at this level.':'Pokébox 每日产出，此等级暂无 PR。',
    'No PR at this level. Select a recorded level or metric.':'此等级暂无 PR，可切换等级或指标。',
    'Species peak is one of the strongest builds for this metric and level. Its ingredients and Main Skill level can differ from yours.':'同种族巅峰展示该等级、该指标下的一组最强配置。食材和 Main Skill 等级可能与你的不同。',

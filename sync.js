@@ -23,7 +23,7 @@ window.BoxSync = (() => {
       const label=names[p.id]+' · Lv. '+p.level;
       if(!field||field==='id'||field==='level')return label;
       if(field==='ingredients')return label+' · '+p.ingredients.map(i=>window.YIELDS[i-1].name).join(', ');
-      if(field==='subSkills')return label+' · '+p.subSkills.map(i=>window.BOX_ART.subSkill[i]).join(', ');
+      if(field==='subSkills')return label+' · '+p.subSkills.map(i=>window.BOX_ART.subSkill[i]??'—').join(', ');
       if(field==='stats'){
         const metrics=s=>({...s,yields:undefined,...s?.yields});
         const x=metrics(p.stats),y=metrics(q.stats);

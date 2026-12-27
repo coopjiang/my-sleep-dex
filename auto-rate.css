@@ -1,0 +1,24 @@
+.ar-panel{background:#f5f8ff;border:1px solid #dbe5f5;border-radius:16px;padding:0 13px;margin:10px 0 16px;scroll-margin-top:74px;font-size:13px;line-height:1.45;color:#263d65}
+.ar-panel summary{cursor:pointer;padding:12px 0;font-weight:800;font-size:15px}
+.ar-panel summary b{float:right;color:#305597;font-variant-numeric:tabular-nums}
+.ar-panel p[role]{margin:0 0 9px;font-size:13px;color:inherit}
+.ar-panel small{color:#526684;font-size:12px;display:block;margin-bottom:8px}
+.ar-panel ul{list-style:none;margin:0 0 8px;padding:0}
+.ar-panel li{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:7px;padding:9px 0;border-top:1px solid #dae4f3}
+.ar-panel li img{object-fit:contain}
+.ar-panel li span,.ar-panel li strong{display:block}
+.ar-panel li strong{font-size:14px}.ar-panel li div:first-of-type span{font-weight:600;color:#526684}
+.ar-panel li div:last-child{font-variant-numeric:tabular-nums;white-space:nowrap;color:#546a88;font-size:12px}
+.ar-panel li div b{display:inline-block;min-width:45px;text-align:right;color:#25457a}
+.ar-files{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}
+.ar-files .btn{flex:1 1 auto;font-size:13px;min-height:42px;padding:8px;justify-content:center;position:relative;overflow:hidden}
+.ar-files .primary{flex-basis:100%}
+.ar-files input{cursor:pointer;position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.ar-files label:focus-within{outline:3px solid #efab32}
+.ar-panel a.textBtn{display:inline-block;margin:4px 0 12px}
+.ar-notice{margin:9px 0}
+@media(max-width:365px){
+  .ar-panel{padding-inline:10px}
+  .ar-panel li{grid-template-columns:minmax(0,1fr) auto}
+  .ar-panel li img{display:none}
+}

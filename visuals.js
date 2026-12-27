@@ -11,7 +11,16 @@ const Visual=(()=>{
  try{galleryShiny=localStorage.getItem(formKey)==='1'}catch{}
  const source=id=>({151:'Pokémon HOME',491:'Pokémon HOME',9007:'Pokémon GO'})[id]||'';
  const glints=`<svg class="glints" aria-hidden="true" width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M10 4.5C11 11 12 12 18.5 13.5 12 15 11 16 10 22.5 8.6 16 7 15 1 13.5 7 12 8.6 11 10 4.5ZM18 0c.6 4 1.2 4.6 5 5.5-3.8.9-4.4 1.5-5 5.5-.9-4-1.5-4.6-5.5-5.5 4-.9 4.6-1.5 5.5-5.5ZM20 16q.5 3 3.5 3.5Q20.5 20 20 23q-.5-3-3.5-3.5Q19.5 19 20 16"/></svg>`;
- const item=(k,size=22,cl='',title='')=>`<img class="decoration ${cl}" width="${size}" height="${size}" src="img/decor/${k}.png" alt="" ${title?`title="${title}"`:''} loading="lazy">`;
+ // Inline the small trigger glyph. A lazy image inside a newly opened
+ // dialog can remain blank on mobile while its parent is being refreshed.
+ const item=(k,size=22,cl='',title='')=>k==='skillproc'?
+   `<svg class="decoration ${cl}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" fill="#f5cf64" stroke="#934e23" stroke-width="1.35" transform="rotate(13)">
+     <path d="M8 4Q8 2 10 2H14Q16 2 16 4L14.3 14Q14 15.3 12.5 15.3H11.5Q10 15.3 9.7 14Z"/><circle cx="12" cy="19.6" r="2.6"/>
+   </svg>`:`<img class="decoration ${cl}" width="${size}" height="${size}" src="img/decor/${k}.png" alt="" ${title?`title="${title}"`:''} loading="lazy">`;
+ function candy(id,size=18){
+   const src=window.CandyArt?.[id];
+   return src?`<img src="${src}" class="decoration family-candy" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">`:item('candy',size);
+ }
  const sign=(k,id,size=24)=>`<img class="dex-sign" width="${size}" height="${size}" src="img/${k}/${id}.webp" title="${BOX_ART[k][id]}" alt="" loading="lazy">`;
  const skill=(id,size=25)=>extras[id]?item('skill-'+extras[id],size,'extra-skill',Production.skills[id]):`<img class="main" width="${size}" height="${size}" src="img/mainSkill/${id}.webp" alt="" title="${Production.skills[id]}" loading="lazy">`;
  const meter=(value,max,cl='')=>`<span aria-hidden="true" class="measure ${cl}" style="--value:${Math.min(100,Math.max(0,100*value/(max||1))).toFixed(2)}%"></span>`;
@@ -19,7 +28,7 @@ const Visual=(()=>{
  function full(id,shiny=false,cl='',eager=false,size=0){
    const alternate=shiny&&canShine(id);
    const [scale,x,y]=FULL_ART[id][alternate?1:0];
-   return `<span class="whole ${cl}"${size?` style="--portrait-size:${size}px"`:''}><img style="width:${scale}%;transform:translate(-${x}%,-${y}%)" loading="${eager?'eager':'lazy'}" decoding="async" alt="${alternate?'Shiny ':''}${names[id]}" src="img/full/${alternate?'shiny/':''}${id}.png"></span>`;
+   return `<span class="whole ${cl}"${size?` style="--portrait-size:${size}px"`:''}><img style="width:var(--art-width,${scale}%);transform:translate(-${x}%,-${y}%)" loading="${eager?'eager':'lazy'}" decoding="async" alt="${alternate?'Shiny ':''}${names[id]}" src="img/full/${alternate?'shiny/':''}${id}.png"></span>`;
  }
  function toggle(scope,active,enabled=true){
    return `<button type="button" class="form-toggle" data-form="${scope}" aria-pressed="${active}" ${enabled?'':'disabled'} aria-label="${scope==='dex'?'Show Shiny forms in the Pokédex':'Preview Shiny form'}">${glints}<span>Shiny</span><i aria-hidden="true"></i></button>`;
@@ -51,10 +60,11 @@ const Visual=(()=>{
  function profile(id){
    const p=Production.defaults(id), base=Production.profile(id);
    const freq=`${Math.floor(base.seconds/3600)}:${num(Math.floor(base.seconds%3600/60))}:${num(base.seconds%60)}`;
+   const cap=window.DEX_PEAKS?.byId[id]?.results?.skill[0]?.skillLevel;
    return `<div class="species-facts">
      <span>${sign('type',p.type)}${BOX_ART.type[p.type]}</span>
      <span>${sign('berry',p.berry)}${BOX_ART.berry[p.berry]}</span>
-     <span>${skill(p.mainSkill,25)}${Production.skills[p.mainSkill]}</span>
+     <span>${skill(p.mainSkill,25)}${Production.skills[p.mainSkill]}${cap?' · Lv. '+cap:''}</span>
    </div>
    <div class="species-rates">
     <div>${icon('clock')}<span>Base frequency</span><b>${freq}</b></div>
@@ -120,6 +130,6 @@ const Visual=(()=>{
     'Artwork credits':'图片来源','Team':'配队','Box progress':'Box 培养进度',
     'Ingredient yield by level':'不同等级的食材日产量','Same form, direct gathering only.':'保持当前形态，只计算直接采集。'
  });
- return {full,levelChart,stage,profile,tile,item,skill,statSymbol,meter,progress,dexToggle,canShine,dexNumber,
+ return {full,levelChart,stage,profile,tile,item,candy,skill,statSymbol,meter,progress,dexToggle,canShine,dexNumber,
    get shiny(){return galleryShiny}};
 })();

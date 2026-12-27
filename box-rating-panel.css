@@ -1,0 +1,89 @@
+/* Share the Box palette and PR ring with the list cards. */
+.brp{
+  container-type:inline-size;
+  margin:12px 0 16px;padding:13px;border:1px solid #d2e1f4;border-radius:16px;
+  background:#f4f8ff;text-align:left;line-height:1.35;font-size:.85rem;
+  font-weight:700;color:#243c64;font-variant-numeric:tabular-nums;
+}
+.brp-heading,.brp-controls,.brp-controls label,.brp-controls button,.brp-condition,
+.brp-condition b,.brp-summary .brp-rank,.brp-best summary,.brp-best summary>span,
+.brp-subs>span,.brp-foods>span{display:flex;align-items:center;gap:6px;min-width:0}
+.brp-heading{line-height:1.18;margin-bottom:8px}
+#modal .brp-heading h3{font-size:1.01rem;font-weight:880;margin:0 auto 0 0;flex:none}
+.brp-heading b{font-size:.82rem;text-align:right;overflow-wrap:anywhere}
+.brp img,.brp svg{flex:none;object-fit:contain}
+.brp-notes,.brp-condition{font-size:.76rem;line-height:1.36;font-weight:680;color:#536b89}
+.brp-notes{margin-top:7px}
+.brp-controls label,.brp-controls button{background:#fff;border:1px solid #ceddf0;border-radius:11px;
+  padding:0 9px;min-height:40px;font-size:.82rem;font-weight:800;color:#395480}
+.brp-controls label{position:relative;flex:1}
+.brp-controls label:focus-within{outline:2px solid #467cc0;outline-offset:1px}
+.brp-controls select{appearance:none;outline:0;border:0;background:none;font:inherit;flex:1;
+  padding:0;min-height:38px;min-width:0;text-overflow:ellipsis}
+.brp-controls label>svg{pointer-events:none}
+.brp-controls button[aria-pressed=true]{border-color:#83a4d3;background:#e4eeff;color:#254e92}
+.brp-controls button svg{border:1px solid #bbcade;color:transparent;border-radius:5px}
+.brp-controls button[aria-pressed=true] svg{background:#31579a;color:white;border-color:#31579a}
+.brp-levels{margin-block:7px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.brp-levels button{font-size:.73rem;line-height:1.16;font-weight:750;min-height:46px;border-radius:10px;
+  display:grid;justify-items:center;align-content:center;gap:3px;background:#e7effa;color:#476181;white-space:nowrap}
+.brp-levels button b{font-size:.96rem;font-weight:890;color:#2f5180}
+.brp-levels button small{display:none;color:inherit;font-size:inherit}
+.brp-levels button b:before{content:"PR";font-size:.6rem;font-weight:750;margin-right:2px}
+.brp-levels button[aria-pressed=true]{background:#31579a;color:#dceafd}
+.brp-levels button[aria-pressed=true] b{color:white}
+.brp-levels button:focus-visible,.brp-controls button:focus-visible{outline-offset:0}
+.brp-condition{margin-block:9px;flex-wrap:wrap;gap:3px 5px}
+.brp-condition b{gap:3px;color:#2c4c76}
+.brp-condition small{font-size:.73rem}
+.brp-result{border:1px solid #e0e8f4;background:#fff;border-radius:12px;padding:10px}
+.brp-summary{display:grid;grid-template-columns:auto repeat(2,minmax(0,1fr));gap:5px 11px;align-items:center}
+.brp-summary .rv-donut{grid-row:1/3}
+.brp-summary>div{display:grid;color:#526b8b;font-size:.76rem;line-height:1.2;min-width:0}
+.brp-summary strong{font-size:1rem;font-weight:880;color:#233e68;letter-spacing:-.025em;margin-top:2px}
+.brp-summary .brp-rank{grid-column:2/-1;justify-content:space-between;flex-wrap:wrap;gap:2px 6px}
+.brp-rank b{color:#2b4b77;overflow-wrap:anywhere}
+.brp-summary small,.brp-status{grid-column:1/-1;color:#516988;font-size:.79rem}
+.brp-status{min-height:50px;display:flex;align-items:center;justify-content:center;text-align:center;gap:5px;flex-wrap:wrap}
+.brp-status b{color:var(--ink);white-space:nowrap}
+.brp-summary strong span{font-size:.75em}
+#modal .brp-best{margin:8px 0 0;padding:0;border:0;border-top:1px solid #e4ebf4}
+#modal .brp-best summary{font-size:.8rem;line-height:1.2;color:#2e5795;cursor:pointer;padding:10px 0 1px;flex-wrap:wrap}
+.brp-best summary::-webkit-details-marker{display:none}
+.brp-best summary>span:first-child{margin-right:auto}
+.brp-best summary b{color:#20395f}
+.brp-best summary>span{gap:3px}
+.brp-best[open] summary>svg{transform:rotate(180deg)}
+.brp-subs,.brp-foods{font-size:.74rem;line-height:1.22;color:#435f81;font-weight:750;display:grid;
+  gap:6px;margin-top:9px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.brp-subs img{border-radius:6px;background:#5383b3;padding:2px}
+.brp-subs .brp-gold img{background:#ba8025}
+.brp-subs .brp-silver img{background:#75869e}
+.brp-subs>small{grid-column:1/-1;font-size:inherit}
+.brp-foods{grid-template-columns:repeat(auto-fit,minmax(80px,1fr))}
+.brp-foods>span{gap:4px;overflow-wrap:anywhere}
+@container (max-width:365px){
+  .brp-levels{grid-template-columns:repeat(4,minmax(0,1fr))}
+
+  .brp-levels button small{display:inline}
+  .brp-levels button{min-height:41px}
+  .brp-controls label,.brp-controls button{font-size:.78rem;padding-inline:6px;gap:4px}
+  .brp-summary{column-gap:7px}
+  .brp-summary strong{font-size:.91rem}
+  .brp-foods{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .brp-foods>span{flex-direction:column;text-align:center;font-size:.7rem}
+  .brp-subs>span{gap:4px}
+}
+@container (max-width:280px){
+  .brp-heading b{font-size:.74rem}
+  .brp-controls label>img{display:none}
+  .brp-controls button{font-size:.74rem;padding-inline:4px}
+  .brp-result{padding:8px}
+  .brp-summary .rv-donut{--rv-ring-size:45px;grid-row:1}
+  .brp-summary strong{font-size:.8rem}
+  .brp-summary .brp-rank{grid-column:1/-1;font-size:.72rem}
+  .brp-subs{font-size:.7rem}
+}
+@media(max-width:390px){
+  .brp{padding:9px}
+}
