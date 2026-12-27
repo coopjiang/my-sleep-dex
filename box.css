@@ -229,3 +229,12 @@ img.main {background:#6485bf;border-radius:50%;padding:3px}
  .eats img.item {width:20px;height:20px}
  .eats em {margin:0 1px}
 }
+
+/* Keep the level, search and favorite controls together on narrow screens. */
+[data-page=ingredients] #tools:has(#bx-min){display:grid;grid-template-columns:auto minmax(0,1fr) auto}
+[data-page=ingredients] #tools:has(#bx-min) :is(.search,#bx-min){width:100%;min-width:0;max-width:none}
+[data-page=ingredients] #tools:has(#bx-min) input{min-width:0}
+@media(max-width:375px){
+ [data-page=ingredients] #tools:has(#bx-min){gap:5px}
+ [data-page=ingredients] #tools:has(#bx-min) .starred{font-size:0;gap:0;width:42px;padding:0;justify-content:center}
+}

@@ -236,3 +236,16 @@ test('a stale Box cannot trim newer ratings and a retry restores them without a 
   assert.equal(git.files.get(ratings),winner);
   assert.equal(git.writes.length,4);
 });
+
+test('a rating for a comparison outside the saved Box leaves sync idle',async()=>{
+  const {git,b}=await paired();
+  const state=b.sync.getState().phase,before=git.requests;
+  const preview={...b.current(),subSkills:[7,8,13,2,3]};
+  const run=b.w.BoxRanks.select(preview,50,true,'regular');
+  assert.ok(await b.w.BoxPercentiles.ensure(run));
+  assert.equal(b.sync.getState().phase,state);
+  assert.equal(git.requests,before);
+  assert.deepEqual([...b.current().subSkills],helper.subSkills);
+  await b.sync.sync();
+  assert.deepEqual(git.writes,[box,ratings]);
+});

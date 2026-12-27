@@ -29,16 +29,16 @@ window.DexPeaks=(()=>{
    const fragment=metric==='regular'?'':`/${metric}`+(metric==='skill'&&output!=='skill'?'/'+output:'');
    history.replaceState(history.state,'','#dex-rankings'+fragment);
  }
- const choices={regular:'Regular',favorite:'Favorite',skill:'Triggers',ingA:'Food A',ingB:'Food B'};
- const special={any:'All specialties',Berries:'Berries',Skills:'Skills',Ingredients:'Ingredients',All:'All-round'};
+ const choices={regular:'Regular',favorite:'Favorite',skill:'Main Skill Triggers',ingA:'Ingredient A',ingB:'Ingredient B'};
+ const special={any:'All specialties',Berries:'Berries',Skills:'Skills',Ingredients:'Ingredients',All:'All'};
  const symbols={regular:'strength',favorite:'berry',skill:'skillproc',ingredient:'ingredient'};
  const noteText={
-   versatile:'Mew uses Versatile with Charge Strength M, whose effect caps at Lv. 7. The food targets are Fancy Egg and Fiery Herb.',
-   'bad-dreams':'Darkrai targets Bean Sausage and Rousing Coffee. The model excludes the energy lost by teammates.',
+   versatile:'Mew uses Versatile with Charge Strength M, whose effect caps at Lv. 7. The ingredient targets are Fancy Egg and Fiery Herb.',
+   'bad-dreams':'Darkrai targets Bean Sausage and Rousing Coffee. The model excludes the Energy lost by teammates.',
    copy:'Activations count toward triggers. Output excludes random or copied skill effects.',
    stockpile:'Stockpile uses the zero-stack value for each activation.',
    followup:'Each activation has a one-in-five chance to target this Pokémon. Only its own extra triggers count.',
-   helper:'Extra Helpful has a one-in-five chance to target Jolteon. For milk at Lv. 60, the RaenonX rating and production pages show different baseline values. This model follows the rating page.',
+   helper:'Extra Helpful has a one-in-five chance to target Jolteon. For Moomoo Milk at Lv. 60, the RaenonX rating and production pages show different baseline values. This model follows the rating page.',
    team:'Team effects use a fixed lineup. Actual results depend on teammates.',
    partner:'Plus and Minus use their base effect without a partner bonus.',
    conditional:'The model estimates conditional effects using fixed averages.'
@@ -47,7 +47,7 @@ window.DexPeaks=(()=>{
  const display=(value,key)=>key==='skill'?value.toFixed(3):strengthFormat.format(value);
  const foodMetric=k=>k==='ingA'||k==='ingB';
  const target=()=>filters.metric==='ingredient'?filters.ingredient:filters.metric==='skill'?filters.output:filters.metric;
- const unit=k=>k==='skill'?'Triggers / day':foodMetric(k)||k==='ingredient'?'Items / day':'Strength / day';
+ const unit=k=>k==='skill'?'Main Skill Triggers / day':foodMetric(k)||k==='ingredient'?'Ingredients / day':'Strength / day';
  const svg=path=>`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
  const medal=svg('M7 4h10v5a5 5 0 0 1-10 0zM7 6H3c0 4 1 6 5 6m9-6h4c0 4-1 6-5 6m-4 2v5m-4 1h8');
  const grid=svg('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z');
@@ -103,28 +103,28 @@ window.DexPeaks=(()=>{
  function controls(){
    return `<section class="dp-controls" aria-label="Ranking filters">
      <div class="dp-goals" role="group" aria-label="Daily output">${Object.entries(symbols).map(([key,symbol])=>
-       button('goal',key,Visual.item(symbol,24)+(key==='skill'?'Skill output':key==='ingredient'?'Food yield':
-        `<span class="dp-total"><span>${choices[key]}</span><small>Total strength</small></span>`),key===filters.metric)).join('')}</div>
+       button('goal',key,Visual.item(symbol,24)+(key==='skill'?'Main Skill':key==='ingredient'?'Ingredient Count':
+        `<span class="dp-total"><span>${choices[key]}</span><small>Total Strength</small></span>`),key===filters.metric)).join('')}</div>
      <div class="dp-options"><div class="dp-levels" role="group" aria-label="Level">${levels.map(l=>button('level',l,'Lv. '+l,l===filters.level)).join('')}</div>
-       ${button('final','on',icon('check',16)+'Fully evolved',filters.final)}</div>
+       ${button('final','on',icon('check',16)+'Fully Evolved',filters.final)}</div>
      ${picker.specialties(filters.specialty)}
      ${picker.pickers(filters)}
    </section>`;
  }
  function skillRules(){
-   return `<p>Outputs use the highest expected trigger count at each level and a max Main Skill. Direct strength excludes berries, meals and indirect team gains. Random effects use their expected values.</p>
-    <p>Recovery is the nominal amount before nature and energy caps. Total includes the user and four allies. The model assumes one species of the relevant type and no partner bonus. Moonlight counts self recovery only.</p>
-    <p>Skill berries count pieces across five helpers. Lunar Blessing and Draco Meteor use one species here and five on the total strength boards.</p>
-    <p>Pot slots and percentage points (pp) are gross additions before caps or resets. Skill checks are opportunities. Unknown copied effects are excluded. Mew with Metronome retains its triggers and Versatile candy.</p>`;
+   return `<p>Outputs use the highest expected trigger count at each level and a max Main Skill. Strength from Main Skills excludes Berries, dishes and indirect team gains. Random effects use their expected values.</p>
+    <p>Energy recovery is shown before Nature modifiers and Energy caps. Total Energy Recovery includes the user and four teammates. The model assumes one species of the relevant type and no partner bonus. Moonlight counts self recovery only.</p>
+    <p>Berry Count includes Berries gathered by all five helpers. Lunar Blessing and Draco Meteor use one species here and five on the Total Strength rankings.</p>
+    <p>Pot capacity and percentage points (pp) are gross additions before caps or resets. Skill checks are opportunities. Unknown copied effects are excluded. Mew with Metronome retains its triggers and Versatile candy.</p>`;
  }
  function explanation(showSkills=filters.metric==='skill'){
    return `<details class="dp-about"><summary>${icon('info',17)}How it works</summary>
      <div><p>Each rank compares the best daily output of each form in the local model. Box PR compares individuals within one species.</p>
      ${mewSkills.length?'<p>Each of Mew’s twelve skill choices ranks separately. Select Versatile for all twelve or choose a specific skill. A star saves Mew across all choices.</p>':''}
-     <p>Both berry rankings add up berry strength, cooking and modeled skill gains. Favorite applies the matching berry bonus. Skill count measures expected activations.</p>
-     <p>A is the first food. B is the alternative in the second slot. Each total includes matching unlocked slots and applicable skill drops. Choose a food to compare both sources.</p>
-     <p>Strength, triggers and skill drops use max Main Skill. Food A and B use natural skill growth, including active Skill Level Up bonuses.</p>
-     <p>No island, event, camp, ribbon or Sub Skill Seeds. A diamond marks a special skill assumption. Open a build to see the details.</p>
+     <p>Total Strength includes Berry Strength, cooking and applicable Main Skills. Favorite applies the Favorite Berry bonus. Main Skill Triggers is the expected number of activations.</p>
+     <p>Ingredient A is the first ingredient. Ingredient B is the alternative at Lv. 30. Counts include matching unlocked slots and applicable Main Skills. Choose an ingredient to compare both sources.</p>
+     <p>Total Strength and skill rankings use the maximum Main Skill level. Ingredient A and B use the natural Main Skill level, including active Skill Level Up bonuses.</p>
+     <p>No island or event bonuses, Good Camp Ticket, Good-Night Ribbon or Sub Skill Seeds. A diamond marks a special skill assumption. Open a build to see the details.</p>
      ${showSkills?skillRules():''}
      <p>Ranking uses unrounded values. Ties share a rank. Search and filters keep the overall ranks.</p></div>
    </details>`;
@@ -192,7 +192,7 @@ window.DexPeaks=(()=>{
    const {results,builds,notes}=source(id,mewSkill),list=results[key],entry=list[i];
    if(!entry)return '<small>Build unavailable</small>';
    const build=builds[entry.build],level=levels[i],skill=mewSkill||Production.defaults(id).mainSkill;
-   // A shared build may include a locked Lv. 60 food or Lv. 70 skill.
+   // A shared build may include a locked Lv. 60 ingredient or Lv. 70 Sub Skill.
    const shared=levels.filter((_,j)=>list[j]?.build===entry.build),last=shared.at(-1);
    const slots=build.foods.slice(0,last<60?2:3).map((id,j)=>{
      const name=bookText(food[id-1].name);
@@ -220,7 +220,7 @@ window.DexPeaks=(()=>{
       <div class="dp-identity">${nature(build)}<span>${Visual.skill(skill,22)}<span>${mewSkill?'Effective':'Main Skill'}</span> Lv. ${mewSkill?Math.min(entry.skillLevel,mewData[mewSkill].cap):entry.skillLevel}${foodMetric(key)?'':' <b class="dp-max">MAX</b>'}</span></div>
       <div class="dp-subs">${subs}</div>
       <div class="dp-foods">${slots}</div>
-      ${mewSkill?'<small>Food A targets Fancy Egg. Food B targets Fiery Herb.</small>':''}
+      ${mewSkill?'<small>Ingredient A targets Fancy Egg. Ingredient B targets Fiery Herb.</small>':''}
       ${bothBerries?'<small>This build also tops the other berry setting at this level.</small>':''}
       ${sameCore?'<small>A and B share the same nature and active Sub Skills at this level.</small>':''}
       ${last>level?'<small>Faded slots unlock at a higher level.</small>':''}
@@ -231,13 +231,13 @@ window.DexPeaks=(()=>{
  function skillOutputs(id,i,selected,mewSkill){
    const quantities={skill:source(id,mewSkill).results.skill[i].value,...outputs(id,i,mewSkill)};
    const main=mewSkill||Production.defaults(id).mainSkill;
-   const note=({1005:'Moonlight counts self recovery only.',16:'Disguise allows one great success per day.',21:'Berry count assumes one same-type species.',37:'Berry count assumes one same-type species.'})[main];
+   const note=({1005:'Moonlight counts self recovery only.',16:'Disguise allows one great success per day.',21:'Berry Count assumes one same-type species.',37:'Berry Count assumes one same-type species.'})[main];
    const title=mewSkill?'':`<div class="dp-skill-head">${Visual.skill(main,21)}<span>${bookText(Production.skills[main])}</span>${picker.levelTag(main)}</div>`;
    return `<div class="dp-effects">${title}
     <div class="dp-effect-list">${Object.entries(quantities).map(([k,value])=>button('effect',k,
      `${picker.iconFor(k,17)}<span>${effectNames(k)}</span><b>${display(value,k)}${k==='tasty'||k==='zone'?' pp':''}</b>`,selected===k)).join('')}</div>
     ${note?`<small>${note}</small>`:''}
-    ${quantities.heal?'<small>Nominal recovery before nature and caps. Total includes self and allies.</small>':''}
+    ${quantities.heal?'<small>Energy recovery before Nature modifiers and Energy caps. Total includes self and teammates.</small>':''}
     </div>`;
  }
  function mewPicker(skill,versatile){
@@ -246,9 +246,9 @@ window.DexPeaks=(()=>{
    return `<div class="dp-mew">
      <label class="dp-mew-pick">
        ${Visual.skill(skill,22)}<b>${bookText(Production.skills[skill])}</b>${picker.levelTag(skill)}${icon('down',17)}
-       <select data-dp="mew-skill" aria-label="Choose Mew’s skill">${options.join('')}</select>
+       <select data-dp="mew-skill" aria-label="Choose Mew’s Main Skill">${options.join('')}</select>
      </label>
-     <div class="dp-mew-level"><span>Versatile Lv. ${versatile}${versatile<8?' / 8':''}</span>
+     <div class="dp-mew-level"><span><span>Versatile</span> Lv. ${versatile}${versatile<8?' / 8':''}</span>
        <span>→ <span>Effective</span> Lv. ${Math.min(versatile,cap)}</span>
        <span><span>Base rate</span> ${+(rate*100).toFixed(2)}%</span></div>
    </div>`;
@@ -271,8 +271,8 @@ window.DexPeaks=(()=>{
    let rankKey=key==='skill'&&chosen?chosen:boardKey===key?target():key;
    if(isEffect(rankKey)&&!Number.isFinite(outputs(id,i,mewSkill)[rankKey]))rankKey='skill';
    const heading=foodMetric(key)&&r
-     ?bookText(food[r.food-1].name)+' · <span>'+(rankKey===key?choices[key]:'All sources')+'</span>'
-     :isEffect(rankKey)?effectNames(rankKey):({regular:'Regular Berry total',favorite:'Favorite Berry total',skill:'Expected skill count'}[key]||choices[key]);
+     ?'<span>'+bookText(food[r.food-1].name)+'</span> · <span>'+(rankKey===key?choices[key]:'All sources')+'</span>'
+     :isEffect(rankKey)?effectNames(rankKey):({regular:'Total Strength (Regular)',favorite:'Total Strength (Favorite)',skill:'Main Skill Triggers'}[key]||choices[key]);
    return `<section class="dp-detail" data-species="${id}" data-metric="${key}" data-level="${i}" data-output="${rankKey}"${mewSkill?` data-mew-skill="${mewSkill}"`:''}>
     <div class="dp-title"><h3>Strongest builds</h3><small>Theoretical</small></div>
     ${mewSkill?mewPicker(mewSkill,r.skillLevel):''}
@@ -332,52 +332,51 @@ window.DexPeaks=(()=>{
  });
  Object.assign(uiText,{
    'Variable effect':'效果不固定',
-   'Total strength':'总能量','Choose Mew’s skill':'选择梦幻的主技能','Effective level':'生效等级','Effective':'生效','Base rate':'基础触发率',
-   'Food A targets Fancy Egg. Food B targets Fiery Herb.':'食材 A 的目标是鸡蛋，食材 B 的目标是香草。',
-   'Each of Mew’s twelve skill choices ranks separately. Select Versatile for all twelve or choose a specific skill. A star saves Mew across all choices.':'梦幻的 12 种技能分别排名。选择多才多艺可查看全部，也可按具体技能筛选。收藏对所有梦幻共用。',
+   'Total Strength':'总能量','Choose Mew’s Main Skill':'选择梦幻的主技能','Effective level':'生效等级','Effective':'生效','Base rate':'基础触发率',
+   'Ingredient A targets Fancy Egg. Ingredient B targets Fiery Herb.':'食材 A 的目标是特选蛋，食材 B 的目标是火辣香草。',
+   'Each of Mew’s twelve skill choices ranks separately. Select Versatile for all twelve or choose a specific skill. A star saves Mew across all choices.':'梦幻的 12 种技能分别排名。选择十项全能可查看全部，也可按具体技能筛选。收藏对所有梦幻共用。',
    'Per day':'每日产出',
    '/ day':'/ 日',
    'pp / day':'百分点 / 日',
-   'No matching Pokémon':'没有符合的 Pokémon',
+   'No matching Pokémon':'没有符合的宝可梦',
    'Clear skill selection':'清除技能筛选',
    'Moonlight counts self recovery only.':'月光只计入确定的自身回复。',
    'Disguise allows one great success per day.':'画皮每天至多大成功一次。',
-   'Berry count assumes one same-type species.':'树果数量按队中只有一种对应属性的宝可梦计算。',
-   'Nominal recovery before nature and caps. Total includes self and allies.':'总回复为自身与队友之和，未计入性格修正和活力上限。',
-   'Outputs use the highest expected trigger count at each level and a max Main Skill. Direct strength excludes berries, meals and indirect team gains. Random effects use their expected values.':'各等级用满级主技能和发动次数最高的配置计算。直出能量仅统计技能直接增加的能量。随机效果取期望值。',
-   'Recovery is the nominal amount before nature and energy caps. Total includes the user and four allies. The model assumes one species of the relevant type and no partner bonus. Moonlight counts self recovery only.':'总回复为自身和四名队友的标称回复之和，未计性格和活力上限。按一种同属性宝可梦、无搭档加成计算。月光只计自身回复。',
-   'Skill berries count pieces across five helpers. Lunar Blessing and Draco Meteor use one species here and five on the total strength boards.':'技能树果统计五名成员合计获得的颗数。月之祈祷和流星群在此按一种同属性宝可梦计算，总能量榜沿用五种的配置。',
-   'Pot slots and percentage points (pp) are gross additions before caps or resets. Skill checks are opportunities. Unknown copied effects are excluded. Mew with Metronome retains its triggers and Versatile candy.':'扩锅格数和概率增加的百分点（pp）按每日累计，未扣除上限或重置。技能判定表示额外发动机会。无法确定的复制效果不计入产出。梦幻选择挥指时仍计入发动次数和多才多艺带来的糖果。',
+   'Berry Count assumes one same-type species.':'树果数量按队中只有一种对应属性的宝可梦计算。',
+   'Energy recovery before Nature modifiers and Energy caps. Total includes self and teammates.':'总回复为自身与队友之和，未计入性格修正和活力上限。',
+   'Outputs use the highest expected trigger count at each level and a max Main Skill. Strength from Main Skills excludes Berries, dishes and indirect team gains. Random effects use their expected values.':'各等级用满级主技能和发动次数最高的配置计算。直出能量仅统计技能直接增加的能量。随机效果取期望值。',
+   'Energy recovery is shown before Nature modifiers and Energy caps. Total Energy Recovery includes the user and four teammates. The model assumes one species of the relevant type and no partner bonus. Moonlight counts self recovery only.':'总回复为自身和四名队友的标称回复之和，未计性格和活力上限。按一种同属性宝可梦、无搭档加成计算。月光只计自身回复。',
+   'Berry Count includes Berries gathered by all five helpers. Lunar Blessing and Draco Meteor use one species here and five on the Total Strength rankings.':'技能树果统计五名成员合计获得的颗数。新月祈祷和流星群在此按一种同属性宝可梦计算，总能量榜沿用五种的配置。',
+   'Pot capacity and percentage points (pp) are gross additions before caps or resets. Skill checks are opportunities. Unknown copied effects are excluded. Mew with Metronome retains its triggers and Versatile candy.':'扩锅格数和概率增加的百分点（pp）按每日累计，未扣除上限或重置。技能判定表示额外发动机会。无法确定的复制效果不计入产出。梦幻选择挥指时仍计入发动次数和十项全能带来的糖果。',
    'Explore 260 forms and compare their strongest builds.':'浏览 260 个形态，比较各自的最强配置。',
    'Gallery':'图鉴总览','Rankings':'排行榜','Pokédex views':'图鉴视图','Ranking filters':'排名筛选',
-   'Theoretical rankings':'理论排行榜','Daily output':'每日产出','Regular':'普通树果','Favorite':'偏好树果','Triggers':'发动次数','Skill output':'技能产出','Food yield':'食材产量',
-   'Regular Berry total':'普通树果总能量','Favorite Berry total':'偏好树果总能量','Build unavailable':'暂无可用配置',
-   'Food A':'食材 A','Food B':'食材 B','Items / day':'每日数量','Strength / day':'每日总能量','Triggers / day':'每日触发',
-   'Ingredient A · all foods':'食材 A · 全部','Ingredient B · all foods':'食材 B · 全部','Ingredient A, B or a specific food':'食材 A、B 或指定食材',
+   'Theoretical rankings':'理论排行榜','Daily output':'每日产出','Regular':'普通树果','Favorite':'偏好树果','Main Skill Triggers':'主技能发动次数','Main Skill':'主技能','Ingredient Count':'食材数量',
+   'Total Strength (Regular)':'普通树果总能量','Total Strength (Favorite)':'偏好树果总能量','Build unavailable':'暂无可用配置',
+   'Ingredient A':'食材 A','Ingredient B':'食材 B','Ingredients / day':'每日食材数量','Strength / day':'每日能量','Main Skill Triggers / day':'每日主技能发动次数',
    'All sources':'A/B 合榜',
-   'All specialties':'全部专长','Skills':'技能','Berries':'树果','All-round':'全能','Specialty':'专长',
-   'Fully evolved':'最终形态','Strongest builds':'最强配置','Theoretical':'理论值','How it works':'计算说明',
+   'All specialties':'全部专长','Skills':'技能','Berries':'树果','Specialty':'专长',
+   'Fully Evolved':'最终形态','Strongest builds':'最强配置','Theoretical':'理论值','How it works':'计算说明',
    'Best at':'最强等级','Shared best':'共用最强配置','Special skill assumption':'特殊技能假设',
    'A and B share the same nature and active Sub Skills at this level.':'当前等级的 A 和 B 共用性格和已解锁的副技能。',
    'This build also tops the other berry setting at this level.':'在此等级，这套配置同时适用于普通树果和偏好树果。',
    'Faded slots unlock at a higher level.':'浅色槽位在更高等级解锁。',
    'Each rank compares the best daily output of each form in the local model. Box PR compares individuals within one species.':'排名按本地模型中各形态的最高日产出比较。Box PR 比较同种族内的个体。',
-   'Both berry rankings add up berry strength, cooking and modeled skill gains. Favorite applies the matching berry bonus. Skill count measures expected activations.':'普通和偏好树果榜均按每日总能量排名，包含树果、食材料理和可折算的技能收益。偏好榜计入匹配树果加成。技能次数为预计发动次数。',
-   'A is the first food. B is the alternative in the second slot. Each total includes matching unlocked slots and applicable skill drops. Choose a food to compare both sources.':'A 是第一种食材，B 是第二槽可选的另一种食材。产量包含已解锁槽位和技能掉落中的目标食材。指定一种食材可合并 A、B 两类来源进行比较。',
-   'Strength, triggers and skill drops use max Main Skill. Food A and B use natural skill growth, including active Skill Level Up bonuses.':'总能量、技能次数和技能产出按满级主技能计算。食材 A/B 榜使用自然成长的技能等级，计入已解锁的技能等级提升副技能。',
-   'No island, event, camp, ribbon or Sub Skill Seeds. A diamond marks a special skill assumption. Open a build to see the details.':'不计岛屿、活动、营地、缎带或副技能种子加成。菱形标记表示有特殊技能假设，点开配置可查看。',
+   'Total Strength includes Berry Strength, cooking and applicable Main Skills. Favorite applies the Favorite Berry bonus. Main Skill Triggers is the expected number of activations.':'普通和偏好树果榜均按每日总能量排名，包含树果、食材料理和可折算的技能收益。偏好榜计入匹配树果加成。技能次数为预计发动次数。',
+   'Ingredient A is the first ingredient. Ingredient B is the alternative at Lv. 30. Counts include matching unlocked slots and applicable Main Skills. Choose an ingredient to compare both sources.':'A 是第一种食材，B 是第二槽可选的另一种食材。产量包含已解锁槽位和技能掉落中的目标食材。指定一种食材可合并 A、B 两类来源进行比较。',
+   'Total Strength and skill rankings use the maximum Main Skill level. Ingredient A and B use the natural Main Skill level, including active Skill Level Up bonuses.':'总能量、技能次数和技能产出按满级主技能计算。食材 A/B 榜使用自然成长的技能等级，计入已解锁的技能等级提升副技能。',
+   'No island or event bonuses, Good Camp Ticket, Good-Night Ribbon or Sub Skill Seeds. A diamond marks a special skill assumption. Open a build to see the details.':'不计岛屿、活动、营地、缎带或副技能种子加成。菱形标记表示有特殊技能假设，点开配置可查看。',
    'Ranking uses unrounded values. Ties share a rank. Search and filters keep the overall ranks.':'用未取整的数值排名，同分并列。搜索和筛选保留原排名。',
-   [noteText.versatile]:'梦幻的多才多艺选择能量填充 M，效果上限为 Lv. 7，食材目标为鸡蛋和香草。',
-   [noteText['bad-dreams']]:'达克莱伊以豆制肉和咖啡为目标，未扣除队友损失的活力。',
-   [noteText.copy]:'计入技能触发次数，产出未计入随机或复制的技能效果。',
+   [noteText.versatile]:'梦幻的十项全能选择能量填充 M，效果上限为 Lv. 7，食材目标为特选蛋和火辣香草。',
+   [noteText['bad-dreams']]:'达克莱伊以豆制肉和醒脑咖啡豆为目标，未扣除队友损失的活力。',
+   [noteText.copy]:'计入主技能发动次数，产出未计入随机或复制的技能效果。',
    [noteText.stockpile]:'蓄力按每次触发时的零层数值计算。',
-   [noteText.followup]:'每次发动有五分之一的概率选中自己。额外触发次数只计自身收益。',
-   [noteText.helper]:'帮手支援按五分之一的概率选中自己计算。RaenonX 的单只评分与产出榜对 Lv.60 牛奶基础产量的计算有差异，这里采用单只评分的口径。',
+   [noteText.followup]:'每次发动有五分之一的概率选中自己。额外发动次数只计自身收益。',
+   [noteText.helper]:'帮手支援按五分之一的概率选中自己计算。RaenonX 的单只评分与产出榜对 Lv.60 哞哞鲜奶基础产量的计算有差异，这里采用单只评分的口径。',
    [noteText.team]:'团队效果按固定阵容计算，实际效果随队友变化。',
-   [noteText.partner]:'Plus 和 Minus 使用基础效果，未计入搭档加成。',
+   [noteText.partner]:'正电和负电使用基础效果，未计入搭档加成。',
    [noteText.conditional]:'此技能的条件效果按固定平均值估算。'
  });
- for(const [en,zh] of Object.entries({'Speed of help':'帮忙速度','Ingredient finding':'食材发现率','Energy recovery':'活力回复量','EXP gains':'经验获得量','Main skill chance':'主技能触发率'})){
+ for(const [en,zh] of Object.entries({'Speed of help':'帮手速度','Ingredient finding':'食材发现率','Energy recovery':'活力回复量','EXP gains':'EXP获得量','Main skill chance':'主技能发动几率'})){
    for(const sign of ['↑ ','↓ '])uiText[sign+en]=sign+zh;
  }
  return Object.freeze({active,enter,tabs,ranking,board,detail,reset(){filters=resetFilters();updateLink()}});

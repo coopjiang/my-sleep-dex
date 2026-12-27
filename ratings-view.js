@@ -2,10 +2,10 @@
 window.RatingView=(()=>{
  'use strict';
  const metrics={total:'Total Strength',berry:'Berry Strength',skill:'Expected skill count',ingA:'Ingredient Count A',ingB:'Ingredient Count B',ingC:'Ingredient Count C'};
- const shortName={total:'Strength',berry:'Berry Str.',skill:'Skill count',ingA:'Count A',ingB:'Count B',ingC:'Count C'};
+ const shortName={total:'Strength',berry:'Berry Strength',skill:'Main Skill Triggers',ingA:'Ingredient A',ingB:'Ingredient B',ingC:'Ingredient C'};
  const symbols={total:'strength',berry:'berry',skill:'skillproc'};
  const ingredientSlots={ingA:0,ingB:1,ingC:2};
- const outputName=m=>m==='skill'?'Skill count':m in ingredientSlots?'Count':'Strength';
+ const outputName=m=>m==='skill'?'Main Skill Triggers':m in ingredientSlots?'Ingredient Count':'Strength';
  const unlocks=[10,25,50,70,80];
  const number=new Intl.NumberFormat('en-US',{maximumFractionDigits:6});
  const triggers=new Intl.NumberFormat('en-US',{minimumFractionDigits:3,maximumFractionDigits:6});
@@ -324,21 +324,21 @@ window.RatingView=(()=>{
  });
  document.addEventListener('change',e=>{if(e.target.matches('select[data-rv]'))preview(e.target)});
  Object.assign(uiText,{
-   'Select the rated Berry above to view its results.':'此偏好未评分，可点另一种 Berry 查看对应的结果。',
+   'Select the rated Berry above to view its results.':'此偏好未评分，可点另一种树果查看对应的结果。',
    'No saved result for this build.':'此配置暂无历史记录。',
    'Daily output from Pokébox. No PR at this level.':'Pokébox 每日产出，此等级暂无 PR。',
    'No PR at this level. Select a recorded level or metric.':'此等级暂无 PR，可切换等级或指标。',
-   'Species peak is one of the strongest builds for this metric and level. Its ingredients and Main Skill level can differ from yours.':'同种族巅峰展示该等级、该指标下的一组最强配置。食材和 Main Skill 等级可能与你的不同。',
+   'Species peak is one of the strongest builds for this metric and level. Its ingredients and Main Skill level can differ from yours.':'同种族巅峰展示该等级、该指标下的一组最强配置。食材和主技能等级可能与你的不同。',
    'Rank':'排名','Species comparison':'同种族对比','Intra-Species':'同种族',
    'Rating metric':'评分指标','Rating details':'评分详情',
-   'Output unit':'产出单位','Rating date':'评分日期','Neutralizing Mint':'性格薄荷','Neutral':'中性','Original Box number':'原 Box 编号',
+   'Output unit':'产出单位','Rating date':'评分日期','Neutralizing Mint':'净白薄荷','Neutral':'中性','Original Box number':'原 Box 编号',
    'times/day':'次/天','ingredients/day':'个/天','strength/day':'能量/天',
    'Your build':'当前配置','Species peak':'同种族巅峰','Peak':'巅峰',
-   'Regular Berry':'非偏好 Berry','Favorite Berry':'偏好 Berry','Favorite Berry effect':'偏好 Berry 加成',
+   'Regular Berry':'普通树果','Favorite Berry':'偏好树果','Favorite Berry effect':'偏好树果加成',
    'of peak':'巅峰达成率','% of peak':'达成率','Not rated':'未评分',
    'Level comparison':'各等级对比','Imported Box stats':'导入的 Box 数据',
    'These values retain the original Box settings. Compare builds using the ratings above.':'这里保留导入时的设置，可能含岛屿或活动加成。对比配置时请使用上方相同条件下的数值。',
-   'Sub Skill preview':'模拟更换 Sub Skill','With swap':'更换后','Swap effect':'相对当前配置',
+   'Sub Skill preview':'模拟更换副技能','With swap':'更换后','Swap effect':'相对当前配置',
    'Preview only. Your Pokémon Box stays unchanged.':'仅供模拟，不会修改 Pokémon Box。',
    'Build unavailable':'未记录配置','Rating level':'评估等级','Current level':'当前等级',
    'PR ranks this Pokémon within its species. % of peak compares its output with the best at this level.':'PR 是同种族中的百分位。达成率是当前配置的产出除以同等级、同条件下的巅峰产出。'

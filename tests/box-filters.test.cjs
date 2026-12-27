@@ -93,3 +93,14 @@ test('Unrated, minimum PR and swap filters stay mutually consistent',()=>{
  open();press('min',80);press('apply');
  assert.equal(ui.min,80);assert.equal(ui.status,'rated');
 });
+
+
+test('filter tabs use the Main Skills and Ingredients labels',()=>{
+ const {head,press,body}=fixture();
+ assert.match(head.innerHTML,/>Main Skills<\/button>/);
+ assert.match(head.innerHTML,/>Ingredients<\/button>/);
+ assert.doesNotMatch(head.innerHTML,/>Food<\/button>/);
+ press('tab','more');
+ assert.match(body.innerHTML,/Total Strength/);
+ assert.match(body.innerHTML,/Main Skill Triggers/);
+});

@@ -124,7 +124,7 @@ test('Level, form and metric changes are scoped to the active panel and preserve
   assert.match(panel.innerHTML,/Raichu · Lv\. 35/);
   f.control('metric','ingA');
   assert.match(panel.innerHTML,/value="ingA" selected/);
-  assert.match(panel.innerHTML,/Natural skill/);
+  assert.match(panel.innerHTML,/Natural Main Skill/);
   f.control('level','70');
   assert.match(panel.innerHTML,/Raichu · Lv\. 70/);
   assert.equal(host.scrollTop,107);
@@ -323,7 +323,7 @@ test('A single ingredient remains selectable when switching levels, forms and me
   const {panel}=f.mount(f.html(0,{level:70,metric:'food-3',output:'food-3'}));
   assert.match(panel.innerHTML,/value="food-3" selected>Fancy Egg/);
   assert.match(panel.innerHTML,/img\/food\/3\.webp/);
-  assert.match(panel.innerHTML,/Natural skill/);
+  assert.match(panel.innerHTML,/Natural Main Skill/);
   assert.match(panel.innerHTML,/aria-label="PR 0"/);
   f.control('level','50');
   assert.match(panel.innerHTML,/PR —/);
@@ -341,7 +341,7 @@ test('A single ingredient remains selectable when switching levels, forms and me
 test('A skill effect starts at its own PR, shows unsupported levels as a dash, and survives asynchronous updates',()=>{
   const f=fixture();
   f.add(151,{mainSkill:6,ingredients:[3],subSkills:[2]});
-  f.c.DexPickers={outputs:{shards:['Dream shards','梦之碎片']}};
+  f.c.DexPickers={outputs:{shards:['Dream Shards','梦之碎片']}};
   let ready=false;
   f.c.BoxUI={ratingScore(p,run,key,final,level){
     if(key==='regular')return {score:{pr:89,value:140,peak:170,rank:1,pool:40}};
@@ -352,8 +352,8 @@ test('A skill effect starts at its own PR, shows unsupported levels as a dash, a
     return {score:{pr:34,value:27000,peak:39000,rank:20,pool:30}};
   }};
   const view=f.mount(f.html(0,{metric:'fx-shards',output:'fx-shards',mew:'6',level:'50'}));
-  assert.match(view.panel.innerHTML,/value="fx-shards" selected>Skill · Dream shards/);
-  assert.equal(f.c.uiText['Skill · Dream shards'],'技能 · 梦之碎片');
+  assert.match(view.panel.innerHTML,/value="fx-shards" selected>Main Skill · Dream Shards/);
+  assert.equal(f.c.uiText['Main Skill · Dream Shards'],'主技能 · 梦之碎片');
   assert.match(view.panel.innerHTML,/Rating…/);
   ready=true;f.notify();
   assert.match(view.target.innerHTML,/aria-label="PR 34"/);
@@ -381,4 +381,35 @@ test('Unavailable special ratings never borrow another metric, including in stan
   const html=f.html(0,{level:50,metric:'fx-tasty',output:'fx-tasty'});
   assert.match(html,/1\.50 <span>pp<\/span>/);
   assert.match(html,/16\.00 <span>pp<\/span>/);
+});
+
+
+test('Fully Upgraded growth uses each projected level and never borrows the saved PR',()=>{
+  const f=fixture(),p=f.add(25,{subSkills:[6,12,14,2,8]});
+  const original=structuredClone(p);
+  const model={...p,subSkills:[7,13,15,2,8]};
+  const seen=[];
+  const projected=(helper,level)=>{
+    assert.equal(helper,p);
+    seen.push(level);
+    return level==='now'||Number(level)<50?p:model;
+  };
+  f.c.BoxUI={ratingScore(){assert.fail('saved ratings do not apply to an upgraded build')}};
+  const upgraded=f.c.BoxRanks.select(model,'50',true,'regular');
+  const base=f.c.BoxRanks.select(p,'50',true,'regular');
+  f.queue.set(upgraded,{regular:{pr:98,value:90,peak:100,rank:3,pool:101}});
+  f.queue.set(base,{regular:{pr:6,value:50,peak:100,rank:95,pool:101}});
+  const {panel}=f.mount(f.html(0,{level:50,metric:'regular',final:true,projected}));
+  assert.match(panel.innerHTML,/Fully Upgraded/);
+  assert.match(panel.innerHTML,/Total Strength \(Regular\)/);
+  assert.match(panel.innerHTML,/value="food">Ingredient Count/);
+  assert.match(panel.innerHTML,/aria-label="PR 98"/);
+  assert.ok(seen.includes('now')&&seen.includes('80'));
+  assert.ok(f.calls.includes(upgraded));
+  assert.ok(!f.calls.includes(base));
+  f.control('level','now');
+  assert.match(panel.innerHTML,/Raichu · Lv\. 35/);
+  f.control('level','50');
+  assert.match(panel.innerHTML,/aria-label="PR 98"/);
+  assert.deepEqual(structuredClone(p),original);
 });

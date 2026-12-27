@@ -134,6 +134,25 @@ async function pair(initial=data()){
   return {git,a,b};
 }
 
+async function cachedRatings(d){
+  const io=d.w.BoxSyncStorage;
+  const key=await io.importKey(d.vault.value.secret);
+  const {version,data}=d.vault.archive;
+  const prefix='fieldbook-ratings-v1.';
+  assert.ok(data.startsWith(prefix));
+  const ciphertext=data.slice(prefix.length);
+  await assert.rejects(io.open(key,'my-sleep-dex/fieldbook/1/github/'+repo,ciphertext),/key/);
+  return JSON.parse(await io.open(key,'my-sleep-dex/local/fieldbook-ratings/1/github/'+repo+'/'+version,ciphertext));
+}
+
+function noBook(d){
+  assert.equal(Object.keys(d.w.ZH).length,0);
+  assert.deepEqual(structuredClone(d.w.BOOK),{members:{},islands:[],plan:[]});
+  assert.ok(d.w.YIELDS.every(item=>item.rows.length===0));
+  assert.doesNotMatch(JSON.stringify([...d.persisted.values()]),/示例|Example yields|Example day/);
+  assert.doesNotMatch(JSON.stringify(d.vault),/示例|Example yields|Example day|Bulbasaur/);
+}
+
 test('independent additions and removals of stars and tasks converge without rewriting Box',async()=>{
   const {git,a,b}=await pair(data(['p1','f3'],['0-1','t1']));
   assert.deepEqual(b.read(),data(['f3','p1'],['0-1','t1']));
@@ -209,23 +228,28 @@ test('a fresh first-write conflict re-reads progress, a network error preserves 
   assert.deepEqual(b.read(),data(['f4']));
 });
 
-test('the archive is read-only, cached as ciphertext and released on disconnect',async()=>{
+test('only ratings from the read-only fieldbook are cached and a changed build cannot reuse them',async()=>{
   const {git,a,b}=await pair(data(['p1'],['1-1']));
-  const contents=await a.seal('fieldbook',sample(a));
+  const {book,ratings,format}=sample(a);
+  const contents=await a.seal('fieldbook',{book,format,ratings:{...ratings,notes:'Example yields'}});
   git.put(archive,contents);
   b.now+=timeout;b.editing=true;
   await assert.rejects(b.sync.sync(),/busy/);
   assert.equal(b.w.Ratings.csvRowCount,0);
   b.editing=false;await b.sync.sync();
   assert.equal(b.w.Ratings.csvRowCount,1);
-  assert.equal(b.w.ZH['Example day'],'示例');
-  assert.ok(b.w.YIELDS.every(item=>item.rows.length===5));
-  assert.doesNotMatch(JSON.stringify([...b.persisted.values()]),/示例|Example yields/);
-  assert.ok(!JSON.stringify(b.vault.value).includes('Example yields'));
-  assert.deepEqual(b.vault.archive,{version:git.files.get(archive).sha,data:contents});
-  const installed=b.w.BOOK;
+  const record=ratings.RATING_DATA.records[0];
+  assert.equal(b.w.Ratings.match(record).runs[0].pr,0);
+  for(const changed of [{nature:'Adamant'},{ingredients:[2]},{subSkills:[6]},{skillLevel:2}]){
+    assert.equal(b.w.Ratings.match({...record,...changed}),undefined);
+  }
+  noBook(b);
+  assert.equal(b.vault.archive.version,git.files.get(archive).sha);
+  assert.notEqual(b.vault.archive.data,contents);
+  assert.deepEqual(await cachedRatings(b),ratings);
+  const installed=b.vault.archive;
   b.now+=timeout;await b.sync.sync();
-  assert.equal(b.w.BOOK,installed);
+  assert.equal(b.vault.archive,installed);
   const cloud=structuredClone(git.files);
   await b.sync.disconnect();
   assert.equal(b.sync.getState().connected,false);
@@ -249,10 +273,13 @@ test('manual restart restores ratings without requests and retains unsynced edit
   b.sync.setAutoSync(false);
   const counts=()=>[git.configReads,git.requests.length],before=counts();
   const reopened=device(git,b);
+  let books=0;
+  reopened.w.applyPrivateBook=()=>{books++};
   await reopened.boot();
   assert.equal(reopened.sync.getState().phase,'manual');
   assert.equal(reopened.w.Ratings.csvRowCount,1);
-  assert.equal(reopened.w.ZH['Example day'],'示例');
+  assert.equal(books,0);
+  noBook(reopened);
   reopened.edit(data(['p1']));
   const again=device(git,b);
   await again.boot();
@@ -286,9 +313,12 @@ test('cached ratings render before config, survive offline startup and refresh o
   assert.equal(reopened.w.Ratings.csvRowCount,1);
   git.onConfig=null;
   original.book.translations['Example day']='更新';
+  original.ratings.RATING_DATA.records[0].runs[0].pr=57;
   git.put(archive,await a.seal('fieldbook',original));
   await reopened.sync.sync();
-  assert.equal(reopened.w.ZH['Example day'],'更新');
+  noBook(reopened);
+  assert.deepEqual(await cachedRatings(reopened),original.ratings);
+  assert.equal(reopened.w.Ratings.match(original.ratings.RATING_DATA.records[0]).runs[0].pr,57);
   assert.doesNotMatch(JSON.stringify(b.vault.archive),/更新|Example day/);
   git.private=false;
   await assert.rejects(reopened.sync.sync(),/private/);
@@ -426,12 +456,85 @@ test('a quick undo while uploading preserves independent changes from another de
   assert.deepEqual(b.read(),a.read());
 });
 
-test('two tabs changing different items before the storage event runs preserve both changes',async()=>{
-  const {git,a,b}=await pair();
+test('two tabs changing different favorites before the storage event keep legacy checks intact',async()=>{
+  const {git,a,b}=await pair(data([],['0-0']));
   const tab=device(git,a);
   await tab.sync.sync();
   a.press('star','p1');
-  tab.press('check','0-0');
+  tab.press('star','f1');
   await a.sync.sync();await tab.sync.sync();await b.sync.sync();
-  assert.deepEqual(b.read(),data(['p1'],['0-0']));
+  assert.deepEqual(b.read(),data(['f1','p1'],['0-0']));
+});
+
+test('an old encrypted fieldbook migrates offline after editing finishes, without any network write',async()=>{
+  const {git,a,b}=await pair();
+  const original=sample(a);
+  const data=await a.seal('fieldbook',original);
+  const version=git.put(archive,data);
+  b.vault.archive={version,data};
+  b.sync.setAutoSync(false);
+  const network=()=>[git.configReads,git.requests.length];
+  const start=network();
+  const waiting=device(git,b);
+  waiting.editing=true;
+  await waiting.boot();
+  assert.equal(waiting.sync.getState().phase,'pending');
+  assert.equal(waiting.w.Ratings.csvRowCount,0);
+  assert.deepEqual(b.vault.archive,{version,data});
+  const reopened=device(git,b);
+  const install=reopened.w.applyPrivateBook;
+  let validations=0;
+  reopened.w.applyPrivateBook=book=>{if(book)validations++;install(book)};
+  await reopened.boot();
+  assert.equal(validations,1);
+  assert.equal(reopened.w.Ratings.csvRowCount,1);
+  assert.equal(reopened.vault.archive.version,version);
+  assert.notEqual(reopened.vault.archive.data,data);
+  assert.deepEqual(await cachedRatings(reopened),original.ratings);
+  noBook(reopened);
+  assert.deepEqual(network(),start);
+  assert.equal(atob(git.files.get(archive).content),data);
+  const cached=structuredClone(reopened.vault.archive);
+  const next=device(git,b);
+  await next.boot();
+  assert.equal(next.w.Ratings.csvRowCount,1);
+  assert.deepEqual(next.vault.archive,cached);
+  assert.deepEqual(network(),start);
+});
+
+test('local rating cache is bound to its revision and authenticated before use',async()=>{
+  const {git,a,b}=await pair();
+  const original=sample(a);
+  git.put(archive,await a.seal('fieldbook',original));
+  await b.sync.sync();
+  b.sync.setAutoSync(false);
+  const cached=structuredClone(b.vault.archive);
+  b.vault.archive.version='f'.repeat(40);
+  const manual=device(git,b);
+  const count=git.requests.length;
+  await manual.boot();
+  assert.equal(manual.w.Ratings.csvRowCount,0);
+  assert.equal(manual.vault.archive,undefined);
+  assert.equal(git.requests.length,count);
+  await manual.sync.sync();
+  assert.equal(manual.vault.archive.version,cached.version);
+  assert.deepEqual(await cachedRatings(manual),original.ratings);
+  assert.ok(!git.writes().includes(archive));
+});
+
+test('a full device drops the obsolete cache without losing the validated in-memory ratings',async()=>{
+  const {git,a,b}=await pair();
+  const data=await a.seal('fieldbook',sample(a));
+  const version=git.put(archive,data);
+  b.vault.archive={version,data};
+  b.vault.full=true;
+  b.sync.setAutoSync(false);
+  const count=git.requests.length;
+  const reopened=device(git,b);
+  await reopened.boot();
+  assert.equal(reopened.w.Ratings.csvRowCount,1);
+  assert.equal(reopened.vault.archive,undefined);
+  assert.equal(git.requests.length,count);
+  assert.equal(atob(git.files.get(archive).content),data);
+  noBook(reopened);
 });

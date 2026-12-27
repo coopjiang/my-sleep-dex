@@ -20,3 +20,9 @@ The upstream repository includes the [Apache License 2.0](nerolis-LICENSE.md). P
 The Basic, Great, Ultra and Master rank icons in `img/islands/rank-*.png` are unmodified [Neroli’s Lab assets](https://github.com/nerolis-lab/nerolis-lab/tree/d3753f148c0d40366e332b2ae51fdef855818b96/frontend/public/images/misc) from the same revision and license as the island artwork.
 
 The encounter table uses public facts from the nine [RaenonX maps](https://pks.raenonx.cc/en/map) and the [individual form pages](https://pks.raenonx.cc/en/pokedex). Each entry uses the lowest Snorlax rank among the listed sleep styles for that form and area. Strength thresholds come from that area's rank table. The two EX areas are separate. Incense, mythical encounters and Captain Pikachu are identified separately from normal appearances. Event availability can change.
+
+## Team calculations
+
+The public recipe requirements, base Strength values and island data in
+`live-teams.js` were adapted from the [Neroli's Lab game data](https://github.com/nerolis-lab/nerolis-lab/tree/d3753f148c0d40366e332b2ae51fdef855818b96/common/src).
+My Sleep Dex converts the data to local ingredient and berry IDs and runs its own lineup search.

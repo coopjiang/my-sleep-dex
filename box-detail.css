@@ -37,7 +37,11 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
 .bd-toast,.bd-portion,.bd-return,.bd-return button{display:flex;align-items:center}
 .bd-actions{min-height:46px;padding:4px 16px 0 13px;gap:9px;position:relative;z-index:1;color:#374f76;font-weight:850}
 .bd-actions button{height:36px;min-width:36px;background:#ffffffcb;border-radius:24px;justify-content:center}
-.bd-actions .bd-shiny{margin-left:auto;gap:6px;padding:0 12px;font-size:13px}
+.bd-actions .bd-original{gap:6px;padding:0 12px;font-size:13px}
+.bd-actions>b{margin-right:auto}
+.bd-shiny{display:grid;place-items:center;flex:none;width:36px;height:36px;color:#a47323;background:#ffffffb5;border-radius:50%}
+.bd-shiny[aria-pressed=true]{background:#fff2b9;color:#875210;outline:1px solid #e5ae38}
+.bd-flight,.bd-mini{display:none}
 .bd-actions .bd-back{background:transparent;font-size:16px;gap:2px}
 .bd-actions b,.bd-actions .bd-close{display:none}
 .bd-hero{display:flex;flex-direction:column;align-items:center;position:relative;padding:0 0 13px}
@@ -56,7 +60,7 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
 .bd-candy{gap:2px;min-height:32px;font-size:13px;font-weight:850;color:#51698c}
 /* The art is centred on its original canvas. Only the type emblem responds
    to viewport size. The side targets never participate in centring it. */
-.bd-art{--art-width:100%;position:relative;display:grid;place-items:center;flex:none;width:100%;height:198px;margin:-20px 0 6px}
+.bd-art{--art-width:100%;position:relative;display:grid;place-items:center;flex:none;width:100%;height:198px;margin:0 0 6px}
 .bd-art>img{position:absolute;opacity:.15;max-width:none;pointer-events:none;width:clamp(214px,60vw,240px);height:auto}
 .bd-art .bd-sprite{position:absolute;width:204px;pointer-events:none}
 .bd-summary,.bd-config{background:white;border:1px solid #dce6f3;box-shadow:0 3px 10px #1b386406;border-radius:19px;position:relative;margin:0 14px}
@@ -81,8 +85,6 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
 .bd-jumps button:first-child{order:-1}
 .bd-name{gap:7px}
 .bd-level{background:#fffc;border-radius:10px;min-height:36px;padding:3px 14px}
-.bd-actions .bd-shiny svg{color:#b67512}
-.bd-actions .bd-shiny[aria-pressed=true]{background:#fff2b9;color:#875210;outline:1px solid #e5ae38}
 .bd-config{margin-top:10px;padding:0 15px}
 .bd-food{gap:9px;padding:13px 0}
 .bd-field{font-size:14px;min-width:43px;text-align:center;color:#425c7c;font-weight:800}
@@ -111,6 +113,7 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
 .bd-sleep img{margin-left:auto;flex:none}
 .bd-seeds{display:flex;gap:10px;margin-top:7px}
 .bd-seed{flex:1;display:flex;align-items:center;gap:5px;padding:4px 8px;min-height:37px;border-radius:11px;background:#fffaeb;color:#795424;font-size:12px;font-weight:800}
+.bd-seed>span{line-height:1.2;text-wrap:balance}
 .bd-seed+.bd-seed{background:#f1f6fb;color:#52677c}
 .bd-seed b{margin-left:auto;font-size:14px;font-weight:900;font-variant-numeric:tabular-nums}
 .bd-seed svg{opacity:.68;flex:none}
@@ -118,7 +121,6 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
 .bd-many-seeds .bd-seed img,.bd-many-seeds .bd-seed svg{grid-row:1/3}
 .bd-many-seeds .bd-seed svg{grid-column:3}
 .bd-many-seeds .bd-seed b{margin:0;font-size:12px}
-.bd-seeds+.bd-main{margin-top:7px}
 .bd-heading{position:relative;line-height:25px;padding-left:18px;color:white;font-size:13.5px;font-weight:850;background:#24b96b;clip-path:polygon(0 0,100% 0,calc(100% - 11px) 100%,0 100%)}
 .bd-heading:before{content:"";position:absolute;left:5px;width:4px;top:0;bottom:0;background:white}
 .bd-main{margin:11px 0 0;width:100%;display:grid;align-items:stretch;grid-template-columns:65px 1fr;min-height:70px;background:white;border:1.5px solid #f0b249;border-radius:10px}
@@ -145,6 +147,7 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
 .bd-empty{border-style:dashed;background:white;color:#64768a}
 .bd-dirty{position:relative}
 .bd-detail button:enabled:active{filter:brightness(.95)}
+.bd-detail button:disabled{cursor:default;opacity:1}
 .bd-dirty{border-color:#d99225}
 .bd-dirty:after{content:"";position:absolute;top:-5px;right:-5px;width:9px;height:9px;border:2px solid white;background:#f09824;border-radius:50%}
 .bd-date.bd-dirty span{color:#92520a}
@@ -201,16 +204,48 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
  .bd-actions button:hover,.bd-jumps button:hover,.bd-return button:hover{color:#224e96;background-color:#edf4ff}
  .bd-detail button[data-field]:enabled:hover{outline:2px solid #5381ca;outline-offset:2px}
 }
+/* A fixed-size sticky bar holds the travelling portrait. Its starting
+   centre is half the bar (30px) plus half the art area (99px) below it. */
 @media(max-width:799px){
- dialog:has(> #modal > .bd-detail){scroll-padding-block:calc(56px + env(safe-area-inset-top)) 80px}
- .bd-actions{position:sticky;top:0;z-index:3;background:color-mix(in srgb,var(--bd-type) 13%,#fffffff2);
-  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);padding:3px 14px 3px 10px}
- .bd-actions button{min-height:44px}
- .bd-actions .bd-back{padding-inline:4px 12px}
+ dialog:has(> #modal > .bd-detail){scroll-padding-block:calc(68px + env(safe-area-inset-top)) 80px}
+ .bd-detail .bd-slot:disabled{color:#51698c}
+ .bd-actions{
+   --bd-cover:0;position:sticky;top:0;height:60px;z-index:3;isolation:isolate;
+   padding:0 12px 0 9px;justify-content:space-between;
+ }
+ .bd-actions:before{content:"";position:absolute;inset:0;z-index:-1;
+   background:color-mix(in srgb,var(--bd-type) 15%,white);
+   box-shadow:0 2px 8px #253c6021;opacity:var(--bd-cover)}
+ .bd-actions button{min-height:44px;position:relative}
+ .bd-actions .bd-back{padding:0 4px 0 0;font-size:15px}
+ .bd-actions .bd-original{height:44px;width:44px;padding:0}
+ .bd-original span{position:absolute;right:22px;background:#ffffffcb;line-height:44px;
+   padding:0 17px 0 15px;border-radius:24px 0 0 24px}
+ .bd-original svg{z-index:1;transform:translateX(-3px)}
+ .bd-compact .bd-original span{opacity:0;pointer-events:none;transform:translateX(7px)}
+ .bd-compact .bd-original svg{transform:none}
+ @media(prefers-reduced-motion:no-preference){
+   .bd-original span,.bd-original svg{transition:opacity .12s linear,transform .15s ease-out}
+ }
+ .bd-flight{display:block;width:204px;position:absolute;left:calc(50% - 102px);bottom:30px;
+   height:204px;margin-bottom:-102px;transform:translateY(129px);pointer-events:none}
+ .bd-fly-art{width:100%}
+ .bd-art .bd-sprite{visibility:hidden}
+ .bd-mini{position:absolute;display:grid;pointer-events:none;opacity:0;left:116px;right:62px;bottom:0;height:60px;
+   grid-template-rows:auto auto;align-content:center;gap:1px;font-weight:900;color:#1d3358;font-size:14px}
+ .bd-mini>div{display:flex;align-items:center;gap:6px;line-height:1.35;min-width:0}
+ .bd-mini span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .bd-mini strong{flex:none;font-weight:850;font-size:12px}
+ .bd-mini-value{font-size:13px;color:#264f95;font-variant-numeric:tabular-nums}
+ .bd-mini-value :is(img,svg){width:16px;height:16px;flex:none}
+ .bd-mini-value strong{background:#ffffffbf;color:#31588a;padding:1px 6px;border-radius:7px}
+ .bd-shiny{width:40px;height:40px}
+ .bd-art>img{width:clamp(202px,55vw,215px)}
+ .bd-detail:before{height:435px}
 }
 @media(max-width:500px){
  dialog:has(> #modal > .bd-detail){width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;margin:0;background:#f1f5fb}
- .bd-actions{padding-top:calc(3px + env(safe-area-inset-top))}
+ .bd-actions{height:calc(60px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top)}
  .bd-detail{padding-bottom:max(12px,env(safe-area-inset-bottom))}
  .bd-review{margin:auto auto 0;border-radius:24px 24px 0 0}
 }
@@ -224,7 +259,7 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
  .bd-pr{right:20px}
  .bd-rating-next{right:3px}
  .bd-jumps{margin-inline:10px}
- .bd-field{min-width:36px}
+ .bd-field{min-width:36px;font-size:12px}
  .bd-nature,.bd-date{gap:10px}
  .bd-date span,.bd-date b,.bd-skill-name b,.bd-effects i{font-size:12px}
  .bd-owned,.bd-seeds{column-gap:6px}

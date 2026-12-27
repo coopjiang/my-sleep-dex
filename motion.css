@@ -1,0 +1,56 @@
+/* Material motion timing. Keep list rows and the scrolling page in place. */
+@media(max-width:799px),(pointer:coarse){
+ dialog::backdrop,#cx-sheet::backdrop,dialog.bp-picker::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
+}
+@media(prefers-reduced-motion:no-preference){
+ :root{
+   --ease-standard:cubic-bezier(.2,0,0,1);
+   --ease-enter:cubic-bezier(.05,.7,.1,1);
+   --ease-exit:cubic-bezier(.3,0,1,1);
+ }
+ @keyframes dex-in{from{opacity:0;transform:translateY(12px) scale(.985)}}
+ @keyframes dex-dim{from{opacity:0}}
+ @keyframes dex-tab{from{transform:translateX(var(--from-x)) scaleX(var(--from-width))}}
+ @keyframes dex-feedback{from{opacity:.5;transform:translateY(3px)}}
+ dialog[open]{animation:dex-in .2s var(--ease-enter)}
+ dialog[open]::backdrop{animation:dex-dim .15s linear}
+ @supports (transition-behavior:allow-discrete){
+   dialog{
+     opacity:0;translate:0 14px;
+     transition:opacity .1s var(--ease-exit),translate .1s var(--ease-exit),display .1s allow-discrete,overlay .1s allow-discrete
+   }
+   dialog[open]{
+     animation:none;opacity:1;translate:0;
+     transition:opacity .15s linear,translate .25s var(--ease-enter)
+   }
+   dialog:not([open]){pointer-events:none}
+   #cx-sheet:not([open]){transition:none}
+   @starting-style{
+     dialog[open]{opacity:0;translate:0 18px}
+     @media(max-width:799px){
+       dialog[open]{translate:0 38px}
+       dialog[open]:has(> #modal > .bd-detail){translate:0 22px}
+     }
+   }
+ }
+ :where(button:not(:disabled),nav a,summary){
+   transition:background-color .15s var(--ease-standard),color .15s var(--ease-standard),
+     border-color .15s var(--ease-standard),scale .15s var(--ease-standard)
+ }
+ :where(button:not(:disabled),nav a,summary):active{scale:.975;transition-duration:.07s}
+ .cx-card .cx-detail:active{scale:none}
+ .cx-switch i:before,.cx-shiny i:before,.lt-team i:before,.sync-auto i:before{transition:transform .15s var(--ease-standard)}
+ .bd-toast,.bd-controls,.bf-foot,.bp-finish,.box-error{animation:dex-feedback .2s var(--ease-enter)}
+ details[open]>:not(summary){animation:dex-feedback .15s var(--ease-standard)}
+ nav .move-tab:after{animation:dex-tab .25s var(--ease-standard)}
+ :is(.seg,.cx-rail,.dp-levels,.lt-tabs) button.move-tab[aria-pressed=true]{
+   position:relative;z-index:0;background:transparent;box-shadow:none;transition:none
+ }
+ :is(.seg,.cx-rail,.dp-levels,.lt-tabs) button.move-tab[aria-pressed=true]:before{
+   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
+   background:var(--tab-color);box-shadow:var(--tab-shadow);animation:dex-tab .2s var(--ease-standard)
+ }
+}
+@media(prefers-reduced-motion:reduce){
+ .bf-toggle i::before,.cx-switch i:before,.cx-shiny i:before{transition:none}
+}

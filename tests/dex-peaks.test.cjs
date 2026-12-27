@@ -91,7 +91,23 @@ test('Use exact ties and unrounded values, then retain global ranks across filte
  assert.equal(rows[2].id,c.DEX[0][0]);
 });
 
-test('Food-specific rankings span both slots, deep links open matching builds, and notes are localized',()=>{
+test('Pokédex uses complete ingredient names and game terms without pairing',()=>{
+ const {c,result,click}=fixture();
+ const p=c.DexPickers;
+ for(const {id,name} of c.YIELDS)assert.equal(p.foodLabel(id,'en'),name);
+ assert.equal(p.foodLabel(8,'zh'),'哞哞鲜奶');
+ assert.equal(p.foodLabel(15,'zh'),'萌绿大豆');
+ assert.equal(p.outputs.skill[0],'Main Skill Triggers');
+ click('goal','ingredient');
+ assert.match(result.innerHTML,/Ingredient Count/);
+ assert.doesNotMatch(result.innerHTML.replace(/<[^>]*>/g,' '),/\bfoods?\b/i);
+ vm.runInContext("lang='zh'",c);
+ assert.equal(c.tr('Moomoo Milk'),'哞哞鲜奶');
+ assert.equal(c.tr('Energy for Everyone S'),'活力全体疗愈 S');
+ assert.equal(c.tr('Versatile'),'十项全能');
+});
+
+test('Ingredient-specific rankings span both slots, deep links open matching builds, and notes are localized',()=>{
  const {c,click,ids,modal}=fixture();
  click('goal','ingredient');click('ingredient','9');click('level','50');
  const rows=c.DexPeaks.ranking('9',50);
@@ -175,7 +191,7 @@ test('A direct skill link uses the same output for all detail ranks and keeps th
  const {c,modal,result,click,ids}=fixture();
  c.location.hash='#dex-rankings/skill/shards';c.page();
  assert.equal(ids().length,13);
- assert.ok(result.innerHTML.includes('Dream shards'));
+ assert.ok(result.innerHTML.includes('Dream Shards'));
  c.pokeDetail('448');
  assert.match(modal.innerHTML,/data-output="shards"/);
  assert.match(modal.innerHTML,/22,996.13/);
@@ -215,7 +231,7 @@ test('Mew has one gallery tile and twelve separately addressable entries on all 
        const panel=c.DexPeaks.detail('151',row.metric,i,undefined,String(mewSkill));
        assert.ok(panel.includes('data-mew-skill="'+mewSkill+'"'));
        assert.ok(panel.includes('value="'+mewSkill+'" selected'));
-       assert.ok(panel.includes('Versatile Lv. '+base.skillLevel));
+       assert.ok(panel.replace(/<[^>]*>/g,'').includes('Versatile Lv. '+base.skillLevel));
        assert.ok(panel.includes('Effective</span> Lv. '+Math.min(base.skillLevel,variant.cap)));
        assert.ok(panel.includes('MAX Lv. '+variant.cap));
        assert.ok(panel.includes(variant.builds[base.build].nature));
@@ -287,8 +303,8 @@ test('Skill effects and per-level ranks use the selected copy, including Versati
  changeMew(panel,1001);
  assert.match(panel.outerHTML,/data-output="skill" data-mew-skill="1001"/);
  assert.deepEqual(Array.from(panel.outerHTML.matchAll(/data-dp="effect" data-value="(\w+)"/g),m=>m[1]),['skill','candy']);
- assert.equal(c.DexPickers.outputs.berries[0],'Berry count');
+ assert.equal(c.DexPickers.outputs.berries[0],'Berry Count');
  vm.runInContext("lang='zh'",c);
- assert.equal(c.tr('Berry count'),'树果颗数');
- assert.equal(c.tr('Total strength'),'总能量');
+ assert.equal(c.tr('Berry Count'),'树果数量');
+ assert.equal(c.tr('Total Strength'),'总能量');
 });

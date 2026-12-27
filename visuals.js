@@ -64,7 +64,7 @@ const Visual=(()=>{
    return `<div class="species-facts">
      <span>${sign('type',p.type)}${BOX_ART.type[p.type]}</span>
      <span>${sign('berry',p.berry)}${BOX_ART.berry[p.berry]}</span>
-     <span>${skill(p.mainSkill,25)}${Production.skills[p.mainSkill]}${cap?' · Lv. '+cap:''}</span>
+     <span>${skill(p.mainSkill,25)}${Production.skills[p.mainSkill]}${cap?' · MAX Lv. '+cap:''}</span>
    </div>
    <div class="species-rates">
     <div>${icon('clock')}<span>Base frequency</span><b>${freq}</b></div>
@@ -95,7 +95,7 @@ const Visual=(()=>{
  function statSymbol(key){
    if(key==='EXP')return '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="5" fill="#df9c32"/><path fill="white" d="M10 2.5l4 4h-2v3H8v-3H6z"/><text x="10" y="16" text-anchor="middle" font-size="7.4" font-weight="900" fill="#fff">EXP</text></svg>';
    const k={'Berries':'berry','Berry Strength':'berry','Ingredient Strength':'ingredient','Ingredient Rate':'ingredient',
-    'Strength':'strength','Skill Rate':'chance','Skill triggers':'skillproc','Helps':'help','Candy':'candy',
+    'Strength':'strength','Main Skill Rate':'chance','Main Skill Triggers':'skillproc','Helps':'help','Candy':'candy',
     'Main Skill Seed':'mainskillseed','Sub Skill Seed':'subskillseed','Friendship Level':'pokebox','Carry Limit':'pot'}[key];
    return k?item(k,18):key==='Frequency'?icon('clock',16):'';
  }
@@ -120,13 +120,13 @@ const Visual=(()=>{
    }
  });
  Object.assign(uiText,{
-    'Show Shiny forms in the Pokédex':'切换图鉴中的 Shiny 形态',
-    'Preview Shiny form':'预览这只 Pokémon 的 Shiny 形态',
+    'Show Shiny forms in the Pokédex':'切换图鉴中的异色形态',
+    'Preview Shiny form':'预览这只宝可梦的异色形态',
     'Possible ingredients':'可采集的食材','Per help':'每次帮忙的数量',
-    'Base frequency':'基础帮忙间隔','Base ingredient rate':'基础食材概率',
+    'Base frequency':'基础帮忙间隔','Base ingredient rate':'基础食材发现率',
     'Ingredient Inventory':'食材库存',
     'Full-body illustrations':'全身图与场景素材',
-    'Selected Shiny previews use Pokémon HOME or Pokémon GO art. These images do not indicate availability in Pokémon Sleep.':'部分 Shiny 预览使用 Pokémon HOME 或 Pokémon GO 的图片，游戏内是否可获得请以 Pokémon Sleep 为准。',
+    'Selected Shiny previews use Pokémon HOME or Pokémon GO art. These images do not indicate availability in Pokémon Sleep.':'部分异色预览使用 Pokémon HOME 或 Pokémon GO 的图片，游戏内是否可获得请以 Pokémon Sleep 为准。',
     'Artwork credits':'图片来源','Team':'配队','Box progress':'Box 培养进度',
     'Ingredient yield by level':'不同等级的食材日产量','Same form, direct gathering only.':'保持当前形态，只计算直接采集。'
  });

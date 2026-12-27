@@ -246,16 +246,16 @@
      form.hidden=!ready||s.connected||s.phase==='loading';
      retry.hidden=ready||s.connected||s.phase==='loading';
      intro.hidden=!ready||s.connected;
-     text(intro,github?'Sync your Box, ratings, favorites and checked training tasks. You can also view a private fieldbook if the repository contains one.':
+     text(intro,github?'Sync your Box, ratings and favorites.':
        'Sync your Pokémon, Candy, Friendship Levels and Bag across paired devices while the site is open.');
      scope.hidden=!ready;
-     text(boxInfo,github?'box-v1.enc · Pokémon, registration dates, Candy, Friendship Levels and Bag sync both ways.':
+     text(boxInfo,github?'box-v1.enc · Pokémon, Date Met, Candy, Friendship Levels and Bag sync both ways.':
        'This service syncs Pokémon, Candy, Friendship Levels and Bag only.');
-     text(ratingInfo,github?'ratings-v1.enc · Ratings for Pokémon in your Box sync both ways. Each group covers one build, form, level and skill.':'');
-     text(fieldbookInfo,github?'fieldbook-v1.enc · Teams, historical ratings, ingredient yields and training plans are read-only. This browser caches an encrypted copy for faster loading.':'');
+     text(ratingInfo,github?'ratings-v1.enc · Ratings for Pokémon in your Box sync both ways.':'');
+     text(fieldbookInfo,github?'fieldbook-v1.enc · Read-only. The encrypted local cache contains only ratings.':'');
      ratingInfo.hidden=fieldbookInfo.hidden=!github;
-     text(progressInfo,github?'progress-v1.enc · Favorites and checked training tasks sync both ways.':
-       'Favorites and checked training tasks stay on this device.');
+     text(progressInfo,github?'progress-v1.enc · Favorites sync both ways.':
+       'Favorites stay on this device.');
      connected.hidden=!s.connected;
      create.setAttribute('aria-pressed',String(creating));join.setAttribute('aria-pressed',String(!creating));
      repo.show(github&&creating);
@@ -285,7 +285,7 @@
        text(warning,{
          local:'Replace the cloud copy with this device’s Box? Other paired devices will also receive this version.',
          remote:'Replace this device’s Box with the cloud copy? Unsynced local changes will be lost.',
-         disconnect:github?'Disconnect and remove sync credentials? The read-only fieldbook will be cleared from memory and its encrypted cache deleted. Your local Box, favorites, checked tasks and all cloud files will be kept. Save your pairing code first.':
+         disconnect:github?'Disconnect and remove sync credentials and cached read-only ratings? Your local Box, favorites and all cloud files will be kept. Save your pairing code first.':
            'Disconnect and remove sync credentials from this browser? Your local Box and the cloud copy will both be kept. Save your pairing code first.'
        }[choice]);
        text(approve,{local:'Replace cloud copy',remote:'Replace device Box',disconnect:'Disconnect'}[choice]);

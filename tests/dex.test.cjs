@@ -23,7 +23,7 @@ function fixture(motion=true){
    matchMedia:()=>({matches:motion}),addEventListener(){},scrollTo(){}
  });
  c.window=c;
- for(const name of ['dex','yields','teams','zh','translate','box-zh','production','img/box-art','img/full-art','img/cooking-art','visuals','island-view','app']){
+ for(const name of ['dex','yields','teams','zh','translate','box-zh','production','box-store','box-names','img/box-art','img/full-art','img/cooking-art','visuals','island-view','app']){
    if(name==='app')c.localize=()=>{};
    vm.runInContext(fs.readFileSync(require.resolve('../'+name+'.js'),'utf8'),c);
  }
@@ -34,11 +34,40 @@ function fixture(motion=true){
    return button['aria-pressed'];
  }
  return {c,tools,result,animations,press,notifications,modal,storage,saved:()=>JSON.parse(storage.get(key)),
+   add(){for(const fn of clicks)fn({target:{closest:s=>s==='button[data-box]'?{dataset:{box:'add'}}:null}})},
    change:(id,value)=>Promise.all(changes.map(fn=>fn({target:{id,value}}))),
    visit(section){c.location.hash='#'+section;c.page()},
    ids:()=>Array.from(result.innerHTML.matchAll(/data-action="pokemon" data-id="([^"]+)"/g),m=>m[1]),
    search:value=>controls.input({target:{id:'query',value}})};
 }
+
+test('Box and gallery use the same searchable game terms in both languages before pairing',()=>{
+ const {c,search,ids,modal,add}=fixture();
+ vm.runInContext(fs.readFileSync(require.resolve('../box-output-data.js'),'utf8'),c);
+ vm.runInContext(fs.readFileSync(require.resolve('../box.js'),'utf8'),c);
+ add();
+ assert.match(modal.innerHTML,/Date Met<\/span><input type="date" id="bx-registered"/);
+ assert.match(modal.innerHTML,/Main Skill Level/);
+ c.document.querySelector('dialog').close();
+ vm.runInContext("lang='zh'",c);
+ for(const [en,zh] of Object.entries({
+   'Date Met':'相遇的日子','Main Skill Level':'主技能等级','Berry Strength':'树果能量',
+   'Main Skill Strength':'主技能能量','Energy':'活力','Weekly Strength':'每周能量',
+   'Master 5':'大师 5','Old Gold Power Plant':'黄金旧发电厂','Pikachu Candy':'皮卡丘的糖果',
+   'Shiny Pikachu':'异色皮卡丘','Lv. 30 · Adamant':'Lv. 30 · 固执'
+ }))assert.equal(c.tr(en),zh);
+ for(const group of [c.BOX_ART.type,c.BOX_ART.berry,c.BOX_ART.subSkill,c.BoxStore.natures]){
+   for(const name of Object.values(group))assert.match(c.tr(name),/\p{Script=Han}/u,name);
+ }
+ search('皮卡丘');
+ assert.ok(ids().includes('25'));
+ const matched=ids();
+ vm.runInContext("lang='en'",c);
+ search('Pikachu');
+ assert.deepEqual(ids(),matched);
+ assert.equal(c.tr('Old Gold Power Plant'),'Old Gold Power Plant');
+ assert.equal(c.tr('Drowsy Power'),'Drowsy Power');
+});
 
 test('the main header owns the language switch when opening dialogs and nested reports',()=>{
  const {c,modal}=fixture();
@@ -130,56 +159,38 @@ function sampleBook(c){
  };
 }
 
-test('private pages unlock in memory, localize and drop notes, teams and yields on disconnect',()=>{
+test('legacy data is validated without exposing old notes, teams or ingredients',()=>{
  const {c,visit,press,notifications,result,modal,storage}=fixture(false);
  const appData=sampleBook(c);
  vm.runInContext("lang='zh'",c);
  assert.equal(c.tr('Private fieldbook'),'私有记录');
+ c.applyPrivateBook(appData);
+ assert.equal(c.tr('Sample title'),'Sample title');
  for(const page of ['teams','ingredients','training']){
    visit(page);
    assert.match(result.innerHTML,/data-action="sync"/);
+   assert.doesNotMatch(result.innerHTML,/sample|data-action="(?:food|check|track|member)"/i);
  }
  press('sync');
  assert.deepEqual(notifications,['open']);
- c.applyPrivateBook(appData);
- assert.equal(c.tr('Sample title'),'示例标题');
- assert.match(result.innerHTML,/&lt;sample task&gt;/);
- press('check','0-0');
- assert.deepEqual(notifications,['open','progress']);
- c.DexProgress.apply({stars:[],checks:[]});
- assert.match(result.innerHTML,/aria-checked="false"/);
- assert.deepEqual(notifications,['open','progress']);
- visit('teams');
- assert.match(result.innerHTML,/Sample island/);
- c.memberDetail(1);
- assert.match(modal.innerHTML,/&lt;sample note&gt;/);
- visit('ingredients');
- assert.match(result.innerHTML,/data-action="food"/);
- c.foodDetail(1);
- assert.match(modal.innerHTML,/Sample tip/);
  appData.YIELDS[0].rows[0][0]='invalid';
  assert.throws(()=>c.applyPrivateBook(appData),/invalid/);
- assert.notEqual(c.YIELDS[0].rows[0][0],'invalid');
  c.applyPrivateBook(null);
- assert.equal(c.tr('Sample title'),'Sample title');
  assert.equal(modal.innerHTML,'');
  assert.equal(c.BOOK.islands.length+Object.keys(c.BOOK.members).length+c.BOOK.plan.length,0);
  assert.ok(c.YIELDS.every(f=>!f.rows.length));
- assert.match(result.innerHTML,/Private fieldbook/);
  assert.doesNotMatch([...storage.values()].join(''),/Sample|sample/);
 });
 
-test('local estimates and Box training stay available without a paired fieldbook',()=>{
- const {c,visit,result,press}=fixture(false);
- Object.assign(c.Box,{hasHelpers:()=>true,isRanking:()=>true,ranking:()=>'local ranking',growth:()=>'local growth'});
- visit('ingredients');
- assert.equal(result.innerHTML,'local ranking');
- visit('training');
- assert.equal(result.innerHTML,'local growth');
- press('track','0');
- assert.match(result.innerHTML,/Private fieldbook/);
- press('track','3');
- assert.equal(result.innerHTML,'local growth');
+test('Ingredients, Teams and Training have independent live routes without a fieldbook',()=>{
+ const {c,visit,result}=fixture(false);
+ Object.assign(c.Box,{hasHelpers:()=>true,isRanking:()=>true,ranking:()=>'local ranking'});
+ c.LiveTraining={view:()=>'live gains'};
+ c.IslandView={live:()=>'live teams'};
+ for(const [page,content] of [['ingredients','local ranking'],['teams','live teams'],['training','live gains']]){
+   visit(page);
+   assert.equal(result.innerHTML,content);
+ }
 });
 
 test('National Dex sorting uses the displayed species and keeps Box order for alternate forms',async()=>{

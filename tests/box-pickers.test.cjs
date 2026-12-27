@@ -37,11 +37,11 @@ function ratings(){
   c.BoxPercentiles={subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)}};
   c.BoxUI={ratingOptions(p,i){
     state.index=i;
-    const skill={key:'skill',icon:'<img alt="Skill">',label:'Skill triggers',value:'4.112',pr:state.pr,pending:state.pr==null};
-    return {id:p.id,level:p.level,override:'Box · Regular total',groups:[
+    const skill={key:'skill',icon:'<img alt="Skill">',label:'Main Skill Triggers',value:'4.112',pr:state.pr,pending:state.pr==null};
+    return {id:p.id,level:p.level,override:'Box · Total Strength (Regular)',groups:[
       {title:'',rows:[{...skill,key:'auto',label:'Auto'}]},
       {title:'Skills',rows:[skill,{key:'fx-strength',label:'Strength',value:'12,345.67',pr:0}]},
-      {title:'Food',rows:[{key:'ingB',label:'Food B',value:'—',disabled:true}]}
+      {title:'Ingredients',rows:[{key:'ingB',label:'Ingredient B',value:'—',disabled:true}]}
     ]};
   }};
   return state;
@@ -51,8 +51,8 @@ test('per-card rating rows select a draft metric or remove it with Auto, only on
   const s=sheet('ratingKey',{lang:'en',i:12});
   assert.equal(r.index,12);
   assert.match(s.frame,/Card rating/);
-  assert.match(s.html,/Box · Regular total[^]*Lv\. 54[^]*Per day/);
-  assert.match(s.html,/data-value="auto" aria-pressed="true"[^]*Skills[^]*<img alt="Skill"><b>Skill triggers<\/b>[^]*4\.112[^]*12,345\.67[^]*aria-label="PR 0"/);
+  assert.match(s.html,/Box · Total Strength \(Regular\)[^]*Lv\. 54[^]*Per day/);
+  assert.match(s.html,/data-value="auto" aria-pressed="true"[^]*Skills[^]*<img alt="Skill"><b>Main Skill Triggers<\/b>[^]*4\.112[^]*12,345\.67[^]*aria-label="PR 0"/);
   for(const k of ['ingB','fake'])s.click('rating',k);
   assert.match(s.html,/data-value="auto" aria-pressed="true"/);
   s.click('rating','fx-strength');
@@ -362,4 +362,15 @@ test('ingredient picker uses the active slot and exact portions without instruct
     s.click('done');
     assert.deepEqual(s.changes,[{ingredients:[8,13,7]}]);
   }
+});
+
+
+test('nature picker uses the game’s stat names in both languages',()=>{
+ const en=sheet('nature',{lang:'en'});
+ assert.match(en.html,/alt="Ingredient finding"/);
+ assert.match(en.html,/alt="Main skill chance"/);
+ assert.doesNotMatch(en.html,/>Food</);
+ const zh=sheet('nature',{lang:'zh'});
+ assert.match(zh.html,/alt="主技能发动几率"/);
+ assert.match(zh.html,/alt="食材发现率"/);
 });

@@ -3,24 +3,24 @@
 window.BoxRatingPanel=(()=>{
   'use strict';
   const metrics={
-    regular:'Regular total',favorite:'Favorite total',berry:'Berry strength',berryCount:'Berries found',
-    skill:'Skill triggers',food:'All ingredients',ingA:'Ingredient A',ingB:'Ingredient B'
+    regular:'Total Strength (Regular)',favorite:'Total Strength (Favorite)',berry:'Berry Strength',berryCount:'Berry Count',
+    skill:'Main Skill Triggers',food:'Ingredient Count',ingA:'Ingredient A',ingB:'Ingredient B'
   };
   const words={
     'Rating':'个体评分','pp':'百分点',
-    'Compare by':'评分指标','PR by level':'各等级 PR','Now':'当前','Final form':'最终形态',
-    'Regular total':'普通树果总能量','Favorite total':'偏好树果总能量','Berry strength':'树果能量',
-    'Berries found':'采集树果数','Skill triggers':'技能发动次数','All ingredients':'食材总数',
+    'Compare by':'评分指标','PR by level':'各等级 PR','Now':'当前','Fully Evolved':'最终形态',
+    'Total Strength (Regular)':'普通树果总能量','Total Strength (Favorite)':'偏好树果总能量','Berry Strength':'树果能量',
+    'Berry Count':'采集树果数','Main Skill Triggers':'技能发动次数','Ingredient Count':'食材总数',
     'Ingredient A':'食材 A','Ingredient B':'食材 B','Daily output':'每日产出','Daily peak':'每日巅峰',
-    'Rank / pool':'同种排名 / 配置数','Peak build':'最强配置','No active sub skills':'暂无生效副技能',
+    'Rank / pool':'同种排名 / 配置数','Peak build':'最强配置','No active Sub Skills':'暂无生效副技能',
     'Rating…':'评分中…','Rating unavailable.':'暂时无法评分。',
-    'Missing build data for this level. Check the food and sub skill slots.':'此等级的配置资料不足，请检查食材和副技能槽。',
+    'Missing build data for this level. Check the ingredient and Sub Skill slots.':'此等级的配置资料不足，请检查食材和副技能槽。',
     'Ingredient B unlocks at Lv. 30.':'食材 B 尚未解锁，需达到 Lv. 30。',
     'No comparable output for this metric at this level.':'此等级下，该指标暂无可比较的产出。',
     'No branch selected. Keeping the Box form.':'未指定进化分支，保留原形态。',
     'Using recorded slots only.':'仅使用已记录的槽位。','Missing nature treated as neutral.':'未填性格，按中性处理。',
-    'Evolution history inferred.':'进化次数按现有资料推定。','Evolution excludes the ribbon.':'进化后未计缎带。',
-    'Below all reference builds.':'低于全部参考配置。','Natural skill':'自然技能等级',
+    'Evolution history inferred.':'进化次数按现有资料推定。','Evolution excludes the Good-Night Ribbon.':'进化后未计缎带。',
+    'Below all reference builds.':'低于全部参考配置。','Natural Main Skill':'自然主技能等级','Fully Upgraded':'完全强化',
     'Best for the Box sort':'按 Box 排序指标选出的技能'
   };
   for(const [en,zh] of Object.entries(words))if(!Object.hasOwn(uiText,en))uiText[en]=zh;
@@ -43,8 +43,8 @@ window.BoxRatingPanel=(()=>{
       return {...metrics,[key]:YIELDS[foodId-1].name};
     if(!/^fx-[a-z]+$/.test(key))return metrics;
     const effect=window.DexPickers?.outputs?.[key.slice(3)];
-    const name='Skill · '+(effect?.[0]??key.slice(3));
-    uiText[name]='技能 · '+(effect?.[1]??key.slice(3));
+    const name='Main Skill · '+(effect?.[0]??key.slice(3));
+    uiText[name]='主技能 · '+(effect?.[1]??key.slice(3));
     return {...metrics,[key]:name};
   }
   const levels=()=>['now',...BoxRanks.levels.map(String)];
@@ -61,9 +61,17 @@ window.BoxRatingPanel=(()=>{
   const validCount=n=>Number.isFinite(n)?n>0:typeof n==='string'&&/^\d[\d,\.\s]*[KMB]?$/i.test(n.trim());
   const countText=n=>Number.isFinite(n)?fmt(n):n?esc(n):'—';
   function lookup(p,state,level){
-    const run=BoxRanks.select(p,level,state.final,state.output,state.mew,state.keepRibbon);
+    // Project each level separately so locked Sub Skills never contribute.
+    // Keep ownership on the live helper and bypass its recorded scores.
+    const build=state.projected?state.projected(p,level):p;
+    const run=BoxRanks.select(build,level,state.final,state.output,state.mew,state.keepRibbon);
     if(!run)return {run,pending:false};
     const {metric,final}=state;
+    if(state.projected){
+      if(!BoxRanks.poolKey(run,metric))return {run,pending:false};
+      const stats=BoxPercentiles.get(run);
+      return {run,pending:stats===undefined,failed:stats===null,score:BoxRanks.percentile(run,metric,stats)};
+    }
     const shared=typeof window.BoxUI?.ratingScore==='function';
     // Unsupported effects and individual foods must never inherit a different PR.
     if(!shared&&!Object.hasOwn(metrics,metric))return {run,pending:false};
@@ -102,7 +110,7 @@ window.BoxRatingPanel=(()=>{
     const effect=window.DexPickers?.outputs?.[key]?DexPickers.iconFor?.(key,19):null;
     const art=foodId?sprite('food',foodId):effect||Visual.item(isFood(state.metric)?'ingredient':
       state.metric==='skill'?'skillproc':state.metric==='regular'?'strength':'berry',19);
-    const form=state.canEvolve?`<button type="button" data-brp-form aria-pressed="${state.final}">${icon('check',15)}<span>Final form</span></button>`:'';
+    const form=state.canEvolve?`<button type="button" data-brp-form aria-pressed="${state.final}">${icon('check',15)}<span>Fully Evolved</span></button>`:'';
     return `<div class="brp-controls"><label>${art}<select data-brp-metric aria-label="Compare by">
       ${Object.entries(state.choices).map(([k,label])=>`<option value="${k}"${state.metric===k?' selected':''}>${k.startsWith('food-')?foodName(targetFood(k)):esc(label)}</option>`).join('')}
       </select>${icon('down',15)}</label>${form}</div>`;
@@ -113,7 +121,7 @@ window.BoxRatingPanel=(()=>{
     if(!state.route)notes.push('No branch selected. Keeping the Box form.');
     if(Production.specialty(p.id)==='All')notes.push('Using recorded slots only.');
     if(run?.neutral)notes.push('Missing nature treated as neutral.');
-    if(run?.omitRibbon)notes.push('Evolution excludes the ribbon.');
+    if(run?.omitRibbon)notes.push('Evolution excludes the Good-Night Ribbon.');
     if(run?.assumedEvolution)notes.push('Evolution history inferred.');
     return notes.length?`<div class="brp-notes">${notes.map(n=>`<span>${n}</span>`).join(' ')}</div>`:'';
   }
@@ -128,9 +136,9 @@ window.BoxRatingPanel=(()=>{
     const target=targetFood(state.metric,run);
     return `<div class="brp-condition">
       ${target?`<b>${sprite('food',target,17)}${foodName(target)}</b>`:''}
-      ${variant?`<span>${zh()?'多才多艺':'Versatile'} Lv. ${skill} →</span>`:''}
+      ${variant?`<span>${zh()?'十项全能':'Versatile'} Lv. ${skill} →</span>`:''}
       ${Visual.skill(effect,17)}<span>${esc(zh()&&window.DexPickers?.skillAlias?.(String(effect))||Production.skills[effect])}</span>
-      <span>${natural?'<span>Natural skill</span>':max?'MAX':''} Lv. ${actual}${max?'':' / '+run.effectSkillLevel}</span>
+      <span>${natural?'<span>Natural Main Skill</span>':max?'MAX':''} Lv. ${actual}${max?'':' / '+run.effectSkillLevel}</span>
       ${variant&&state.mew==='best'?'<small>Best for the Box sort</small>':''}
     </div>`;
   }
@@ -144,14 +152,14 @@ window.BoxRatingPanel=(()=>{
     const foods=best.foods.map(id=>`<span>${sprite('food',id)}${foodName(id)}</span>`).join('');
     return `<details class="brp-best"${open?' open':''}><summary>
       <span>Peak build</span><b>${esc(zh()&&window.BoxNames?.nature(best.nature)||best.nature)}</b><span>${Visual.item('skillproc',15)} Lv. ${esc(best.skillLevel)}</span>${icon('down',15)}
-      </summary><div class="brp-subs">${subs||'<small>No active sub skills</small>'}</div>
+      </summary><div class="brp-subs">${subs||'<small>No active Sub Skills</small>'}</div>
       <div class="brp-foods">${foods}</div></details>`;
   }
 
   function resultHTML(state,item,open){
     const {run,pending,failed,score}=item;
     if(!Number.isFinite(score?.pr)){
-      const note=pending?'Rating…':!run?'Missing build data for this level. Check the food and sub skill slots.':
+      const note=pending?'Rating…':!run?'Missing build data for this level. Check the ingredient and Sub Skill slots.':
         failed?'Rating unavailable.':
         state.metric==='ingB'&&run.level<30?'Ingredient B unlocks at Lv. 30.':
         'No comparable output for this metric at this level.';
@@ -182,6 +190,7 @@ window.BoxRatingPanel=(()=>{
         <span>${level==='now'?'Now':'Lv. '+level}</span>${level==='now'?'<small>Lv. '+p.level+'</small>':''}<b>${badge(entry)}</b></button>`;
     });
     return `<div class="brp-heading"><h3>Rating</h3>${sprite('dex',id,28)}<b>${esc(zh()&&window.BoxNames?.mon(id)||monName(id))} · Lv. ${lv}</b></div>
+      ${state.projected?'<div class="brp-mode">Fully Upgraded</div>':''}
       ${metricControl(state,run)}
       <div class="brp-levels" role="group" aria-label="PR by level">${tabs.join('')}</div>
       ${conditions(state,item)}
@@ -198,6 +207,7 @@ window.BoxRatingPanel=(()=>{
     const metric=Object.hasOwn(choices,options.metric)?options.metric:
       Object.hasOwn(choices,options.output)?options.output:'regular';
     current={token:String(++serial),index,route,canEvolve,metric,choices,output:options.output||metric,expanded:true,
+      projected:typeof options.projected==='function'?options.projected:null,
       level:levels().includes(String(options.level))?String(options.level):'now',
       final:!!options.final,mew:options.mew||'saved',keepRibbon:!!options.keepRibbon};
     owners.set(p,current.token);

@@ -72,7 +72,7 @@ function fixture(id,extra={},phone=false){
    }
  };
  function click(action,attrs={}){
-   const button={dataset:{bd:action,...attrs},closest:q=>q==='[data-bd-index]'?modal:null,
+   const button={dataset:{bd:action,...attrs},getAttribute:()=>null,closest:q=>q==='[data-bd-index]'?modal:null,
      setAttribute(k,v){modal.lastAttribute=[k,v]}};
    return events.click({target:{closest:()=>button}});
  }
@@ -148,7 +148,7 @@ test('card rating can be undone or reset to Auto independently of other pending 
 
 test('editing Mew keeps its imported skill intact and waits for Update',async()=>{
  const {modal,c,p,writes,click,patch,stages,classes}=fixture('151',{ingredients:[3,6],subSkills:[6,2],mainSkill:13,skillLevel:8});
- assert.match(modal.innerHTML,/美味几率提升 S/);
+ assert.match(modal.innerHTML,/料理成功 S/);
  assert.equal((modal.innerHTML.match(/bd-empty/g)||[]).length,3);
  patch('mainSkill',undefined,{mewChoice:'best'});
  assert.match(modal.innerHTML,/自动/);
@@ -177,7 +177,7 @@ test('food amounts use the exact slot, and uncommitted changes can be discarded 
  const {c,modal,p,patch,writes,click}=fixture('196',{ingredients:[8,13,13]});
  assert.match(modal.innerHTML,/bd-slot" disabled.*?×1/);
  patch('ingredients',2,{ingredients:[8,13,8]});
- assert.match(modal.innerHTML,/Lv\. 60 牛奶 ×4/);
+ assert.match(modal.innerHTML,/Lv\. 60 哞哞鲜奶 ×4/);
  patch('subSkills',2,{subSkills:[6,2,7,18,9]});
  assert.match(modal.innerHTML,/2 处未保存/);
  click('discard');
@@ -478,4 +478,45 @@ test('interior horizontal swipe dismisses once, leaving edge and vertical gestur
  swipe(280,-160,12);
  assert.equal(c.dialog.open,false);
  assert.equal(c.history.backs,1);
+});
+
+
+test('Fully Upgraded skills and locks are separate from the editable Box configuration',async()=>{
+ const {c,p,modal,writes,click,patch}=fixture('25',{level:21,subSkills:[6,12,14,9,null],skillLevel:1});
+ const helper=structuredClone(p);
+ const context=c.BoxUI.detailContext(0);
+ const projected={...p,id:'26',level:50,subSkills:[7,13,15,9,null],mainSkill:2,skillLevel:7};
+ c.BoxUI.detailContext=(_,original)=>original?{...context,rank:undefined,lv:p.level}:
+   {...context,comparison:true,display:projected,lv:50,id:'26',upgraded:true,projected};
+ c.lang='en';
+ c.BoxDetail.open(0);
+ assert.match(modal.innerHTML,/>Ingredients<\/span>/);
+ assert.match(modal.innerHTML,/>Main Skill Seed</);
+ assert.match(modal.innerHTML,/Fully Upgraded/);
+ assert.match(modal.innerHTML,/data-art="26"/);
+ assert.match(modal.innerHTML,/bd-level[^>]*><b>Lv\. 50/);
+ assert.match(modal.innerHTML,/data-bd="original"/);
+ assert.match(modal.innerHTML,/Charge Strength M[^]*Lv\. 7/);
+ assert.match(modal.innerHTML,/Helping Speed M/);
+ assert.equal((modal.innerHTML.match(/bd-locked/g)||[]).length,2);
+ assert.doesNotMatch(modal.innerHTML,/data-field="(?:mainSkill|subSkills)"/);
+ click('original');
+ assert.match(modal.innerHTML,/Helping Speed S/);
+ assert.match(modal.innerHTML,/data-field="subSkills"/);
+ assert.match(modal.innerHTML,/data-field="mainSkill"/);
+ assert.match(modal.innerHTML,/data-art="25"/);
+ assert.match(modal.innerHTML,/bd-level[^>]*><b>Lv\. 21/);
+ assert.equal((modal.innerHTML.match(/bd-locked/g)||[]).length,4);
+ assert.doesNotMatch(modal.innerHTML,/data-bd="original"|bd-rank/);
+ assert.deepEqual(writes,[]);
+ assert.equal(c.BoxDetail.busy(),false);
+ patch('mainSkill',undefined,{skillLevel:2});
+ assert.equal(c.sheet.draft.skillLevel,1);
+ assert.equal(c.sheet.draft.id,p.id);
+ assert.deepEqual([...c.sheet.draft.subSkills],helper.subSkills);
+ assert.doesNotMatch(modal.innerHTML,/Fully Upgraded/);
+ assert.deepEqual(structuredClone(p),helper);
+ await click('save');
+ assert.equal(writes.length,1);
+ assert.deepEqual(structuredClone(writes[0]),{...helper,skillLevel:2});
 });

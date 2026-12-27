@@ -90,7 +90,7 @@ window.IngredientBag=(()=>{
    if(!panel.isConnected)tools.after(panel);
    if(entering)panel.open=lastRoute==='#ingredients/bag'||isEditing();
    find('summary b').textContent=t('食材背包','Ingredient Bag');
-   find('.cx-bag-head p').textContent=t('留空表示未知，0 表示没有库存。配队模拟的初始库存仍为 0。','Blank means unknown. Enter 0 for none. Team simulations start with zero stock.');
+   find('.cx-bag-head p').textContent=t('未知库存留空','Leave unknown counts blank');
    filter();totals();
  }
  panel.addEventListener('input',e=>{

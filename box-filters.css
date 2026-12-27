@@ -19,7 +19,7 @@
 .bf-chips .bf-pair img{width:21px;height:21px}
 .bf-chips button svg{color:#5079b6}
 .bf-tabs{align-items:stretch;min-height:44px;gap:5px;padding:0 12px;border-bottom:1px solid var(--bf-line)}
-.bf-tabs button{flex:1;position:relative;color:var(--bf-muted);text-align:center;font-weight:800}
+.bf-tabs button{flex:1 1 auto;position:relative;color:var(--bf-muted);text-align:center;font-weight:800}
 .bf-tabs button[aria-pressed=true]{color:var(--bf-blue);box-shadow:inset 0 -3px #3868b3}
 .bf-tabs .bf-dot[aria-pressed=false]::after{content:'';position:absolute;top:6px;right:4px;width:6px;height:6px;border-radius:50%;background:#4373bd}
 .bf-section{min-height:26px;margin:0 0 10px}
@@ -67,6 +67,7 @@
 .bf-berry small{font-size:14px;font-weight:800}
 .bf-pair{gap:4px}
 .bf-ingredient{grid-template-columns:repeat(4,minmax(0,1fr))}
+.bf-ingredient button>span{max-width:100%;overflow-wrap:anywhere;line-height:1.18;text-wrap:balance}
 .bf-ingredient button{flex-direction:column;gap:2px;font-size:12.5px;min-height:70px}
 .bf-ingredient small{font-size:12px}
 .bf-ingredient button[aria-pressed=true],.bf-berry button[aria-pressed=true]{border-color:#4978bc;box-shadow:inset 0 0 0 1px #4978bc}
@@ -89,11 +90,12 @@
 }
 @media(max-width:380px){
  #cx-sheet.bf-sheet{--bf-pad:13px}
- .bf-tabs{padding:0 7px;gap:2px;font-size:13px}
+ .bf-tabs{padding:0 7px;gap:2px;font-size:clamp(11px,3.4vw,13px)}
  .bf-tabs .bf-dot[aria-pressed=false]::after{right:1px}
  .bf-grid,.bf-toggle,.bf-berry button,.bf-preview{gap:5px}
  .bf-preview img,.bf-preview b{height:31px;width:31px;min-width:0}
  .bf-ingredient button,.bf-sheet .bf-note{font-size:12px}
+ .bf-ingredient button{padding-inline:1px;letter-spacing:-.025em}
  .bf-groups button{padding:0 9px}
 }
 @media(max-height:550px){

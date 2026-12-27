@@ -14,6 +14,7 @@
 .brp img,.brp svg{flex:none;object-fit:contain}
 .brp-notes,.brp-condition{font-size:.76rem;line-height:1.36;font-weight:680;color:#536b89}
 .brp-notes{margin-top:7px}
+.brp-mode{width:fit-content;margin-bottom:7px;color:#30569b;border-radius:6px;background:#e1ebfc;font-size:.77rem;padding:3px 8px}
 .brp-controls label,.brp-controls button{background:#fff;border:1px solid #ceddf0;border-radius:11px;
   padding:0 9px;min-height:40px;font-size:.82rem;font-weight:800;color:#395480}
 .brp-controls label{position:relative;flex:1}
@@ -63,6 +64,9 @@
 .brp-foods{grid-template-columns:repeat(auto-fit,minmax(80px,1fr))}
 .brp-foods>span{gap:4px;overflow-wrap:anywhere}
 @container (max-width:365px){
+  .brp-controls{flex-wrap:wrap}
+  .brp-controls label{flex-basis:100%}
+  .brp-controls button{flex:1;justify-content:center}
   .brp-levels{grid-template-columns:repeat(4,minmax(0,1fr))}
 
   .brp-levels button small{display:inline}

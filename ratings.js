@@ -146,7 +146,7 @@ window.Ratings=(()=>{
      ${button('compact','Compact view','M3 4h18v6H3zM3 14h18v6H3zM9 4v6m0 4v6')}
    </div>`;
  }
- const targets={any:'All targets',total:'Berries · Strength',skill:'Skills · Skill count',ingA:'Ingredients · A',ingB:'Ingredients · B',manual:'Choose manually'};
+ const targets={any:'All targets',total:'Berries · Total Strength',skill:'Skills · Main Skill Triggers',ingA:'Ingredients · A',ingB:'Ingredients · B',manual:'Choose manually'};
  function controls(){
    const top=`<div class="pr-controls">${csvRowCount?quickLevels():''}${layouts()}`;
    if(!preview())return top+'</div>';
@@ -177,7 +177,7 @@ window.Ratings=(()=>{
  }
  function hint(p,item){
    const {metric}=item;
-   const short={total:'Total Strength',skill:'Skill count',ingA:'Count A',ingB:'Count B',manual:'Choose manually'};
+   const short={total:'Total Strength',skill:'Main Skill Triggers',ingA:'Ingredient A',ingB:'Ingredient B',manual:'Choose manually'};
    return `<span class="pr-target" title="Not rated">${metricIcon(p,metric)}<span>${short[metric]||metricName[metric]}</span>${metric==='manual'?'':' · —'}</span>`;
  }
  function ratingCard(p,item){
@@ -246,8 +246,8 @@ window.Ratings=(()=>{
      <div class="pr-rules">
        ${line('total','Berries · Total Strength','Compare with and without Favorite Berry.')}
        ${line('skill','Skills · Expected skill count',finalData?'Final form · Lv. 50 and 70 · Main Skill MAX':'Also compare Total Strength with and without Favorite Berry.')}
-       ${line('ingA','Ingredients · Ingredient Count A','Same food in slots 1 and 2 · AAA / AAB')}
-       ${line('ingB','Ingredients · Ingredient Count B','Different foods in slots 1 and 2 · ABB / ABA / ABC')}
+       ${line('ingA','Ingredients · Ingredient Count A','Same ingredient in slots 1 and 2 · AAA / AAB')}
+       ${line('ingB','Ingredients · Ingredient Count B','Different ingredients in slots 1 and 2 · ABB / ABA / ABC')}
        ${line('manual','Choose manually','All specialty, unknown specialty or missing slots')}
      </div>
      ${maxData?'<p>At Lv. 50 and 70, use More filters to switch Berries between Main Skill MAX, Final Evolution · MAX and the original Box skill level. The arrow marks an evolved preview. Lv. 60 keeps the original ratings.</p>':''}
@@ -497,12 +497,12 @@ window.Ratings=(()=>{
  'By specialty':'按专长','Rating guide':'评分规则','Primary target':'主指标','Card view':'卡片视图','Compact view':'紧凑视图','Box layout':'Box 视图',
  'All builds':'全部配置','All targets':'全部主指标','Choose manually':'手动选择','Unrated only':'仅看未评分','Saved rating settings':'评分设置',
  'Pick a group to filter the full Box by its primary target.':'点选一组，按主指标筛选整个 Box。',
- 'Compare with and without Favorite Berry.':'比较开启和关闭 Favorite Berry 时的表现。',
- 'Also compare Total Strength with and without Favorite Berry.':'再用 Total Strength 比较开启和关闭 Favorite Berry 时的表现。',
- 'Same food in slots 1 and 2 · AAA / AAB':'前两槽食材相同 · AAA / AAB',
- 'Different foods in slots 1 and 2 · ABB / ABA / ABC':'前两槽食材不同 · ABB / ABA / ABC',
- 'All specialty, unknown specialty or missing slots':'专长为 All、专长未知或食材槽位不完整',
- 'Berries · Main Skill':'Berries · Main Skill','Berries · Box Main Skill':'Berries · Box 原技能等级',
+ 'Compare with and without Favorite Berry.':'比较是否为偏好树果时的表现。',
+ 'Also compare Total Strength with and without Favorite Berry.':'也可比较是否为偏好树果时的总能量。',
+ 'Same ingredient in slots 1 and 2 · AAA / AAB':'前两槽食材相同 · AAA / AAB',
+ 'Different ingredients in slots 1 and 2 · ABB / ABA / ABC':'前两槽食材不同 · ABB / ABA / ABC',
+ 'All specialty, unknown specialty or missing slots':'专长为「全部」、专长未知或食材槽位不完整',
+ 'Berries · Main Skill':'树果 · 主技能','Berries · Box Main Skill':'树果 · Box 主技能等级',
  'Skills + Ingredients':'技能与食材专长','Skills + Ingredients · Final':'技能与食材专长 · 最终进化','Skills + Ingredients · Box':'技能与食材专长 · Box 原评分',
  'Skills and Ingredients use final forms. In More filters, choose Skills + Ingredients · Box for the original ratings.':'技能与食材专长默认显示最终进化形态。在「更多筛选」选择「技能与食材专长 · Box 原评分」可查看历史实测。',
  'Total Strength and Favorite Berry are available for selected builds and levels.':'部分个体和等级另有总能量与偏好树果评分。',
@@ -511,18 +511,18 @@ window.Ratings=(()=>{
  'Box ratings use the saved Main Skill level.':'Box 历史评分沿用存档时的主技能等级。',
  'Final form · Lv. 50 and 70 · Main Skill MAX':'最终形态 · Lv. 50 和 70 · 主技能满级',
  'Final form · Lv. 50 and 60 · No extra seeds':'最终形态 · Lv. 50 和 60 · 不额外投入种子',
- 'Expected skill count':'预计技能触发次数','Ingredient Count A':'食材 A 数量','Ingredient Count B':'食材 B 数量','Ingredient Count C':'食材 C 数量',
- 'Total Strength':'总能量','Total strength':'总能量','Skill count':'技能次数','Count A':'食材 A','Count B':'食材 B','Count C':'食材 C',
- 'Skills · Skill count':'技能专长 · 技能次数','Berries · Strength':'树果专长 · 能量','Ingredients · A':'食材专长 · A','Ingredients · B':'食材专长 · B',
- 'Skills · Expected skill count':'技能专长 · 预计技能触发次数','Berries · Total Strength':'树果专长 · 总能量',
+ 'Expected skill count':'预计主技能发动次数','Ingredient Count A':'食材 A 数量','Ingredient Count B':'食材 B 数量','Ingredient Count C':'食材 C 数量',
+ 'Total Strength':'总能量','Total strength':'总能量','Main Skill Triggers':'主技能发动次数','Ingredient A':'食材 A','Ingredient B':'食材 B','Ingredient C':'食材 C',
+ 'Skills · Main Skill Triggers':'技能专长 · 主技能发动次数','Ingredients · A':'食材专长 · A','Ingredients · B':'食材专长 · B',
+ 'Skills · Expected skill count':'技能专长 · 预计主技能发动次数','Berries · Total Strength':'树果专长 · 总能量',
  'Ingredients · Ingredient Count A':'食材专长 · 食材 A 数量','Ingredients · Ingredient Count B':'食材专长 · 食材 B 数量',
  'Final Evolution · MAX':'最终进化 · MAX',
  'At Lv. 50 and 70, use More filters to switch Berries between Main Skill MAX, Final Evolution · MAX and the original Box skill level. The arrow marks an evolved preview. Lv. 60 keeps the original ratings.':'Lv. 50 和 70 可在「更多筛选」为 Berries 选择 Main Skill MAX、最终进化 · MAX 或 Box 原技能等级。箭头表示进化预览。Lv. 60 沿用原评分。',
- 'For ABA, consider A again at Lv. 60. Skip Ingredient Count C by default.':'ABA 在 Lv. 60 后可补看 A。默认不评 Ingredient Count C。',
+ 'For ABA, consider A again at Lv. 60. Skip Ingredient Count C by default.':'ABA 在 Lv. 60 后可补看食材 A。默认不评食材 C 的数量。',
  'At Lv. 60, A returns in slot 3. Check A too if you need this ingredient.':'Lv. 60 第三槽又会产出 A。若需要这种食材，可以补看 A。',
- 'Only Total Strength uses Favorite Berry. By specialty shows the primary target under regular conditions. A dash means no saved PR for that target.':'只有 Total Strength 比较 Favorite Berry。按专长显示常规条件下的主指标。横线表示该指标暂无实测 PR。',
+ 'Only Total Strength uses Favorite Berry. By specialty shows the primary target under regular conditions. A dash means no saved PR for that target.':'仅总能量比较有无偏好树果加成。按专长显示常规条件下的主指标。横线表示该指标暂无实测 PR。',
  'Past results for other metrics stay available in the metric menu and the full CSV.':'其他指标的历史评分保留在指标菜单和完整 CSV 里。',
- 'Export all ratings (.csv)':'导出全部评分 (.csv)','Reset filters':'重置筛选','More filters':'更多筛选','Build':'配置','Minimum PR':'最低 PR','Any PR':'不限 PR','BFS active':'已解锁 BFS','Skill swap tested':'已测替换技能','Measured only':'仅看有评分','Output ↓':'产出 ↓','Species peak ↓':'同种族巅峰 ↓','% of peak ↓':'达成率 ↓','Δ PR · Favorite ↓':'Δ PR · 偏好 ↓','Δ Strength · Favorite ↓':'Δ 能量 · 偏好 ↓','BFS advantage ↓':'BFS 优势 ↓','Favorite effect':'偏好增益','Favorite Δ PR':'偏好 Δ PR','BFS advantage':'BFS 优势','Metric':'指标','rated':'已有 PR','rows':'行','No island':'无岛屿加成','Per day':'每日','Level':'等级','Box build':'Box 配置','Candy & Seeds':'Candy 与 Seed',
+ 'Export all ratings (.csv)':'导出全部评分 (.csv)','Reset filters':'重置筛选','More filters':'更多筛选','Build':'配置','Minimum PR':'最低 PR','Any PR':'不限 PR','BFS active':'已解锁 BFS','Skill swap tested':'已测替换技能','Measured only':'仅看有评分','Output ↓':'产出 ↓','Species peak ↓':'同种族巅峰 ↓','% of peak ↓':'达成率 ↓','Δ PR · Favorite ↓':'Δ PR · 偏好 ↓','Δ Strength · Favorite ↓':'Δ 能量 · 偏好 ↓','BFS advantage ↓':'BFS 优势 ↓','Favorite effect':'偏好增益','Favorite Δ PR':'偏好 Δ PR','BFS advantage':'BFS 优势','Metric':'指标','rated':'已有 PR','rows':'行','No island':'无岛屿加成','Per day':'每日','Level':'等级','Box build':'Box 配置','Candy & Seeds':'糖果与技能种子',
  'PR is a percentile within the species. A PR of 95 does not mean 95% of peak output.':'PR 是同种族内的百分位。PR 95 和达到巅峰产出的 95% 是两个不同的概念。'
  });
  window.applyPrivateRatings=install;

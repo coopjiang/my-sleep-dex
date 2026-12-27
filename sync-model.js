@@ -9,7 +9,9 @@ window.SyncModel=(()=>{
     checkedAt=revision=uploaded=0;
   }
   function computed(id){
-    if(remote?.entries.has(id))return false;
+    // A projected upgrade is only a comparison. It must not light up
+    // "Changes pending" unless it also rates a real build in this Box.
+    if(remote&&(remote.entries.has(id)||!remote.runs.has(id)))return false;
     revision++;
     return true;
   }

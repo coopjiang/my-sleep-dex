@@ -36,6 +36,7 @@ dialog.bp-picker::backdrop{background:#1b325064;backdrop-filter:blur(3px)}
 .bp-live{min-height:40px;border-radius:11px;background:#edf4ff;color:#31599b;justify-content:space-between;gap:7px;padding:9px 11px;font-size:13px;margin-top:14px}
 .bp-live b{white-space:nowrap}
 .bp-live span{gap:5px;font-weight:820;text-align:right;justify-content:flex-end}
+.bp-live>span{flex-wrap:wrap;row-gap:2px}
 .bp-live del{font-size:12px;font-weight:650;color:#60769a}
 .bp-group{margin-top:12px}
 .bp-group:last-child{margin-bottom:14px}
@@ -82,6 +83,9 @@ dialog.bp-picker::backdrop{background:#1b325064;backdrop-filter:blur(3px)}
 .bp-matrix{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:12px 0}
 .bp-matrix button,.bp-matrix span{min-height:44px;display:flex;align-items:center;justify-content:center;font-size:clamp(11px,2.92vw,13px);letter-spacing:-.02em}
 .bp-matrix span{min-height:31px;gap:2px;font-size:12px;color:#516989}
+.bp-matrix span img{background:#54739c;border-radius:6px;padding:2px}
+.bp-matrix .bp-rise img{background:#bd4656}
+.bp-matrix .bp-fall img{background:#477ac0}
 .bp-matrix button{background:#f2f6fb;border-radius:9px;overflow-wrap:anywhere}
 .bp-matrix button:disabled{opacity:.42}
 .bp-matrix .bp-neutral:not([aria-pressed=true]){color:#667e9d;background:#fafbfd}
@@ -176,8 +180,7 @@ dialog.bp-picker::backdrop{background:#1b325064;backdrop-filter:blur(3px)}
   .bp-daily{font-size:13px}
   .bp-picker .bp-item{font-size:13px;gap:7px}
   .bp-matrix button{font-size:10.5px;letter-spacing:-.035em}
-  .bp-matrix span{flex-direction:column;font-size:10px}
-  .bp-live span{flex-wrap:wrap;row-gap:2px}
+  .bp-matrix span{font-size:10px}
   .bp-picker .bp-option{font-size:11.5px}
 }
 @media (max-height:530px){

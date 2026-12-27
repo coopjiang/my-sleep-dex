@@ -283,7 +283,7 @@ test('Halloween forms and distinct builds stay separate, including Mint search i
   assert.equal(ratings.entry({...minted,mint:false}).row,undefined);
   for(const lang of ['en','zh']){
     vm.runInContext("lang='"+lang+"'",ctx);
-    assert.equal(ctx.tr('Neutralizing Mint'),lang==='zh'?'性格薄荷':'Neutralizing Mint');
+    assert.equal(ctx.tr('Neutralizing Mint'),lang==='zh'?'净白薄荷':'Neutralizing Mint');
     for(const layout of ['cards','compact']){
       press('layout',layout);
       list.forEach((p,i)=>{
@@ -572,7 +572,7 @@ test('Box opens and resets to actual forms, saved levels and newest registration
  const initial=()=>{
    assert.match(ctx.tools.innerHTML,/data-cx="level" data-v="now"[^>]*aria-pressed="true"/);
    assert.match(ctx.tools.innerHTML,/data-cx="form" data-v="base"[^>]*aria-pressed="true"/);
-   assert.match(ctx.tools.innerHTML,/Sort by · Date registered/);
+   assert.match(ctx.tools.innerHTML,/Sort by · Date Met/);
    const {id,lv}=ctx.BoxUI.detailContext(3);
    assert.equal(id,electric.id);
    assert.equal(lv,electric.level);
@@ -688,9 +688,9 @@ test('Box nature icons and accessible descriptions follow the saved helper in bo
  vm.runInContext("lang='zh'",ctx);
  press('layout','list');
  assert.doesNotMatch(view(),/>性格</);
- assert.match(effects(0),/帮忙速度提升 · 食材发现率降低/);
+ assert.match(effects(0),/帮手速度提升 · 食材发现率降低/);
  press('effects','0');
- assert.match(sheet.innerHTML,/Adamant.*帮忙速度提升.*食材发现率降低/);
+ assert.match(sheet.innerHTML,/Adamant.*帮手速度提升.*食材发现率降低/);
 });
 test('Combined berry selector, projected Dex order and archive lock',()=>{
  const {ctx,press,view,sheet,ids,groups}=comparisonRoster();
@@ -731,7 +731,7 @@ test('Box cards separate filtered output rank from measured PR in both layouts',
   assert.equal(ranked.size,5);
   for(const [i,html] of ranked){
    assert.match(html,/class="cx-number"[^>]*><span class="cx-rank" data-rank="(\d+)">#\1<\/span>/);
-   if(i===3)assert.match(html,/Species PR · Regular total.*aria-label="PR 43"/);
+   if(i===3)assert.match(html,/Species PR · Total Strength \(Regular\).*aria-label="PR 43"/);
    assert.match(html,/class="cx-family".*<small>Lv\. 50<\/small>/);
   }
   // Without a model, a saved skill or ingredient PR cannot fill the energy ring.
@@ -834,6 +834,113 @@ test('Box fills missing PR by form and level, keeping family art, observations a
  press('level','50');
  press('form','full');
  assert.match(view(),/class="cx-ring".*aria-label="PR 43"/);
+});
+
+function upgradeRoster(p){
+ const r=roster(),{ctx}=r;
+ Object.assign(ctx,{DEX,setTimeout,clearTimeout});
+ ctx.BoxStore.live.pokemon=[p];
+ for(const file of ['rating-plan','dex-mew','dex-skill-output','dex-pickers','box-output-data','box-output','box-ranks','box-pool','box-percentiles','box-rating-panel']){
+   vm.runInContext(read(file+'.js'),ctx);
+ }
+ ctx.toolbar();
+ return {...r,detail:()=>ctx.BoxUI.detailContext(0)};
+}
+
+test('Box Form, Fully Evolved and Fully Upgraded compare at the same level without changing the saved build',()=>{
+ const p=helper(1,'8',{nature:'Adamant',level:23,skillLevel:3,subSkills:[11,6,9,10,14],ribbon:2});
+ const {ctx,press,view,detail}=upgradeRoster(p);
+ const before=JSON.stringify(ctx.BoxStore.live),csv=ctx.Ratings.csv();
+ function active(mode){
+   const controls=ctx.tools.innerHTML;
+   const options=Array.from(controls.matchAll(/data-cx="form" data-v="(\w+)"[^>]*aria-pressed="(true|false)"/g));
+   assert.deepEqual(options.map(m=>m[1]),['base','full','upgraded']);
+   assert.deepEqual(options.filter(m=>m[2]==='true').map(m=>m[1]),[mode]);
+   assert.equal((controls.match(/data-cx="compare"/g)||[]).length,1);
+ }
+ active('base');
+ assert.equal(detail().id,'8');
+ assert.equal(detail().lv,23);
+ press('level','50');press('form','full');
+ active('full');
+ const evolved=detail().run;
+ assert.equal(evolved.id,'9');
+ assert.equal(evolved.naturalSkillLevel,4);
+ assert.equal(evolved.omitRibbon,true);
+ press('form','upgraded');
+ active('upgraded');
+ const {run,projected}=detail();
+ assert.equal(run.level,50);
+ assert.equal(projected.id,'9');
+ assert.equal(projected.skillLevel,7);
+ assert.match(view(),/<em class="cx-gold">Lv\. 7<\/em>/);
+ // The locked Lv. 70 Inventory Up M blocks S → M. Skill Level Up S → M
+ // must not reduce the evolution history inferred from the saved Lv. 23.
+ assert.deepEqual([...projected.subSkills],[18,7,9,10,14]);
+ assert.equal(run.naturalSkillLevel,5);
+ assert.equal(run.omitRibbon,true);
+ assert.equal(detail().display.level,50);
+ assert.equal(detail().display.id,'9');
+ assert.equal(detail().display.ribbon,0);
+ assert.equal(detail().display.skillLevel,7);
+ const actual=ctx.BoxUI.detailContext(0,true);
+ assert.equal(actual.id,'8');
+ assert.equal(actual.lv,23);
+ assert.equal(actual.run.ribbon,2);
+ assert.equal(actual.projected,undefined);
+ assert.equal(actual.rank,undefined);
+ assert.equal(detail().run,run);
+ assert.ok(run.regular>evolved.regular);
+ assert.equal(ctx.BoxUI.selectedRun(p),evolved);
+ press('level','70');
+ assert.deepEqual([...detail().projected.subSkills],[18,7,10,19,14]);
+ press('level','80');
+ assert.deepEqual([...detail().projected.subSkills],[18,7,10,19,15]);
+ press('level','50');press('form','full');
+ assert.equal(detail().run,evolved);
+ assert.equal(detail().projected,undefined);
+ press('form','base');
+ active('base');
+ assert.equal(detail().id,'8');
+ assert.equal(detail().lv,50);
+ assert.equal(JSON.stringify(ctx.BoxStore.live),before);
+ assert.equal(ctx.Ratings.csv(),csv);
+});
+
+test('Fully Upgraded keeps empty slots and shares projected output and PR across the card, picker and growth panel',()=>{
+ const p=helper(1,'25',{level:25,subSkills:[null,6,12,null,14],ratingKey:'regular'});
+ const {ctx,press,view,detail}=upgradeRoster(p);
+ const before=JSON.stringify(ctx.BoxStore.live);
+ press('form','full');
+ const ordinary=detail().run;
+ assert.ok(ctx.BoxPercentiles.prime(ordinary,ctx.BoxPool.rate(ordinary)));
+ const ordinaryPR=detail().pr;
+ press('form','upgraded');
+ const {run,projected}=detail();
+ assert.deepEqual([...projected.subSkills],[null,7,12,null,14]);
+ assert.equal(run.activeSubSkills,2);
+ assert.notEqual(run.regular,ordinary.regular);
+ assert.equal(detail().pr,undefined);
+ const stats=ctx.BoxPool.rate(run);
+ assert.ok(ctx.BoxPercentiles.prime(run,stats));
+ const pr=stats.regular.pr;
+ const ring=html=>Number(html.match(/aria-label="PR (\d+)"/)?.[1]);
+ assert.equal(detail().pr,pr);
+ assert.equal(ring(view()),pr);
+ assert.match(view(),/img\/subSkill\/7\.webp/);
+ assert.equal(ring(ctx.BoxUI.ratingDetail(0)),pr);
+ assert.equal(ctx.BoxUI.ratingPreview(p,0).pr,pr);
+ const option=ctx.BoxUI.ratingOptions(p,0).groups.flatMap(g=>g.rows).find(row=>row.key==='regular');
+ assert.equal(option.pr,pr);
+ assert.equal(option.value,detail().value);
+ press('project','regular');
+ assert.equal(detail().rank,1);
+ assert.equal(detail().pr,pr);
+ assert.equal(detail().run.regular,stats.regular.value);
+ press('form','full');
+ assert.equal(detail().pr,ordinaryPR);
+ assert.match(view(),/img\/subSkill\/6\.webp/);
+ assert.equal(JSON.stringify(ctx.BoxStore.live),before);
 });
 
 test('Ranking card, value, and detail select the ranked metric, then restore the ordinary Box filter',()=>{

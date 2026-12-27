@@ -14,12 +14,12 @@ window.BoxFilters=(()=>{
    const label=t(DexPickers.skillAlias(k),Production.skills[id]);
    return label+(form?' · '+(lang==='zh'&&window.BoxNames?.mon(form)||monName(form)):'');
  };
- const titles=()=>({quick:t('常用','Quick'),skills:t('主技能','Skills'),berry:t('树果','Berries'),ingredient:t('食材','Food'),more:t('更多','More')});
+ const titles=()=>({quick:t('常用','Quick'),skills:t('主技能','Main Skills'),berry:t('树果','Berries'),ingredient:t('食材','Ingredients'),more:t('更多','More')});
  const status=()=>({any:t('不限','Any'),rated:t('有评分','Rated'),missing:t('无评分','Unrated')});
- const targets=()=>({any:t('不限','Any'),total:t('树果 · 总能量','Berries · strength'),skill:t('技能 · 触发次数','Skills · triggers'),ingA:t('食材 A','Ingredient A'),ingB:t('食材 B','Ingredient B'),manual:t('手动选择','Manual')});
+ const targets=()=>({any:t('不限','Any'),total:t('树果 · 总能量','Total Strength'),skill:t('主技能发动次数','Main Skill Triggers'),ingA:t('食材 A','Ingredient A'),ingB:t('食材 B','Ingredient B'),manual:t('手动选择','Manual')});
  const bfs=()=>t('已解锁树果数量 S','Berry Finding S active');
  const shiny=()=>t('仅看异色','Shiny only');
- const swap=()=>t('有换技对照','Skill swap tested');
+ const swap=()=>t('有换技对照','Main Skill swap tested');
  const levels=[0,80,90,95,98];
  let session,draft,tab,group,query;
  const active=()=>!!session&&sheet.open&&sheet.classList.contains('bf-sheet');
@@ -72,7 +72,7 @@ window.BoxFilters=(()=>{
  }
  function grid(){
    const selected=draft[tab]!=='any';
-   const title=tab==='berry'?t('树果与属性','Berry & type'):t('携带食材','Ingredient slots');
+   const title=tab==='berry'?t('树果与属性','Berry & Type'):t('携带食材','Ingredient slots');
    const items=tab==='berry'?Object.keys(BOX_ART.berry).map(id=>button(tab,id,pair(id)+counter(id),draft.berry===id,berryLabel(id))):
      food.map(({id,name})=>button(tab,id,img('food',id,27)+'<span>'+DexPickers.shortFood(id)+'</span>'+counter(id),draft.ingredient===String(id),DexPickers.foodLabel(id,lang)));
    return section(title,selected?t('已选 1 项','1 selected'):t('不限','Any'))+
@@ -92,11 +92,11 @@ window.BoxFilters=(()=>{
      return button('skill',k,Visual.skill(+k.split('-')[0],24)+`<span>${bookText(skillName(k))}</span>`+counter(k)+
        `<i aria-hidden="true">${on?icon('check',15):''}</i>`,on);
    });
-   return section(groups()[group],t('匹配任一已选技能','Match any selected skill'))+
-     (items.join('')||`<p class="bf-note">${t('没有匹配的技能','No matching skills')}</p>`);
+   return section(groups()[group],t('匹配任一已选主技能','Match any selected Main Skill'))+
+     (items.join('')||`<p class="bf-note">${t('没有匹配的主技能','No matching Main Skills')}</p>`);
  }
  function skills(){
-   const prompt=t('搜索技能名称或效果','Find a skill or effect');
+   const prompt=t('搜索主技能名称或效果','Find a Main Skill or effect');
    return `<label class="bf-search">${icon('search',18)}<input id="bf-search" type="search" autocomplete="off" spellcheck="false" value="${bookText(query)}" placeholder="${prompt}" aria-label="${prompt}"></label>
      <div class="bf-groups">${Object.entries(groups()).map(([k,name])=>button('group',k,name,group===k)).join('')}</div>
      <div class="bf-skills">${skillList()}</div>`;

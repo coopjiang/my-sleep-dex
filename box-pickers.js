@@ -92,7 +92,7 @@ window.BoxPickers=(()=>{
      return `<button type="button" data-bp="day" data-value="${id}" aria-label="${id}" ${selected(id===data.registeredOn)}
        ${id===today?'aria-current="date"':''} class="${id===draft.registeredOn?'bp-old':''}"><b>${i+1}</b></button>`;
    }).join('');
-   return live(t('登记日期','Registered'),diff(blank(draft.registeredOn),blank(data.registeredOn)))+header+
+   return live(t('相遇的日子','Date Met'),diff(blank(draft.registeredOn),blank(data.registeredOn)))+header+
      `<div class="bp-days">${weekdays}${'<i></i>'.repeat(firstDay)}${buttons}</div>
       <div class="bp-tools"><button type="button" data-bp="clear">${t('清除日期','Clear date')}</button>
        <button type="button" data-bp="today">${t('今天','Today')}</button></div>`;
@@ -100,13 +100,15 @@ window.BoxPickers=(()=>{
 
  function nature({data}){
    const axes=['speed','mood','ingredient','mainSkill','exp'];
-   const short=t(['速度','活力','食材','技能','经验'],['Speed','Energy','Food','Skill','EXP']);
-   const full=t(['帮忙速度','活力回复','食材发现率','主技能发动几率','经验获得量'],
-     ['Speed of help','Energy recovery','Ingredients','Skill chance','EXP gains']);
+   const full=t(['帮手速度','活力回复量','食材发现率','主技能发动几率','EXP获得量'],
+     ['Speed of help','Energy recovery','Ingredient finding','Main skill chance','EXP gains']);
    const name=n=>t(BoxNames.nature(n),n);
-   const label=effects=>effects?.up?`${full[axes.indexOf(effects.up)]} <i class="bp-up">▲▲</i> ${full[axes.indexOf(effects.down)]} <i class="bp-down">▼▼</i>`:
-     effects?t('无加减','Neutral'):t('未知','Unknown');
-   const header=short.map(s=>`<span><i class="bp-down">▼</i>${s}</span>`).join('');
+   const label=effects=>effects?.up?`<span>${full[axes.indexOf(effects.up)]} <i class="bp-up">▲▲</i></span><span>${full[axes.indexOf(effects.down)]} <i class="bp-down">▼▼</i></span>`:
+     effects?t('没有性格带来的特色','This nature has no effect'):t('未知','Unknown');
+   const axis=(i,up)=>`<span title="${full[i]}" class="${up?'bp-rise':'bp-fall'}">
+     <img src="img/specialty/${axes[i]}.webp" width="20" height="20" alt="${full[i]}">
+     <i class="${up?'bp-up':'bp-down'}">${up?'▲':'▼'}</i></span>`;
+   const header=axes.map((_,i)=>axis(i,false)).join('');
    const neutral=['Hardy','Docile','Bashful','Quirky','Serious'];
    const restricted=['849','8001'].includes(data.id);
    const cells=axes.map((up,i)=>{
@@ -116,14 +118,14 @@ window.BoxPickers=(()=>{
          return e.up===up&&e.down===down;
        });
        const disabled=restricted&&RatingPlan.finalId({id:'848',nature:n})!==data.id;
-       const text=name(n),desc=i===j?t('无加减','Neutral'):`${full[i]} ↑ ${full[j]} ↓`;
+       const text=name(n),desc=i===j?t('没有性格带来的特色','This nature has no effect'):`${full[i]} ↑ ${full[j]} ↓`;
        return `<button type="button" data-bp="nature" data-value="${n}" aria-label="${text} · ${desc}" ${selected(data.nature===n)} ${disabled?'disabled':''} class="${i===j?'bp-neutral':''}">${text}</button>`;
      }).join('');
-     return `<span><i class="bp-up">▲</i>${short[i]}</span>${row}`;
+     return axis(i,true)+row;
    }).join('');
    return `${live(name(data.nature),label(Production.natureEffects(data)))}
      <div class="bp-matrix"><span></span>${header}${cells}</div>
-     <button type="button" class="bp-mint" data-bp="mint" role="switch" aria-checked="${!!data.mint}">${image('specialty','mint',22)}${t('已使用性格薄荷','Neutralizing Mint used')}<i></i></button>`;
+     <button type="button" class="bp-mint" data-bp="mint" role="switch" aria-checked="${!!data.mint}">${image('specialty','mint',22)}${t('已使用净白薄荷','Neutralizing Mint used')}<i></i></button>`;
  }
 
  function ribbons({data}){
@@ -155,7 +157,7 @@ window.BoxPickers=(()=>{
  }
  function skillLevel(data,inline=false){
    const cap=BoxStore.skillCap(data.id),level=data.skillLevel;
-   const label=data.id==='151'?t('多才多艺等级','Versatile level'):t('主技能等级','Main Skill level');
+   const label=data.id==='151'?t('十项全能等级','Versatile level'):t('主技能等级','Main Skill level');
    const step=`<div class="bp-step bp-skill-step" role="group" aria-label="${label}">
      <button type="button" data-bp="skill-less" aria-label="${t('降低一级','Level down')}" ${level<=1?'disabled':''}>${svg('minus',22)}</button>
      <output aria-live="polite" aria-atomic="true">Lv. <b>${level}</b><small> / ${cap}</small></output>
@@ -188,7 +190,7 @@ window.BoxPickers=(()=>{
  }
 
  function ratings(s){
-   const {id,level,override,groups}=BoxUI.ratingOptions(s.data,s.i);
+   const {id,level,override,groups}=BoxUI.ratingOptions(s.data,s.i,s.original);
    const active=s.data.ratingKey??'auto';
    const rows=groups.flatMap(group=>group.rows);
    s.pending=rows.some(row=>row.pending);
@@ -220,10 +222,10 @@ window.BoxPickers=(()=>{
 
  const views={ratingKey:ratings,ingredients:foods,subSkills:skills,registeredOn:calendar,nature,level,mainSkill,ribbon:ribbons,seeds};
  const active=()=>!!document.querySelector('dialog.bp-picker[open]');
- function open({field,slot=0,i,draft,onApply}){
+ function open({field,slot=0,i,draft,onApply,original=false}){
    const host=document.querySelector('#modal .bd-detail');
    if(!host||active()||!Object.hasOwn(views,field))return;
-   const s={draft,field,i,slots:Production.profile(draft.id).slots};
+   const s={draft,field,i,original,slots:Production.profile(draft.id).slots};
    const modal=document.createElement('dialog');
    modal.className='bp-picker';
    modal.dataset.field=field;

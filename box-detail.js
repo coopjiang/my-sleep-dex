@@ -7,10 +7,11 @@ window.BoxDetail=(()=>{
  const displayName=id=>lang==='zh'&&BoxNames.mon(id)||monName(id);
  const specialties={
    Berries:['树果','Berries','berry'],Skills:['技能','Skills','mainSkill'],
-   Ingredients:['食材','Ingredients','ingredient'],All:['全能','All-round','all3']
+   Ingredients:['食材','Ingredients','ingredient'],All:['全部','All','all3']
  };
  const colors=['#d3c9b5','#ffb58a','#83c1fc','#ffcb54','#92d281','#89ddd5','#faad95','#c89eda','#e5bb86','#b0bcff','#ffa2c7','#bdd662','#d1bb9a','#aaa5e3','#96c0f9','#afb1c5','#a7c5ca','#f5b3d4'];
  const paths={
+   reset:'M3 4v6h6M3 10a9 9 0 1 1 2 8',
    trash:'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6',
    up:'M5 15l7-7 7 7', arrow:'M3 12h17m-6-6 6 6-6 6', plus:'M5 12h14M12 5v14',
    calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 2v6m10-6v6M3 11h18M8 15h2m4 0h2',
@@ -53,9 +54,9 @@ window.BoxDetail=(()=>{
    const fields={
      id:t('形态','Form'),ratingKey:t('卡片评分','Card rating'),
      level:t('等级','Level'),shiny:t('异色','Shiny'),ribbon:sleepLabel(),
-     ingredients:t('食材','Food'),subSkills:t('副技能','Sub Skill'),
+     ingredients:t('食材','Ingredients'),subSkills:t('副技能','Sub Skill'),
      mewChoice:t('主技能','Main Skill'),skillLevel:t('主技能等级','Main Skill level'),
-     nature:t('性格','Nature'),mint:t('性格薄荷','Neutralizing Mint'),registeredOn:t('相遇的日子','Date Met'),
+     nature:t('性格','Nature'),mint:t('净白薄荷','Neutralizing Mint'),registeredOn:t('相遇的日子','Date Met'),
      exp:t('经验','EXP'),timesEvolved:t('进化次数','Times evolved'),mainSeeds:t('主技能种子','Main Skill Seeds'),subSeeds:t('副技能种子','Sub Skill Seeds')
    };
    const list=[];
@@ -144,7 +145,7 @@ window.BoxDetail=(()=>{
      field==='mainSkill'?['skillLevel','mewChoice'].includes(c.field):c.field===field&&c.slot===slot);
    return dirty?' bd-dirty':'';
  }
- const edit=(field,slot)=>`data-bd="field" data-field="${field}"${slot==null?'':' data-slot="'+slot+'"'} aria-haspopup="dialog"`;
+ const edit=(field,slot)=>session.comparing&&field!=='registeredOn'?'disabled':`data-bd="field" data-field="${field}"${slot==null?'':' data-slot="'+slot+'"'} aria-haspopup="dialog"`;
  // A single target is a direct draft edit. A split route first opens the
  // branch list. Reversing the last step restores any capped skill exactly.
  function formFields({id,type,berry,mainSkill,skillLevel,timesEvolved}){
@@ -205,9 +206,10 @@ window.BoxDetail=(()=>{
      `<button class="bd-candy" aria-haspopup="dialog" data-box="family" data-i="${idx}" aria-label="${label} ${count??''}">${amount}${mark('next',12)}</button>`;
    const spec=Production.specialty(p.id),[zh,en,img]=specialties[spec];
    return `<div class="bd-hero">
-     <div class="bd-art">${image('type',p.type,144)}${Visual.full(p.id,p.shiny,'bd-sprite',true)}${formControls(p)}</div>
+     <div class="bd-art">${image('type',p.type,144)}${Visual.full(p.id,p.shiny,'bd-sprite',true)}${session.comparing?'':formControls(p)}</div>
      <div class="bd-info">
-       <div class="bd-name"><h2 id="dialogTitle" class="${badge('id')}">${bookText(displayName(p.id))}</h2></div>
+       <div class="bd-name"><h2 id="dialogTitle" class="${badge('id')}">${bookText(displayName(p.id))}</h2>
+         <button type="button" class="bd-shiny${badge('shiny')}" data-bd="shiny" aria-pressed="${!!p.shiny}" aria-label="${t('异色','Shiny')}" title="${t('异色','Shiny')}">${mark('spark',20)}</button></div>
        <div class="bd-traits"><span data-bd-spec="${spec}">${image('specialty',img,19)}${t(zh,en)}</span>
        ${image('type',p.type,21,BOX_ART.type[p.type])}${image('berry',p.berry,23,BOX_ART.berry[p.berry])}</div>
        <div class="bd-owned"><button ${edit('level')} class="bd-level${badge('level')}"><b>Lv. ${p.level}</b></button>${owned}</div>
@@ -226,16 +228,18 @@ window.BoxDetail=(()=>{
  function results(c){
    const {p,id,lv,label,value,rank,count,pr,pending}=c;
    const comparison=id!==p.id?bookText(displayName(id)):t('对比','Compare');
-   const context=id===p.id&&lv===p.level?'':`<b>${comparison} Lv. ${lv}</b>`;
+   const context=c.comparison||id===p.id&&lv===p.level?'':`<b>${comparison} Lv. ${lv}</b>`;
+   const scenario=c.upgraded?t('完全强化','Fully Upgraded'):c.comparison&&id!==p.id?t('最终进化','Fully Evolved'):'';
+   const upgraded=scenario?`<b>${scenario}</b>`:'';
    const status=previewing()?`<b class="bd-preview">${t('预览','Preview')}</b>`:
      session.changes.length?`<b>${t('更新前','Before update')}</b>`:'';
    const place=rank?`${t('Box 排名','Box rank')} <b>#${rank}</b> / ${count}`:
      !c.visible&&state.page==='box'?t('不符合当前条件','Outside current filters'):'';
-   return `<span class="bd-metric">${metricIcon(c)}${bookText(label)} ${context}${status}</span>
+   return `<span class="bd-metric">${metricIcon(c)}${bookText(label)} ${context}${upgraded}${status}</span>
      <span class="bd-value">${bookText(value??'—')} <small>/ ${t('天','day')}</small></span>
      ${place?`<span class="bd-rank">${place}</span>`:''}
      <span class="bd-pr">${RatingView.donut(pr,62)}<span>${pending&&!Number.isFinite(pr)?t('评分中…','Rating…'):t('同种族','Species')}</span></span>
-     <span class="bd-rating-next">${mark('next',15)}</span>`;
+     ${session.comparing?'':`<span class="bd-rating-next">${mark('next',15)}</span>`}`;
  }
  function summary(c){
    session.rendered=results(c);
@@ -252,12 +256,12 @@ window.BoxDetail=(()=>{
      const id=p.ingredients[i],level=foodLevels[i];
      const count=options.find(([key])=>key===id)?.[1];
      const fixed=!!count&&options.length===1;
-     const label=id?foodLabel(id,i):t('添加食材','Add food');
+     const label=id?foodLabel(id,i):t('添加食材','Add ingredient');
      return `<button class="bd-slot${badge('ingredients',i)}" ${fixed?'disabled':edit('ingredients',i)} ${i>p.ingredients.length?'disabled':''} aria-label="Lv. ${level} ${bookText(label)}" title="${bookText(label)}">
        <small>${level>p.level?mark('lock',11):''}Lv. ${level}</small>
        <span>${id?image('food',id,26)+'×'+(count??'—'):mark('plus',19)}</span></button>`;
    });
-   return `<div class="bd-food"><span class="bd-field">${t('食材','Food')}</span>${foods.join('')}</div>`;
+   return `<div class="bd-food"><span class="bd-field">${t('食材','Ingredients')}</span>${foods.join('')}</div>`;
  }
  const areas={
    1:['萌绿之岛','Greengrass Isle'],2:['天青沙滩','Cyan Beach'],3:['灰褐洞窟','Taupe Hollow'],
@@ -316,13 +320,13 @@ window.BoxDetail=(()=>{
  }
  function nature(p){
    const stats={
-     speed:t('帮忙速度','Speed of help'),mood:t('活力回复','Energy recovery'),ingredient:t('食材发现率','Ingredient finding'),
-     mainSkill:t('主技能发动几率','Main skill chance'),exp:t('经验','EXP gains')
+     speed:t('帮手速度','Speed of help'),mood:t('活力回复量','Energy recovery'),ingredient:t('食材发现率','Ingredient finding'),
+     mainSkill:t('主技能发动几率','Main skill chance'),exp:t('EXP获得量','EXP gains')
    };
    const effects=Production.natureEffects(p);
    const chips=effects?.up?
      `<span class="bd-up">${stats[effects.up]}<i>▲▲</i></span><span class="bd-down">${stats[effects.down]}<i>▼▼</i></span>`:
-     `<span>${p.mint?t('薄荷 · 无加减','Mint · Neutral'):effects?t('无加减','Neutral'):t('未知','Unknown')}</span>`;
+     `<span>${p.mint?t('净白薄荷 · 无加减','Neutralizing Mint · Neutral'):effects?t('没有性格带来的特色','This nature has no effect'):t('未知','Unknown')}</span>`;
    return `<div class="bd-heading">${t('能力详情','Additional Stats')}</div>
      <button ${edit('nature')} class="bd-nature${badge('nature')}"><span class="bd-nature-name"><b>${t('性格','Nature')}</b>${natureName(p.nature)}</span><span class="bd-effects">${chips}</span></button>
      <button ${edit('registeredOn')} class="bd-date${badge('registeredOn')}"><b>${t('相遇的日子','Date Met')}</b><span>${mark('calendar',18)}${dateText(p.registeredOn)}</span></button>
@@ -334,15 +338,17 @@ window.BoxDetail=(()=>{
    const seed=(key,slot,img,label)=>`<button ${edit('seeds',slot)} class="bd-seed${badge(key)}">
      ${Visual.item(img,21)}<span>${label}</span><b>${p[key]==null?'—':number(p[key])}</b>${mark('next',12)}</button>`;
    return `<div class="bd-seeds${p.mainSeeds>=1000||p.subSeeds>=1000?' bd-many-seeds':''}">
-     ${seed('mainSeeds',0,'mainskillseed',t('主技能种子','Main Seed'))}
-     ${seed('subSeeds',1,'subskillseed',t('副技能种子','Sub Seed'))}</div>`;
+     ${seed('mainSeeds',0,'mainskillseed',t('主技能种子','Main Skill Seed'))}
+     ${seed('subSeeds',1,'subskillseed',t('副技能种子','Sub Skill Seed'))}</div>`;
  }
- function subSkills(p){
+ function subSkills(p,projected){
    return levels.map((lv,j)=>{
      const k=p.subSkills[j],locked=lv>p.level;
      const tier=[1,2,3,4,5,8,18].includes(k)?'gold':[7,10,11,13,15,19].includes(k)?'blue':'white';
-     return `<button ${edit('subSkills',j)} class="bd-sub bd-${tier}${locked?' bd-locked':''}${k?'':' bd-empty'}${badge('subSkills',j)}">
-       <b>${locked?mark('lock',11):''}Lv. ${lv}</b><span>${k?subName(k):t('添加副技能','Add Sub Skill')}</span></button>`;
+     const tag=projected?'div':'button';
+     const label=k?subName(k):projected?'—':t('添加副技能','Add Sub Skill');
+     return `<${tag} ${projected?'':edit('subSkills',j)} class="bd-sub bd-${tier}${locked?' bd-locked':''}${k?'':' bd-empty'}${projected?'':badge('subSkills',j)}">
+       <b>${locked?mark('lock',11):''}Lv. ${lv}</b><span>${label}</span></${tag}>`;
    }).join('');
  }
  function skillIcon(id,n){
@@ -350,38 +356,48 @@ window.BoxDetail=(()=>{
      [3,6,39].includes(id)?'#a58acb':[9,14].includes(id)?'#56afe1':[16,20,37].includes(id)?'#e97570':'#f28550';
    return `<span class="bd-skill-icon" style="--bd-icon:${tone}">${Visual.skill(id,n)}</span>`;
  }
- function mainSkill(p,c){
-   const mew=p.id==='151',choice=mew?currentMew(p):p.mainSkill;
+ function mainSkill(p,c,projected){
+   const mew=!projected&&p.id==='151',choice=mew?currentMew(p):p.mainSkill;
    const automatic=choice==='best';
    // Keep the selected effect tied to this build. Choosing Auto uses the current
    // metric, with no write to the Box and no new comparison population.
    const id=automatic?(BoxRanks.select(p,c.lv,false,c.key,'best')?.effectSkill??2):choice;
    const level=Math.min(p.skillLevel,DexPickers.ceiling(id)||p.skillLevel);
    const info=BoxSkillText.describe({id:p.id,effectSkill:id,effectSkillLevel:level},lang);
-   return `<button class="bd-main${badge('mainSkill')}" ${edit('mainSkill')}>
+   const tag=projected?'div':'button';
+   return `<${tag} class="bd-main${projected?'':badge('mainSkill')}" ${projected?'':edit('mainSkill')}>
      ${skillIcon(id,31)}
      <span class="bd-skill-text"><span class="bd-skill-name">
        <span>${skillName(id)}</span>${automatic?`<i>${t('自动','Auto')}</i>`:''}
        <b>Lv. ${level}</b>
      </span><span class="bd-desc">${bookText(info)}</span></span>
-   </button>`;
+   </${tag}>`;
  }
  function configuration(p,c){
    return `<section class="bd-config">${ingredients(p)}
      <div class="bd-heading">${t('主技能／副技能','Main Skill / Sub Skills')}</div>
      ${seeds(p)}
-     ${mainSkill(p,c)}
-     <div class="bd-subs">${subSkills(p)}</div>${nature(p)}
-     <button class="bd-delete" type="button" data-box="remove" data-i="${session.i}" aria-haspopup="dialog">
+     <div class="bd-skill-block">${mainSkill(p,c,session.comparing)}<div class="bd-subs">${subSkills(p,session.comparing)}</div></div>${nature(p)}
+     ${session.comparing?'':`<button class="bd-delete" type="button" data-box="remove" data-i="${session.i}" aria-haspopup="dialog">
        ${mark('trash',17)}${t('删除这只宝可梦','Delete this Pokémon')}
-     </button>
+     </button>`}
    </section>`;
  }
- function actions(p){
+ function miniValue(c){
+   const pr=Number.isFinite(c.pr)?c.pr:c.pending?'…':'—';
+   return `${metricIcon(c)}<span>${bookText(c.value??'—')}</span><strong>PR ${pr}</strong>`;
+ }
+ function actions(p,c){
+   const label=t('还原到原形态','Restore original');
    return `<div class="bd-actions">
      <button data-action="close" class="bd-back">${mark('back',18)}Box</button>
      <b>${t('个体配置','Build')}</b>
-     <button class="bd-shiny${badge('shiny')}" data-bd="shiny" aria-pressed="${!!p.shiny}">${mark('spark',16)}${t('异色','Shiny')}</button>
+     <div class="bd-flight" aria-hidden="true">${Visual.full(p.id,p.shiny,'bd-fly-art',true)}</div>
+     <div class="bd-mini" aria-hidden="true">
+       <div><span>${bookText(displayName(p.id))}</span><strong>Lv. ${p.level}</strong></div>
+       <div class="bd-mini-value" title="${bookText(c.label)}">${miniValue(c)}</div>
+     </div>
+     ${session.comparing?`<button type="button" class="bd-original" data-bd="original" aria-label="${label}" title="${label}"><span>${t('还原','Restore')}</span>${mark('reset',19)}</button>`:''}
      <button class="bd-close" aria-label="Close" data-action="close">${icon('close',19)}</button>
    </div>`;
  }
@@ -418,25 +434,72 @@ window.BoxDetail=(()=>{
    $('#modal .bd-detail').append(node);
    node.showModal();
  }
+ function context(){
+   const {i,draft,originalView}=session;
+   return previewing()?BoxUI.ratingPreview(draft,i,originalView):BoxUI.detailContext(i,originalView);
+ }
+ // Animate just the artwork and text layers. The scroll range never changes
+ // as the header collapses, including during iOS rubber-band scrolling.
+ let frame;
+ const narrow=window.matchMedia?.('(max-width:799px)');
+ const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+ function positionHeader(){
+   frame=undefined;
+   const h=session?.header;
+   if(!h||!narrow?.matches)return;
+   const offset=Math.max(0,root.scrollTop);
+   const progress=reduced?.matches?(offset>=160?1:0):Math.min(1,offset/184);
+   const still=reduced?.matches&&!progress;
+   if(!still&&h.last===progress)return;
+   h.last=progress;
+   const reveal=Math.max(0,(progress-.8)/.2);
+   h.art.style.transform=`translate3d(${h.dx*progress}px,${still?129-offset:129*(1-progress)}px,0) scale(${1-.74*progress})`;
+   h.text.style.opacity=reveal;
+   h.text.style.transform=`translateY(${6*(1-reveal)}px)`;
+   h.bar.style.setProperty('--bd-cover',Math.min(1,progress*1.8));
+   h.bar.classList.toggle('bd-compact',progress>.55);
+   h.emblem.style.opacity=.15*(1-progress);
+   h.emblem.style.transform=`scale(${1-.62*progress})`;
+ }
+ function queueHeader(){
+   if(!frame&&session?.header&&narrow.matches)frame=requestAnimationFrame(positionHeader);
+ }
+ function sizeHeader(){
+   const h=session?.header;
+   if(!h)return;
+   h.dx=88-h.bar.clientWidth/2;
+   h.last=null;
+   positionHeader();
+ }
+ function bindHeader(host){
+   if(!root||!narrow)return;
+   const bar=host.querySelector('.bd-actions');
+   if(!bar)return;
+   session.header={bar,art:bar.querySelector('.bd-flight'),text:bar.querySelector('.bd-mini'),emblem:host.querySelector('.bd-art>img')};
+   sizeHeader();
+ }
  function render(focus,scroll=dialog.scrollTop){
    const {i,draft}=session;
    const host=$('#modal');
    session.changes=changes();
-   const c=previewing()?BoxUI.ratingPreview(draft,i):BoxUI.detailContext(i);
+   const c=context();
    if(!c)return;
-   host.innerHTML=`<div class="bd-detail" data-bd-index="${i}" style="--bd-type:${colors[draft.type-1]}">
-     ${actions(draft)}<div class="bd-left">${hero(draft)}${summary(c)}</div>${configuration(draft,c)}${controls()}</div>`;
+   session.comparing=!!(c.comparison&&c.display);
+   const shown=session.comparing?{...c.display,shiny:draft.shiny,registeredOn:draft.registeredOn}:draft;
+   host.innerHTML=`<div class="bd-detail" data-bd-index="${i}" style="--bd-type:${colors[shown.type-1]}">
+     ${actions(shown,c)}<div class="bd-left">${hero(shown)}${summary(c)}</div>${configuration(shown,c)}${controls()}</div>`;
    localize();
    if(!dialog.open)dialog.showModal();
    dialog.scrollTop=scroll;
+   bindHeader(host);
    const target=focus?host.querySelector(focus):[...host.querySelectorAll('[data-action="close"]')].find(b=>b.offsetWidth);
    target?.focus({preventScroll:true});
  }
- function open(i,{areasOpen=false,scroll=0}={}){
+ function open(i,{areasOpen=false,scroll=0,originalView=false}={}){
    const original=BoxStore.live.pokemon[i];
    if(!original)return;
    clearChildren();
-   session={i,original,areasOpen,trail:[],views:[],draft:{...original,ingredients:original.ingredients.slice(),subSkills:original.subSkills.slice()},saving:false,changes:[]};
+   session={i,original,originalView,areasOpen,trail:[],views:[],draft:{...original,ingredients:original.ingredients.slice(),subSkills:original.subSkills.slice()},saving:false,changes:[]};
    render(null,scroll);
    rememberCard();
  }
@@ -498,18 +561,20 @@ window.BoxDetail=(()=>{
    }
    if(patch.subSkills)trimAbsentSkills();
    render(focus);
+   if(patch.id||Object.hasOwn(patch,'shiny'))window.DexMotion?.enter($('#modal .bd-left'),0,5);
  }
  function update(){
    // Completion of background ratings must not reset the draft or its picker.
    const target=document.querySelector('dialog[open] [data-bd-index] [data-bd-result]');
    if(!target||!session||session.saving)return;
-   const c=previewing()?BoxUI.ratingPreview(session.draft,session.i):BoxUI.detailContext(session.i);
+   const c=context();
    if(!c)return;
    // Preserve the result animation if an unrelated helper finishes rating.
    const content=results(c);
    if(content===session.rendered)return;
    session.rendered=content;
    target.innerHTML=content;
+   if(session.header)session.header.text.querySelector('.bd-mini-value').innerHTML=miniValue(c);
  }
  function busy(){
    return !!(session&&dialog.open&&(session.views.length||$('#modal .bd-detail'))&&(session.saving||session.changes.length||window.BoxPickers?.active()));
@@ -557,7 +622,7 @@ window.BoxDetail=(()=>{
    const {i,original,draft,changes:list}=active;
    if(!list.length||active.saving)return;
    active.saving=true;
-   const before=BoxUI.detailContext(i);
+   const before=BoxUI.detailContext(i,active.originalView);
    const host=$('#modal .bd-detail'),scroll=dialog.scrollTop;
    host.querySelector('.box-error')?.remove();
    host.setAttribute('aria-busy','true');
@@ -568,8 +633,8 @@ window.BoxDetail=(()=>{
      // Paint the completed progress bar before replacing it with the new card.
      if(rated)await new Promise(resolve=>setTimeout(resolve,100));
      if(session!==active||!dialog.open||!host.isConnected)return;
-     open(i,{areasOpen:active.areasOpen,scroll});
-     feedback(before,BoxUI.detailContext(i),rated,list.length);
+     open(i,{areasOpen:active.areasOpen,originalView:active.originalView,scroll});
+     feedback(before,BoxUI.detailContext(i,active.originalView),rated,list.length);
    }catch(err){
      if(session!==active||!dialog.open||!host.isConnected)return;
      active.saving=false;
@@ -587,26 +652,26 @@ window.BoxDetail=(()=>{
    if(!run)return '';
    const value=fav?run.favorite:run.regular,berry=run.berry*(fav?2:1);
    const skill=value-berry-run.foodStrength;
-   const pieces=[[t('树果','Berries'),berry,'#4f80cb'],[t('技能','Skill'),skill,'#9673ce'],
+   const pieces=[[t('树果','Berries'),berry,'#4f80cb'],[t('主技能','Main Skill'),skill,'#9673ce'],
      [t('料理','Cooking'),run.foodStrength,'#35af92']].filter(([,n])=>n>.00001);
    if(!value||!pieces.length)return '';
    const bar=pieces.map(([,n,color])=>`<i style="background:${color};width:${100*n/value}%"></i>`);
    const rows=pieces.map(([label,n,color])=>`<div class="bd-portion"><i style="background:${color}"></i>
      ${label}<span>${(100*n/value).toFixed(1)}%</span><b>${number(n)}</b></div>`);
    return `<div class="bd-chart" data-bd-fav="${fav}">
-     <div class="bd-choice">${[t('普通树果','Regular'),t('偏好树果','Favorite')].map((v,i)=>
+     <div class="bd-choice">${[t('普通树果','Regular Berries'),t('偏好树果','Favorite Berries')].map((v,i)=>
        `<button data-bd="berry" data-mode="${i}" aria-pressed="${!!i===fav}">${v}</button>`).join('')}</div>
      <div class="bd-value">${Visual.item('strength',22)}${number(value)} <small>/ ${t('天','day')} · Lv. ${run.level}</small></div>
      <div class="bd-bar">${bar.join('')}</div>${rows.join('')}</div>`;
  }
  function secondary(which,i){
-   const c=BoxUI.detailContext(i);
+   const c=BoxUI.detailContext(i,session.originalView);
    const growth=which==='growth';
-   const contents=growth?`<div data-rating-summary="${i}">${BoxUI.ratingDetail(i)}</div>`:
-     composition(c.run,c.key==='favorite')+BoxUI.projectionDetail(i);
+   const contents=growth?`<div data-rating-summary="${i}">${BoxUI.ratingDetail(i,session.originalView)}</div>`:
+     composition(c.run,c.key==='favorite')+BoxUI.projectionDetail(i,c);
    const title=growth?'Growth':'Output details';
    show(title,`<div class="bd-return" data-bd-page="${i}">
-     <button data-bd="back">${mark('back',18)}<span>${bookText(displayName(c.p.id))}</span></button>
+     <button data-bd="back">${mark('back',18)}<span>${bookText(displayName(c.id))}</span></button>
      <button data-box="records" data-i="${i}">More records${mark('next',15)}</button>
      </div><div data-bd-report>${contents||`<p>${t('暂无匹配的产出，请检查已录入的配置。','No matching output. Check the saved build.')}</p>`}</div>`,
      pic(c.id));
@@ -615,6 +680,9 @@ window.BoxDetail=(()=>{
  // same-URL entry, without exposing the Pokémon or draft in the address.
  const root=document.querySelector?.('dialog[aria-labelledby=dialogTitle]');
  let cardURL,touch;
+ root?.addEventListener('scroll',queueHeader,{passive:true});
+ window.addEventListener?.('resize',sizeHeader,{passive:true});
+ reduced?.addEventListener?.('change',sizeHeader);
  const mobile=()=>window.matchMedia?.('(max-width: 799px), (pointer: coarse)')?.matches;
  function rememberCard(){
    if(!root?.open||cardURL||!mobile()||!window.history?.pushState)return;
@@ -673,7 +741,7 @@ window.BoxDetail=(()=>{
    if(action==='back')return back();
    if(action==='berry'){
      const i=Number($('#modal [data-bd-page]').dataset.bdPage);
-     button.closest('.bd-chart').outerHTML=composition(BoxUI.detailContext(i).run,mode==='1');
+     button.closest('.bd-chart').outerHTML=composition(BoxUI.detailContext(i,session.originalView).run,mode==='1');
      $('#modal .bd-choice [aria-pressed="true"]').focus({preventScroll:true});
      return;
    }
@@ -681,6 +749,12 @@ window.BoxDetail=(()=>{
    if(!host||!session||!dialog.open||session.saving)return;
    const {i,draft}=session;
    if(action==='output'||action==='growth')return secondary(action,i);
+   if(action==='original'&&session.comparing){
+     session.originalView=true;
+     render();
+     window.DexMotion?.enter($('#modal .bd-left'),0,6);
+     return;
+   }
    if(action==='areas'){
      session.areasOpen=!session.areasOpen;
      button.setAttribute('aria-expanded',String(session.areasOpen));
@@ -688,6 +762,7 @@ window.BoxDetail=(()=>{
      return;
    }
    if(action==='area')return selectArea(button);
+   if(session.comparing&&(action==='branches'||action==='form'||action==='field'&&button.dataset.field!=='registeredOn'))return;
    if(action==='branches')return branches(draft);
    if(action==='form'){
      button.closest('.bd-branches')?.close();
@@ -698,12 +773,12 @@ window.BoxDetail=(()=>{
      const field=button.dataset.field,slot=button.dataset.slot==null?undefined:+button.dataset.slot;
      const focus=`[data-field="${field}"]`+(slot==null?'':`[data-slot="${slot}"]`);
      const owner=session;
-     return BoxPickers.open({field,slot,i,draft:{...draft,ingredients:draft.ingredients.slice(),subSkills:draft.subSkills.slice()},
+     return BoxPickers.open({field,slot,i,original:session.originalView,draft:{...draft,ingredients:draft.ingredients.slice(),subSkills:draft.subSkills.slice()},
        onApply:patch=>{if(owner===session&&dialog.open&&!owner.saving)apply(patch,focus)}});
    }
    if(action==='discard'){
      if(!canLeave())return;
-     open(i,{areasOpen:session.areasOpen,scroll:dialog.scrollTop});
+     open(i,{areasOpen:session.areasOpen,originalView:session.originalView,scroll:dialog.scrollTop});
      return;
    }
    if(action==='review')return review();

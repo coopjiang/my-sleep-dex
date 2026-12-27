@@ -2,57 +2,63 @@
 window.DexPickers=(()=>{
  'use strict';
  const outputs={
-   skill:['Triggers','发动次数','skillproc'],
-   strength:['Strength','直出能量','strength'],
-   shards:['Dream shards','梦之碎片',3],
-   heal:['Total recovery','总回复',8],
-   self:['Self recovery','自身回复',7],
-   team:['Allies only','队友回复',4],
+   skill:['Main Skill Triggers','主技能发动次数','skillproc'],
+   strength:['Strength','能量','strength'],
+   shards:['Dream Shards','梦之碎片',3],
+   heal:['Total Energy Recovery','活力回复总量',8],
+   self:['Energy to Self','自身活力回复量',7],
+   team:['Energy to Teammates','队友活力回复量',4],
    food:['Ingredients','食材','ingredient'],
-   berries:['Berry count','树果颗数','berry'],
-   helps:['Extra helps','额外帮忙','help'],
-   pot:['Pot slots','扩锅格数','pot'],
-   tasty:['Tasty chance','美味概率','chance'],
-   zone:['Berry zone','树果领域',40],
+   berries:['Berry Count','树果数量','berry'],
+   helps:['Extra Helps','额外帮忙','help'],
+   pot:['Pot Capacity','锅子容量','pot'],
+   tasty:['Extra Tasty Chance','料理大成功几率','chance'],
+   zone:['Berry Zone','树果领域',40],
    candy:['Candy','糖果','candy'],
-   juice:['Berry juice','树果汁',32],
-   checks:['Skill checks','技能判定',1012]
+   juice:['Berry Juice','树果汁',32],
+   checks:['Main Skill Checks','主技能判定',1012]
  };
  // A skill can appear in several RaenonX groups. A category indexes skills,
  // including conditional effects. Only quantified effects enter the output ranks.
  const groups={
    strength:['Strength','能量','strength',[1,2,5,1010,22,1004,39,40]],
-   shards:['Dream shards','梦之碎片',3,[3,6,1004,39,23]],
+   shards:['Dream Shards','梦之碎片',3,[3,6,1004,39,23]],
    heal:['Energy','活力',8,[4,7,8,1005,21,22,1009,1012,32,1004,35]],
-   helps:['Extra helps','额外帮忙','help',[9,14,1004,35,1002]],
-   drops:['Extra drops','额外掉落','ingredient',[10,16,20,21,23,1007,1008,33,1006,31,37]],
-   skills:['Extra skills','额外技能','skillproc',[1001,18,1003,1012,1002]],
-   items:['Extra items','额外道具','candy',[1006,32,1004]],
+   helps:['Extra Helps','额外帮忙','help',[9,14,1004,35,1002]],
+   drops:['Ingredients & Berries','食材与树果','ingredient',[10,16,20,21,23,1007,1008,33,1006,31,37]],
+   skills:['Other Main Skills','其他主技能','skillproc',[1001,18,1003,1012,1002]],
+   items:['Items','道具','candy',[1006,32,1004]],
    cooking:['Cooking','料理','pot',[11,13,1009,31,1004,1011]]
  };
- // Keep the original English game names searchable in either language.
+ // Localized game names from nitoyon/pokesleep-tool, src/i18n/zh-CN
+ // (MIT, see pokesleep-tool-LICENSE.md). Keep both languages searchable.
  const aliases={
-  1:'能量填充 S',2:'能量填充 M',3:'梦之碎片获取 S',4:'活力声援 S',5:'能量填充 S（随机）',6:'梦之碎片获取 S（随机）',
-  7:'活力填充 S',8:'活力全体疗愈 S',9:'帮手支援 S',10:'食材获取 S',11:'料理强化 S',13:'美味几率提升 S',14:'帮手助阵',
-  16:'画皮',18:'变身',20:'树果爆发',21:'月之祈祷',22:'恶梦',23:'超幸运',31:'健美',32:'树果汁',33:'食材抽选 S',35:'治愈波动',
-  37:'流星群',39:'波导弹',40:'精神击破',1001:'挥指',1002:'熟练帮忙 S',1003:'模仿',1004:'多才多艺',1005:'月光',1006:'礼物',
-  1007:'怪力钳',1008:'正电',1009:'负电',1010:'蓄力',1011:'魔法火焰',1012:'蹭蹭脸颊'
+  1:'能量填充 S',2:'能量填充 M',3:'梦之碎片获取 S',4:'活力疗愈 S',5:'能量填充 S（随机）',6:'梦之碎片获取 S（随机）',
+  7:'活力填充 S',8:'活力全体疗愈 S',9:'帮手支援 S',10:'食材获取 S',11:'料理强化 S',13:'料理成功 S',14:'帮手加速',
+  16:'画皮（树果剧增）',18:'变身（技能复制）',20:'树果剧增',21:'新月祈祷（活力全体疗愈 S）',22:'梦魇（能量填充 M）',
+  23:'超幸运（食材精选 S）',31:'健美（料理辅助 S）',32:'树果汁（活力全体疗愈 S）',33:'食材精选 S',35:'治愈波动（活力疗愈 S）',
+  36:'食材精选 S',37:'流星群（树果迸发）',38:'食材精选 S',39:'波导弹（梦之碎片获取 S）',40:'精神冲击（树果领域）',
+  1001:'挥指',1002:'帮手照应 S',1003:'模仿（技能复制）',1004:'十项全能',1005:'月光（活力填充 S）',1006:'礼物（食材获取 S）',
+  1007:'怪力钳（食材精选 S）',1008:'正电（食材获取 S）',1009:'负电（料理强化 S）',1010:'蓄力（能量填充 S）',
+  1011:'魔法火焰（料理跃进 S）',1012:'蹭蹭脸颊（活力疗愈 S）'
  };
  const extraTerms={
   strength:'直接能量 充能 力量 power',shards:'梦碎 夢之碎片 dreamshard 碎片',heal:'疗愈 治疗 回血 治愈 回复 恢复 奶妈 heal healing recovery e4e',
   drops:'食材 树果 采集 ingredients berry berries',helps:'帮忙 帮手 支援 helpers',skills:'判定 复制 随机 trigger',items:'道具 糖果 juice candy',cooking:'煮饭 扩锅 锅 美味 chance pot'
  };
- const foodNames=['大葱','蘑菇','鸡蛋','土豆','苹果','香草','豆制肉','牛奶','蜂蜜','油','生姜','番茄','可可','呆呆兽尾巴','大豆','玉米','咖啡','南瓜','牛油果','坚果'];
- const foodShort=['Leek','Mushroom','Egg','Potato','Apple','Herb','Sausage','Milk','Honey','Oil','Ginger','Tomato','Cacao','Tail','Soybeans','Corn','Coffee','Pumpkin','Avocado','Nuts'];
- const special={any:['All','全部'],Berries:['Berries','树果型','berry'],Ingredients:['Ingredients','食材型','ingredient'],Skills:['Skills','技能型','mainSkill'],All:['All-round','全能型','all3']};
+ const foodNames=['粗枝大葱','品鲜蘑菇','特选蛋','窝心洋芋','特选苹果','火辣香草','豆制肉','哞哞鲜奶','甜甜蜜','纯粹油',
+   '暖暖姜','好眠番茄','放松可可','美味尾巴','萌绿大豆','萌绿玉米','醒脑咖啡豆','沉甸甸南瓜','嫩亮鳄梨','一口坚果'];
+ // The public ingredient catalog remains available even before pairing.
+ for(const {id,name} of window.YIELDS||[])if(foodNames[id-1])uiText[name]=foodNames[id-1];
+ const special={any:['Any','不限'],Berries:['Berries','树果','berry'],Ingredients:['Ingredients','食材','ingredient'],Skills:['Skills','技能','mainSkill'],All:['All','全部','all3']};
  const iconFor=(key,size=21)=>{
    const image=(outputs[key]||groups[key])[2];
    return typeof image==='number'?Visual.skill(image,size):Visual.item(image,size);
  };
  const image=(dir,id,size=24)=>`<img src="img/${dir}/${id}.webp" width="${size}" height="${size}" alt="" loading="lazy">`;
  const short=(en,zh)=>`<span class="dp-en">${bookText(en)}</span><span class="dp-zh">${bookText(zh)}</span>`;
- const foodLabel=(id,locale)=>locale==='zh'?foodNames[id-1]:foodShort[id-1];
- const shortFood=id=>short(foodShort[id-1],foodNames[id-1]);
+ const foodLabel=(id,locale)=>locale==='zh'?foodNames[id-1]:window.YIELDS?.[id-1]?.name;
+ const shortFood=id=>short(foodLabel(id,'en'),foodLabel(id,'zh'));
  const foodArt=id=>image('food',id,31);
  const berryArt=id=>`<span class="dp-pair">${image('berry',id,27)}${image('type',id,19)}</span>`;
  const option=(key,value,inside,on,attrs='')=>`<button type="button" data-dp="${key}" data-value="${value}" aria-pressed="${on}" ${attrs}>${inside}</button>`;
@@ -72,7 +78,7 @@ window.DexPickers=(()=>{
  }
  const skillId=k=>Number(k.split('-')[0]);
  const skillLabel=k=>Production.skills[skillId(k)];
- // Picker entries describe the skill's ceiling even when a food build uses
+ // Picker entries describe the skill's ceiling even when an ingredient build uses
  // its natural level. Several skills are shared by more than one family.
  const caps=new Map();
  for(const [id] of DEX){
@@ -80,6 +86,12 @@ window.DexPickers=(()=>{
    if(cap)caps.set(Production.defaults(id).mainSkill,cap);
  }
  const ceiling=skill=>window.DexMew?.bySkill[skill]?.cap??caps.get(+skill);
+ for(const [id,label] of Object.entries(aliases)){
+   const name=Production.skills[id],cap=ceiling(id);
+   if(!name)continue;
+   uiText[name]=label;
+   if(cap)uiText[name+' · MAX Lv. '+cap]=label+' · MAX Lv. '+cap;
+ }
  const levelTag=skill=>ceiling(skill)?`<span class="dp-skill-cap">MAX Lv. ${ceiling(skill)}</span>`:'';
  const skills=[...new Set(Object.values(groups).flatMap(([, , ,ids])=>ids.flatMap(id=>
    variants[id]?.map(family=>id+'-'+family[0])||[String(id)])))];
@@ -106,7 +118,7 @@ window.DexPickers=(()=>{
  function pickers(f){
    const n=f.skills.size,k=n===1?[...f.skills][0]:null;
    const skillBtn=pickerButton('skills',k?Visual.skill(skillId(k),22):image('specialty','mainSkill',22),
-    k?short(skillLabel(k)+(k.includes('-')?' · '+names[k.split('-')[1]]:''),aliases[skillId(k)]+(k.includes('-')?' · '+names[k.split('-')[1]]:'')):n?`<span>Selected skills</span> · ${n}`:'All main skills',n>0,k?levelTag(skillId(k)):'');
+    k?short(skillLabel(k)+(k.includes('-')?' · '+names[k.split('-')[1]]:''),aliases[skillId(k)]+(k.includes('-')?' · '+names[k.split('-')[1]]:'')):n?`<span>Selected Main Skills</span> · ${n}`:'All Main Skills',n>0,k?levelTag(skillId(k)):'');
    let right;
    if(f.metric==='skill'){
      right=pickerButton('output',iconFor(f.output),`<span>Rank by</span> <b>${outputs[f.output][0]}</b>`,true);
@@ -114,7 +126,7 @@ window.DexPickers=(()=>{
      const id=Number(f.ingredient);
      right=pickerButton('ingredient',id?foodArt(id):Visual.item('ingredient'),id?shortFood(id):f.ingredient==='ingA'?'Ingredient A':'Ingredient B',true);
    }else{
-     right=pickerButton('berry',f.berry?berryArt(f.berry):Visual.item('berry'),f.berry?BOX_ART.berry[f.berry]:'All berries',!!f.berry);
+     right=pickerButton('berry',f.berry?berryArt(f.berry):Visual.item('berry'),f.berry?BOX_ART.berry[f.berry]:'All Berries',!!f.berry);
    }
    return `<div class="dp-pickers">${skillBtn}${right}</div>`;
  }
@@ -122,12 +134,12 @@ window.DexPickers=(()=>{
   const sections=[
    ['Daily production',['skill','strength','shards']],
    ['Energy recovery',['heal','self','team']],
-   ['Extra drops & help',['food','berries','helps','candy','juice','checks']],
+   ['Items & extra help',['food','berries','helps','candy','juice','checks']],
    ['Cooking & field effects',['pot','tasty','zone']]
   ];
   return sections.map(([label,keys])=>`<section><h3>${label}</h3><div class="dp-out-grid">${keys.map(key=>
    option('output',key,`${iconFor(key,26)}<span>${outputs[key][0]}</span>`,key===f.output)).join('')}</div></section>`).join('')+
-   '<p class="dp-hint">Only skills with a calculated value enter each ranking. Recovery totals include the user and four allies.</p>';
+   '<p class="dp-hint">Only Main Skills with a calculated value enter each ranking. Total Energy Recovery includes the user and four teammates.</p>';
  }
  function ingredientSheet(f){
   return `<div class="dp-food-slots">${['ingA','ingB'].map((key,j)=>option('ingredient',key,`${Visual.item('ingredient',22)}<span>Ingredient ${j?'B':'A'}</span>`,key===f.ingredient)).join('')}</div>
@@ -135,16 +147,16 @@ window.DexPickers=(()=>{
     option('ingredient',item.id,`${foodArt(item.id)}<span>${shortFood(item.id)}</span>`,String(item.id)===f.ingredient,`aria-label="${bookText(item.name)}" title="${bookText(item.name)}"`)).join('')}</div>`;
  }
  function berrySheet(f){
-   return option('berry','any',`${Visual.item('berry')}<span>All berries</span>`,!f.berry,'class="dp-allberries"')+
+   return option('berry','any',`${Visual.item('berry')}<span>All Berries</span>`,!f.berry,'class="dp-allberries"')+
     `<div class="dp-berry-grid">${Object.keys(BOX_ART.berry).map(id=>option('berry',id,berryArt(id),f.berry===id,
     `aria-label="${BOX_ART.berry[id]} · ${BOX_ART.type[id]}" title="${BOX_ART.berry[id]} · ${BOX_ART.type[id]}"`)).join('')}</div>`;
  }
  let draft;
  function skillSheet(){
-   return `<label class="dp-find">${icon('search',19)}<input id="dp-find" type="search" autocomplete="off" placeholder="Find a skill, effect or Pokémon" aria-label="Find a skill, effect or Pokémon"></label>
-    <div class="dp-categories" role="group" aria-label="Skill groups">${Object.entries(groups).map(([key,[en,zh]])=>
+   return `<label class="dp-find">${icon('search',19)}<input id="dp-find" type="search" autocomplete="off" placeholder="Find a Main Skill, effect or Pokémon" aria-label="Find a Main Skill, effect or Pokémon"></label>
+    <div class="dp-categories" role="group" aria-label="Main Skill groups">${Object.entries(groups).map(([key,[en,zh]])=>
      option('category',key,`${iconFor(key,20)}${short(en,zh)}`,false)).join('')}</div>
-    <div class="dp-list-actions">${option('subset','all','All skills',true)}${option('subset','chosen','Selected',false)}<button type="button" data-dp="batch"></button></div>
+    <div class="dp-list-actions">${option('subset','all','All Main Skills',true)}${option('subset','chosen','Selected',false)}<button type="button" data-dp="batch"></button></div>
     <div class="dp-skill-list"></div>
     <div class="dp-footer"><button type="button" data-dp="clear-skills">Clear</button><button type="button" data-dp="apply-skills"><span>Apply</span> <b aria-live="polite"></b></button></div>`;
  }
@@ -159,9 +171,9 @@ window.DexPickers=(()=>{
    const list=dialog.querySelector('.dp-skill-list');
    list.innerHTML=keys.map(k=>{
      const id=skillId(k),form=k.split('-')[1];
-     return option('toggle-skill',k,`${Visual.skill(id,26)}<span><b>${bookText(skillLabel(k))}</b> ${levelTag(id)}<small class="dp-zh">${aliases[id]}</small></span>
+     return option('toggle-skill',k,`${Visual.skill(id,26)}<span><b>${short(skillLabel(k),aliases[id])}</b> ${levelTag(id)}</span>
       ${form?`<span class="dp-variant">${image('dex',form,26)}<small>${bookText(names[form].split(' (')[0])}</small></span>`:''}${icon('check',17)}`,selected.has(k));
-   }).join('')||`<p>${chosen?short('No skills selected','尚未选择技能'):short('No matching skills','没有符合的技能')}</p>`;
+   }).join('')||`<p>${chosen?short('No Main Skills selected','尚未选择主技能'):short('No matching Main Skills','没有符合的主技能')}</p>`;
    list.scrollTop=0;
    updateSelection();
  }
@@ -175,7 +187,7 @@ window.DexPickers=(()=>{
    batch.innerHTML=visible.length&&visible.every(k=>selected.has(k))?short('Deselect shown','取消当前'):short('Select shown','全选当前');
    dialog.querySelector('[data-dp=apply-skills] b').textContent=String(selected.size);
  }
- const titles={output:'Rank by output',ingredient:'Choose ingredient',skills:'Main skills',berry:'Berry & type'};
+ const titles={output:'Rank by output',ingredient:'Choose ingredient',skills:'Main Skills',berry:'Berry & type'};
  function open(which,f){
    const multi=which==='skills';
    draft=multi?{selected:new Set(f.skills),query:'',group:'',chosen:false}:null;
@@ -209,13 +221,13 @@ window.DexPickers=(()=>{
  });
  Object.assign(uiText,{
    ...Object.fromEntries(Object.values(outputs).map(([en,zh])=>[en,zh])),
-   'Energy recovery':'活力回复','Main skills':'主技能','All main skills':'全部主技能','Selected skills':'已选技能','Rank by':'排行 ·','Rank by output':'按产出排名',
+   'Energy recovery':'活力回复','Main Skills':'主技能','All Main Skills':'全部主技能','Selected Main Skills':'已选主技能','Rank by':'排行 ·','Rank by output':'按产出排名',
    'Choose ingredient':'选择食材','Ingredient A':'食材 A','Ingredient B':'食材 B','By ingredient · A + B':'指定食材 · A/B 合榜',
-   'All berries':'全部树果','Berry & type':'树果与属性','All skills':'全部技能','Select shown':'全选当前','Deselect shown':'取消当前',
-   'Selected':'已选','Skill groups':'技能分类','No matching skills':'没有符合的技能','No skills selected':'尚未选择技能',
-   'Find a skill, effect or Pokémon':'搜索技能、效果或 Pokémon','Clear':'清空','Apply':'应用',
-   'Daily production':'每日产出','Extra drops & help':'额外掉落与帮忙','Cooking & field effects':'料理与场地',
-   'Only skills with a calculated value enter each ranking. Recovery totals include the user and four allies.':'各榜仅列出可计算该项产出的技能。总回复包含自身和其余四名队友。'
+   'All Berries':'全部树果','Berry & type':'树果与属性','Select shown':'全选当前','Deselect shown':'取消当前',
+   'Selected':'已选','Main Skill groups':'主技能分类','No matching Main Skills':'没有符合的主技能','No Main Skills selected':'尚未选择主技能',
+   'Find a Main Skill, effect or Pokémon':'搜索主技能、效果或宝可梦','Clear':'清空','Apply':'应用',
+   'Daily production':'每日产出','Items & extra help':'道具与额外帮忙','Cooking & field effects':'料理与场地',
+   'Only Main Skills with a calculated value enter each ranking. Total Energy Recovery includes the user and four teammates.':'各榜仅列出可计算该项产出的主技能。活力回复总量包含自身和其余四名队友。'
  });
  return Object.freeze({outputs,groups,skillKey,skillAlias:k=>aliases[skillId(k)],findSkills,iconFor,specialties,pickers,handle,shortFood,foodLabel,ceiling,levelTag});
 })();

@@ -4,6 +4,12 @@ window.PrivateBook=(()=>{
   'use strict';
   const files=(c,resource)=>window.BoxGithub({repo:c.repo,token:c.token,resource});
   const scope=(c,resource)=>'my-sleep-dex/'+resource+'/1/github/'+c.repo;
+  // GitHub's fieldbook is read-only. The local envelope contains just the
+  // rating groups and authenticates both the pairing and the remote revision.
+  // A dot cannot occur in an old base64url fieldbook envelope.
+  const cachePrefix='fieldbook-ratings-v1.';
+  const cacheScope=(link,version)=>scope(link,'local/fieldbook-ratings')+'/'+version;
+  const groups=['RATING_DATA','BERRY_MAX_DATA','FINAL_RATINGS'];
   const empty=()=>({stars:[],checks:[]});
   const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   let archiveVersion,checkedAt=0;
@@ -23,23 +29,39 @@ window.PrivateBook=(()=>{
       });
     }catch{throw Error('invalid')}
   }
-  function install(text){
+  function install(text,local=false){
     const payload=parse(text);
-    if(payload?.format!=='my-sleep-dex/fieldbook/1'||!payload.book||!payload.ratings)throw Error('invalid');
+    if(!local&&(payload?.format!=='my-sleep-dex/fieldbook/1'||!payload.book))throw Error('invalid');
+    const source=local?payload:payload.ratings;
+    if(!source||typeof source!=='object'||Array.isArray(source))throw Error('invalid');
+    const ratings=Object.fromEntries(Object.entries(source).filter(([key])=>groups.includes(key)));
+    if(local&&Object.keys(source).length!==Object.keys(ratings).length)throw Error('invalid');
     // The rendering modules validate the schema and allowed catalog identifiers.
     // Old rating templates also contain text interpolated into HTML attributes.
-    JSON.stringify(payload.ratings,(k,v)=>{
+    JSON.stringify(ratings,(k,v)=>{
       if(/[<>"&\x00-\x1f]/.test(k)||typeof v==='string'&&/[<>"&\x00-\x1f]/.test(v))throw Error('invalid');
       return v;
     });
     try{
-      window.applyPrivateRatings(payload.ratings);
-      window.applyPrivateBook(payload.book);
+      window.applyPrivateRatings(ratings);
+      if(local)window.Box.applied();
+      else window.applyPrivateBook(payload.book);
+      return ratings;
     }catch{
       window.applyPrivateRatings(null);
       window.applyPrivateBook(null);
       archiveVersion=undefined;checkedAt=0;
       throw Error('invalid');
+    }
+  }
+  async function cacheRatings(link,key,io,vault,version,ratings){
+    try{
+      const data=await io.seal(key,cacheScope(link,version),JSON.stringify(ratings));
+      await vault.saveArchive({version,data:cachePrefix+data});
+    }catch{
+      // A full device can still use the verified in-memory ratings. Do not
+      // leave an older full-book cache behind if migration cannot finish.
+      await vault.clearArchive().catch(()=>{});
     }
   }
   async function restore(link,vault){
@@ -48,12 +70,16 @@ window.PrivateBook=(()=>{
     try{
       const cached=await vault.readArchive();
       if(!cached)return;
-      if(!/^[0-9a-f]{40}$/.test(cached.version))throw Error('invalid');
+      if(typeof cached.version!=='string'||!/^[0-9a-f]{40}$/.test(cached.version)||
+         typeof cached.data!=='string')throw Error('invalid');
       const key=await io.importKey(link.secret);
-      const text=await io.open(key,scope(link,'fieldbook'),cached.data);
+      const local=cached.data.startsWith(cachePrefix);
+      const text=local?await io.open(key,cacheScope(link,cached.version),cached.data.slice(cachePrefix.length)):
+        await io.open(key,scope(link,'fieldbook'),cached.data);
       if(window.Box.isEditing())throw Error('busy');
-      install(text);
+      const ratings=install(text,local);
       archiveVersion=cached.version;
+      if(!local)await cacheRatings(link,key,io,vault,cached.version,ratings);
       // A local read must not delay the next check for changes on GitHub.
       checkedAt=0;
     }catch(e){
@@ -70,10 +96,9 @@ window.PrivateBook=(()=>{
     if(update?.version){
       const text=await io.open(key,scope(link,'fieldbook'),update.data);
       if(window.Box.isEditing())throw Error('busy');
-      install(text);
+      const ratings=install(text);
       archiveVersion=update.version;
-      // Caching is optional if the browser is out of space.
-      try{await vault.saveArchive(update)}catch{await vault.clearArchive().catch(()=>{})}
+      await cacheRatings(link,key,io,vault,update.version,ratings);
     }else if(update?.version===0){
       clear();
       await vault.clearArchive().catch(()=>{});
