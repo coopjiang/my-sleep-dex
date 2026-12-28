@@ -16,9 +16,9 @@
 .pr-field :is(img,svg){position:absolute;pointer-events:none}
 .pr-field img{left:10px}
 .pr-field svg{right:8px;color:#526483}
-.pr-field select,.pr-fav,.pr-more{font:750 .86rem Nunito,system-ui,sans-serif;min-width:0;min-height:40px;color:var(--ink);border:1px solid var(--line);border-radius:11px;background:white}
-.pr-field select{width:100%;appearance:none;padding:5px 24px 5px 10px;text-overflow:ellipsis}
-.pr-field.pr-metric select{padding-left:33px}
+.pr-field :is(select,.ds-trigger),.pr-fav,.pr-more{font:750 .86rem Nunito,system-ui,sans-serif;min-width:0;min-height:40px;color:var(--ink);border:1px solid var(--line);border-radius:11px;background:white}
+.pr-field :is(select,.ds-trigger){width:100%;appearance:none;padding:5px 24px 5px 10px;text-overflow:ellipsis}
+.pr-field.pr-metric :is(select,.ds-trigger){padding-left:33px}
 .pr-fav,.pr-more{justify-content:center;gap:6px;padding:4px 10px;white-space:nowrap;color:#536886}
 .pr-fav[aria-pressed=true]{color:#84530a;border-color:#eac477;background:#fff5d9}
 .pr-fav[aria-pressed=true] svg{fill:#ffbf41;color:#d5901d}
@@ -107,7 +107,7 @@
  .pr-fav span{display:inline}
  .pr-fav{flex:0 0 auto}
  .pr-controls .pr-levels button{padding-inline:4px;flex:1 1 auto}
- .pr-field select{font-size:.92rem}
+ .pr-field :is(select,.ds-trigger){font-size:.92rem}
  .pr-card{padding:10px;gap:7px}
  .pr-card .rv-donut{--rv-ring-size:51px}
  .pr-full{width:61px}
@@ -139,7 +139,7 @@
  .pr-controls{padding:7px;gap:6px}
  .pr-controls .pr-levels button{font-size:.8rem;padding-inline:2px;min-width:0}
  .pr-controls .pr-layout button{padding-inline:7px}
- .pr-field select,.pr-fav{font-size:.84rem}
+ .pr-field :is(select,.ds-trigger),.pr-fav{font-size:.84rem}
  .pr-controls .pr-levels:has(button:nth-child(5)) button{font-size:.72rem;letter-spacing:-.03em}
  .pr-controls .pr-fav{padding-inline:7px}
 }

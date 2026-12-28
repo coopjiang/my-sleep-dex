@@ -545,7 +545,8 @@ function roster(localStorage){
  const sheet={open:false,addEventListener(k,fn){(handlers[k]??=[]).push(fn)},showModal(){this.open=true},close(){this.open=false},replaceChildren(){this.innerHTML=''},
   classList:{contains:k=>sheet.className===k},querySelectorAll:()=>[],
   querySelector:k=>fields[k]??=(k.startsWith('[data-cx=')?{focus(){}}:{}),
-  filterTab:value=>handlers.click.forEach(fn=>fn({target:{closest:()=>({dataset:{bf:'tab',value}})}})),
+  filter:(bf,value='')=>handlers.click.forEach(fn=>fn({target:{closest:()=>({dataset:{bf,value:String(value)}})}})),
+  filterTab:value=>sheet.filter('tab',value),
   filterBody:()=>fields['.bf-body'].innerHTML};
  ctx.document.getElementById=()=>sheet;
  Object.assign(ctx,{tools:{querySelector:()=>null},$:key=>nodes[key],addEventListener(){},state:{page:'box',q:''},
@@ -570,8 +571,7 @@ function comparisonRoster(){
 test('Box opens and resets to actual forms, saved levels and newest registrations, with or without an archive',()=>{
  const {ctx,press,ids,sheet}=roster();
  const initial=()=>{
-   assert.match(ctx.tools.innerHTML,/data-cx="level" data-v="now"[^>]*aria-pressed="true"/);
-   assert.match(ctx.tools.innerHTML,/data-cx="form" data-v="base"[^>]*aria-pressed="true"/);
+   assert.doesNotMatch(ctx.tools.innerHTML,/data-cx="(?:form|level)"[^>]*(?:data-v="(?:base|now)"|aria-pressed="true")/);
    assert.match(ctx.tools.innerHTML,/Sort by · Date Met/);
    const {id,lv}=ctx.BoxUI.detailContext(3);
    assert.equal(id,electric.id);
@@ -591,44 +591,47 @@ test('Box opens and resets to actual forms, saved levels and newest registration
  initial();
 });
 const quickLevels=html=>Array.from(html.matchAll(/data-cx="level" data-v="(\w+)"/g),m=>m[1]);
-test('Quick levels pin Now outside the seven choices, draft at most three numbers and persist only on Apply',()=>{
+test('Quick levels allow four of seven numbers, persist on Apply and clear a removed active level',()=>{
  const values=new Map(),storage={getItem:key=>values.get(key)??null,setItem:(k,v)=>values.set(k,v)};
  const {ctx,press,sheet}=roster(storage);
  const levels=()=>quickLevels(ctx.tools.innerHTML);
- assert.deepEqual(levels(),['now','50','60','70']);
+ assert.deepEqual(levels(),['30','50','60','70']);
  press('level','50');press('compare');
  assert.deepEqual(quickLevels(sheet.innerHTML),['10','25','30','50','60','70','80']);
  assert.equal((sheet.innerHTML.match(/data-cx="level"[^>]*>\d+<\/button>/g)||[]).length,7);
- assert.equal((sheet.innerHTML.match(/aria-pressed="false" disabled/g)||[]).length,4);
+ assert.equal((sheet.innerHTML.match(/aria-pressed="false" disabled/g)||[]).length,3);
  press('level','25'); // At the limit, an additional shortcut must not evict another one.
  assert.match(sheet.innerHTML,/data-cx="level" data-v="25" aria-pressed="false"/);
  press('level','70');press('level','25');press('close');
  assert.equal(values.size,0);
- assert.deepEqual(levels(),['now','50','60','70']);
+ assert.deepEqual(levels(),['30','50','60','70']);
  press('compare');press('level','60');press('level','80');press('apply');
  assert.equal(ctx.BoxUI.detailContext(3).lv,50);
- assert.deepEqual(levels(),['now','50','70','80']);
+ assert.deepEqual(levels(),['30','50','70','80']);
  press('compare');press('level','50');press('level','10');press('apply');
- assert.deepEqual(levels(),['now','10','70','80']);
+ assert.deepEqual(levels(),['10','30','70','80']);
  assert.equal(ctx.BoxUI.detailContext(3).lv,electric.level);
  assert.deepEqual(quickLevels(roster(storage).ctx.tools.innerHTML),levels());
  press('level','80');
  assert.equal(ctx.BoxUI.detailContext(3).lv,80);
  press('compare');press('quick-default');press('apply');
- assert.deepEqual(levels(),['now','50','60','70']);
+ assert.deepEqual(levels(),['30','50','60','70']);
  assert.deepEqual(quickLevels(roster(storage).ctx.tools.innerHTML),levels());
 });
 test('Box rejects invalid shortcut preferences and remains usable with browser storage disabled',()=>{
- for(const value of ['invalid','["now"]','["50","50"]','["10","25","30","80"]','["45"]']){
+ const old=roster({getItem:()=>'["25","50","60"]'});
+ assert.deepEqual(quickLevels(old.ctx.tools.innerHTML),['25','50','60']);
+ for(const value of ['invalid','["now"]','["50","50"]','["10","25","30","70","80"]','["45"]']){
    const {ctx}=roster({getItem:()=>value});
-   assert.deepEqual(quickLevels(ctx.tools.innerHTML),['now','50','60','70']);
+   assert.deepEqual(quickLevels(ctx.tools.innerHTML),['30','50','60','70']);
  }
  const blocked=()=>{throw Error('unavailable')};
  const {ctx,press}=roster({getItem:blocked,setItem:blocked});
- press('compare');for(const lv of ['50','60','70'])press('level',lv);press('apply');
- assert.deepEqual(quickLevels(ctx.tools.innerHTML),['now']);
+ press('compare');for(const lv of ['30','50','60','70'])press('level',lv);press('apply');
+ assert.deepEqual(quickLevels(ctx.tools.innerHTML),[]);
+ assert.match(ctx.tools.innerHTML,/Quick levels/);
  press('compare');press('level','70');press('level','30');press('level','25');press('apply');
- assert.deepEqual(quickLevels(ctx.tools.innerHTML),['now','25','30','70']);
+ assert.deepEqual(quickLevels(ctx.tools.innerHTML),['25','30','70']);
 });
 test('Registration dates sort newest first with missing days last, breaking ties by addition order',()=>{
  const {ctx,press,view,ids}=roster();
@@ -661,16 +664,50 @@ test('Specialties and Shiny combine independently and no personal number appears
  press('shiny');
  assert.deepEqual(ids(),[0]);
  press('spec','Ingredients');
- assert.deepEqual(ids(),[]);
+ assert.deepEqual(ids(),[0]);
  press('shiny');
- assert.deepEqual(ids(),[1]);
+ assert.deepEqual(ids(),[0,1,2]);
  press('spec','All');
- assert.deepEqual(ids(),[4]);
- press('spec','Berries');
- assert.deepEqual(ids(),[3]);
+ assert.deepEqual(ids(),[0,1,2,4]);
  press('spec','Berries');
  assert.equal(ids().length,5);
+ press('spec','Skills');
+ assert.deepEqual(ids(),[1,3,4]);
+ press('spec','Berries');
+ assert.deepEqual(ids(),[1,4]);
+ press('all');
+ assert.equal(ids().length,5);
+ assert.match(ctx.tools.innerHTML,/data-cx="all"[^>]*aria-pressed="true"/);
+ assert.doesNotMatch(ctx.tools.innerHTML,/data-cx="spec"[^>]*aria-pressed="true"/);
 });
+test('Box intersects berry, skill, ingredient and specialty groups while retaining every selection',()=>{
+ const {ctx,press,sheet,ids}=roster();
+ Object.assign(ctx,{DEX});
+ for(const f of ['dex-mew','dex-pickers'])vm.runInContext(read(f+'.js'),ctx);
+ const pick=sheet.filter;
+ press('filter');
+ for(const p of [water,electric]){
+   pick('berry',p.berry);
+   pick('ingredient',p.ingredients[0]);
+   pick('skill',ctx.DexPickers.skillKey(p.id));
+ }
+ pick('apply');
+ assert.deepEqual(ids(),[1,3]);
+ assert.match(ctx.tools.innerHTML,/Filter<span>6<\/span>/);
+ press('spec','Berries');
+ assert.deepEqual(ids(),[3]);
+ press('spec','Ingredients');
+ assert.deepEqual(ids(),[1,3]);
+ press('filter');pick('remove','berry-'+water.berry);pick('cancel');
+ assert.deepEqual(ids(),[1,3]);
+ press('filter');pick('remove','berry-'+water.berry);pick('apply');
+ assert.deepEqual(ids(),[3]);
+ press('filter');pick('clear');pick('apply');
+ assert.deepEqual(ids(),[1,3]);
+ press('all');
+ assert.equal(ids().length,5);
+});
+
 test('Box nature icons and accessible descriptions follow the saved helper in both layouts',()=>{
  const {ctx,press,view,sheet}=roster();
  ctx.BoxStore.live.pokemon=[helper(1,'25',{nature:'Adamant'}),psychic,water,helper(4,'7',{nature:'Hardy'})];
@@ -749,7 +786,7 @@ test('Box cards separate filtered output rank from measured PR in both layouts',
  assert.match(cards().get(0),/PR —/);
  assert.match(cards().get(1),/PR —/);
  press('level','50');
- press('form','base');
+ press('form','full');
  assert.match(cards().get(3),/aria-label="PR 12"/);
  assert.match(cards().get(0),/PR —/);
  press('order','dex');
@@ -815,7 +852,7 @@ test('Box fills missing PR by form and level, keeping family art, observations a
  assert.match(view(),new RegExp('class="cx-ring".*aria-label="PR '+pr+'"'));
  assert.match(view(),/Raichu/);
  visible();
- press('form','base');
+ press('form','full');
  assert.match(view(),/Lv\. 25/);
  assert.match(view(),/PR —/);
  const base=seed(25,false);
@@ -847,15 +884,15 @@ function upgradeRoster(p){
  return {...r,detail:()=>ctx.BoxUI.detailContext(0)};
 }
 
-test('Box Form, Fully Evolved and Fully Upgraded compare at the same level without changing the saved build',()=>{
+test('form and level shortcuts independently toggle back to the saved helper without editing it',()=>{
  const p=helper(1,'8',{nature:'Adamant',level:23,skillLevel:3,subSkills:[11,6,9,10,14],ribbon:2});
  const {ctx,press,view,detail}=upgradeRoster(p);
  const before=JSON.stringify(ctx.BoxStore.live),csv=ctx.Ratings.csv();
  function active(mode){
    const controls=ctx.tools.innerHTML;
    const options=Array.from(controls.matchAll(/data-cx="form" data-v="(\w+)"[^>]*aria-pressed="(true|false)"/g));
-   assert.deepEqual(options.map(m=>m[1]),['base','full','upgraded']);
-   assert.deepEqual(options.filter(m=>m[2]==='true').map(m=>m[1]),[mode]);
+   assert.deepEqual(options.map(m=>m[1]),['full','upgraded']);
+   assert.deepEqual(options.filter(m=>m[2]==='true').map(m=>m[1]),mode==='base'?[]:[mode]);
    assert.equal((controls.match(/data-cx="compare"/g)||[]).length,1);
  }
  active('base');
@@ -899,10 +936,23 @@ test('Box Form, Fully Evolved and Fully Upgraded compare at the same level witho
  press('level','50');press('form','full');
  assert.equal(detail().run,evolved);
  assert.equal(detail().projected,undefined);
- press('form','base');
+ press('form','full');
  active('base');
  assert.equal(detail().id,'8');
  assert.equal(detail().lv,50);
+ press('form','upgraded');
+ active('upgraded');
+ press('level','50');
+ active('upgraded');
+ assert.equal(detail().lv,23);
+ assert.equal(detail().id,'9');
+ press('form','upgraded');
+ active('base');
+ assert.equal(detail().lv,23);
+ assert.equal(detail().id,'8');
+ assert.equal(detail().projected,undefined);
+ assert.equal(detail().comparison,false);
+ assert.doesNotMatch(ctx.tools.innerHTML,/data-cx="(?:level|form)"[^>]*aria-pressed="true"/);
  assert.equal(JSON.stringify(ctx.BoxStore.live),before);
  assert.equal(ctx.Ratings.csv(),csv);
 });
@@ -1004,4 +1054,86 @@ test('card metrics are personal, respect shared comparisons, and return after te
  assert.deepEqual(keys(),['regular','regular','regular']);
  press('order','dex');
  assert.deepEqual(keys(),['favorite','skill','ingB']);
+});
+
+test('team projections use the selected run and metric in details, output and growth independent of the Box',()=>{
+ const p=helper(1,'8',{level:23,subSkills:[11,6,9,10,14],ribbon:2});
+ const {ctx,press,detail}=upgradeRoster(p);
+ const saved=JSON.stringify(p);
+ press('level','70');press('project','skill');
+ for(const [metric,upgraded] of [['favorite',true],['food',false],['regular',false]]){
+   const build=upgraded?ctx.BoxUI.upgradeHelper(p,50):p;
+   const run=ctx.BoxRanks.select(build,50,true,metric);
+   const preview={metric,run,upgraded};
+   const stats=ctx.BoxPool.rate(run);
+   assert.ok(ctx.BoxPercentiles.prime(run,stats));
+   const c=ctx.BoxUI.detailContext(0,true,preview);
+   assert.equal(c.rank,undefined);
+   assert.equal(c.id,'9');
+   assert.equal(c.display.id,run.id);
+   assert.equal(c.display.level,50);
+   assert.equal(c.display.ribbon,0);
+   assert.equal(c.display.skillLevel,metric==='food'?run.naturalSkillLevel:run.effectSkillLevel);
+   assert.deepEqual([...c.display.subSkills],upgraded?[18,7,9,10,14]:p.subSkills);
+   assert.equal(c.key,metric);
+   assert.equal(c.run,run);
+   assert.equal(c.pr,stats[metric].pr);
+   assert.equal(c.value,run[metric].toLocaleString('en-US',{maximumFractionDigits:2}));
+   assert.match(ctx.BoxUI.projectionDetail(0,c),/Blastoise · Lv\. 50/);
+   const growth=ctx.BoxUI.ratingDetail(0,true,preview);
+   assert.match(growth,/Blastoise · Lv\. 50/);
+   assert.ok(growth.includes('value="'+metric+'" selected'));
+   assert.ok(growth.includes('aria-label="PR '+c.pr+'"'));
+   assert.equal(growth.includes('Fully Upgraded'),upgraded);
+ }
+ assert.equal(detail().id,'8');
+ assert.equal(detail().lv,70);
+ assert.equal(detail().key,'skill');
+ assert.equal(JSON.stringify(p),saved);
+});
+
+test('cached upgrades refresh after in-place build edits and retain the original nested slots',()=>{
+ const p=helper(1,'8',{level:23,subSkills:[11,6,9,10,14],ribbon:2});
+ const {ctx}=upgradeRoster(p);
+ const upgrade=()=>ctx.BoxUI.upgradeHelper(p,50);
+ const first=upgrade();
+ assert.equal(upgrade(),first);
+ p.subSkills[1]=12;
+ p.ingredients[1]=8;
+ const second=upgrade();
+ assert.notEqual(second,first);
+ assert.deepEqual([...second.subSkills],[18,13,9,10,14]);
+ assert.equal(first.subSkills[1],7);
+ assert.notEqual(first.ingredients[1],8);
+ p.level=24;
+ p.skillLevel=4;
+ assert.equal(upgrade().level,24);
+ assert.equal(upgrade().skillLevel,4);
+ assert.equal(p.subSkills[1],12);
+});
+
+test('unknown recorded levels stay blank in both Box layouts until a level or MAX is projected',()=>{
+ const p=helper(1,'25',{level:1,levelUnknown:true,skillLevelUnknown:true});
+ const {ctx,press,view,detail}=upgradeRoster(p);
+ const growth=ctx.BoxUI.ratingDetail(0,true);
+ assert.ok(growth.includes('Pikachu · Lv. —'));
+ assert.ok(growth.includes('<span>Now</span><small>Lv. —</small>'));
+ for(const mode of ['grid','list']){
+   press('layout',mode);
+   const html=view();
+   assert.match(html,/aria-label="Pikachu · Lv\. —/);
+   assert.match(html,/<small>Lv\. —<\/small>/);
+   assert.match(html,/<em class="">Lv\. —<\/em>/);
+ }
+ press('order','level');
+ assert.match(view(),/<b>Lv\. —<\/b>/);
+ press('level','50');
+ assert.match(view(),/<small>Lv\. 50<\/small>/);
+ assert.equal(detail().display.levelUnknown,false);
+ press('form','upgraded');
+ assert.match(view(),/<em class="cx-gold">Lv\. 7<\/em>/);
+ assert.equal(detail().display.skillLevelUnknown,false);
+ press('form','upgraded');press('level','50');
+ assert.match(view(),/<small>Lv\. —<\/small>/);
+ assert.match(view(),/<em class="">Lv\. —<\/em>/);
 });

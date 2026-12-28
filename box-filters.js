@@ -21,6 +21,7 @@ window.BoxFilters=(()=>{
  const shiny=()=>t('仅看异色','Shiny only');
  const swap=()=>t('有换技对照','Main Skill swap tested');
  const levels=[0,80,90,95,98];
+ const multi=['skills','berry','ingredient'];
  let session,draft,tab,group,query;
  const active=()=>!!session&&sheet.open&&sheet.classList.contains('bf-sheet');
  const rows=patch=>session.filterRows({...session.ui,...draft,...patch});
@@ -39,21 +40,28 @@ window.BoxFilters=(()=>{
      dots.add(area);
      chips.push(button('remove',key,html+icon('close',14),null,t('移除 ','Remove ')+label));
    };
-   if(f.skills.size){
-     if(tab==='skills'||f.skills.size===1){
-       for(const k of f.skills)chip('skills','skill-'+k,skillName(k),Visual.skill(+k.split('-')[0],17)+bookText(skillName(k)));
-     }else chip('skills','skills',titles().skills+' ×'+f.skills.size);
-   }
+   // Show individual removable chips for the current tab first. Collapse
+   // other multi-select groups so the active choices stay within reach.
+   const addGroup=key=>{
+     const values=f[key];
+     if(!values.size)return;
+     if(tab!==key&&values.size>1)return chip(key,key,titles()[key]+' ×'+values.size);
+     for(const k of values){
+       if(key==='skills')chip(key,'skill-'+k,skillName(k),Visual.skill(+k.split('-')[0],17)+bookText(skillName(k)));
+       if(key==='berry')chip(key,'berry-'+k,berryLabel(k),pair(k));
+       if(key==='ingredient')chip(key,'ingredient-'+k,tr(food[k-1].name),img('food',k,20)+DexPickers.shortFood(+k));
+     }
+   };
+   if(multi.includes(tab))addGroup(tab);
+   for(const key of multi)if(key!==tab)addGroup(key);
    if(f.min)chip('quick','min','PR ≥ '+f.min);
-   if(f.berry!=='any')chip('berry','berry',berryLabel(f.berry),pair(f.berry));
-   if(f.ingredient!=='any')chip('ingredient','ingredient',tr(food[f.ingredient-1].name),img('food',f.ingredient,20)+DexPickers.shortFood(+f.ingredient));
    if(f.bfs)chip('quick','bfs',bfs());
    if(f.shiny)chip('quick','shiny',shiny());
    if(f.status!=='any')chip('more','status',status()[f.status]);
    if(f.target!=='any')chip('more','target',targets()[f.target]);
    if(f.swap)chip('more','swap',swap());
    return `<div class="bf-title"><h2 id="cx-title" tabindex="-1" autofocus>${t('筛选','Filters')}</h2>${button('clear','',t('清空筛选','Clear filters'))}</div>
-    <div class="bf-chips">${chips.join('')||hint(t('可叠加筛选条件，点标签移除。','Combine filters. Tap a chip to remove it.'))}</div>
+    <div class="bf-chips">${chips.join('')||hint(t('同类匹配任一项，跨类同时满足。','Match any within a group, all across groups.'))}</div>
     <div class="bf-tabs" role="group" aria-labelledby="cx-title">${Object.entries(titles()).map(([k,name])=>button('tab',k,name,tab===k,'',dots.has(k)?'bf-dot':'')).join('')}</div>`;
  }
  function common(){
@@ -71,11 +79,11 @@ window.BoxFilters=(()=>{
      hint(t('按推荐目标筛选，保留当前对比指标。','Keep the current comparison and filter by each helper’s recommended target.'));
  }
  function grid(){
-   const selected=draft[tab]!=='any';
+   const selected=draft[tab].size;
    const title=tab==='berry'?t('树果与属性','Berry & Type'):t('携带食材','Ingredient slots');
-   const items=tab==='berry'?Object.keys(BOX_ART.berry).map(id=>button(tab,id,pair(id)+counter(id),draft.berry===id,berryLabel(id))):
-     food.map(({id,name})=>button(tab,id,img('food',id,27)+'<span>'+DexPickers.shortFood(id)+'</span>'+counter(id),draft.ingredient===String(id),DexPickers.foodLabel(id,lang)));
-   return section(title,selected?t('已选 1 项','1 selected'):t('不限','Any'))+
+   const items=tab==='berry'?Object.keys(BOX_ART.berry).map(id=>button(tab,id,pair(id)+counter(id),draft.berry.has(id),berryLabel(id))):
+     food.map(({id,name})=>button(tab,id,img('food',id,27)+'<span>'+DexPickers.shortFood(id)+'</span>'+counter(id),draft.ingredient.has(String(id)),DexPickers.foodLabel(id,lang)));
+   return section(title,selected?t('已选 '+selected+' 项',selected+' selected'):t('不限','Any'))+
      `<div class="bf-grid bf-${tab}">${items.join('')}</div>`+
      hint(t('数字是同时满足其他筛选条件的只数。','Counts include your other filters.'));
  }
@@ -121,7 +129,7 @@ window.BoxFilters=(()=>{
      result.set('swap',rows(adjustment('swap',true)).length);
      for(const k of Object.keys(targets()))result.set('target-'+k,rows({target:k}).length);
    }else{
-     for(const r of rows({[tab]:tab==='skills'?new Set():'any'})){
+     for(const r of rows({[tab]:new Set()})){
        if(tab==='berry')add(r.berry);
        if(tab==='ingredient')new Set(r.p.ingredients).forEach(add);
        if(tab==='skills')new Set([DexPickers.skillKey(r.id,r.skill),DexPickers.skillKey(r.id)]).forEach(add);
@@ -161,7 +169,7 @@ window.BoxFilters=(()=>{
    session=options;
    draft={...options.resetFilters(),shiny:false};
    for(const k of Object.keys(draft))draft[k]=options.ui[k];
-   draft.skills=new Set(draft.skills);
+   for(const k of multi)draft[k]=new Set(draft[k]);
    tab='quick';group=query='';
    sheet.className='bf-sheet';
    sheet.innerHTML=`<div class="bf-head"></div><div class="bf-body"></div>
@@ -192,12 +200,17 @@ window.BoxFilters=(()=>{
      case 'clear':draft=clear();group=query='';break;
      case 'remove':
        if(v.startsWith('skill-'))draft.skills.delete(v.slice(6));
+       else if(v.startsWith('berry-'))draft.berry.delete(v.slice(6));
+       else if(v.startsWith('ingredient-'))draft.ingredient.delete(v.slice(11));
        else draft[v]=clear()[v];
        break;
      case 'tab':tab=v;break;
      case 'group':group=v;query='';break;
-     case 'skill':draft.skills.has(v)?draft.skills.delete(v):draft.skills.add(v);break;
-     case 'ingredient':case 'berry':draft[k]=draft[k]===v?'any':v;break;
+     case 'skill':case 'ingredient':case 'berry':{
+       const selected=draft[k==='skill'?'skills':k];
+       if(!selected.delete(v))selected.add(v);
+       break;
+     }
      case 'min':Object.assign(draft,adjustment(k,+v));break;
      case 'shiny':case 'bfs':case 'swap':Object.assign(draft,adjustment(k,!draft[k]));break;
      case 'target':case 'status':Object.assign(draft,adjustment(k,v));break;

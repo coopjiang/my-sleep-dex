@@ -29,15 +29,15 @@
 /* Only Total Strength compares both Berry conditions. */
 .rv-detail{margin:13px 0 16px;line-height:1.27;container-type:inline-size;font-size:.87rem;font-weight:740}
 .rv-top{gap:8px}
-.rv-top select{min-width:0;padding:6px 8px;height:38px;border:1px solid #d5dfec;background:#fff;border-radius:11px;color:var(--accent);font-size:.88rem;font-weight:820;cursor:pointer}
+.rv-top :is(select,.ds-trigger){min-width:0;padding:6px 8px;height:38px;border:1px solid #d5dfec;background:#fff;border-radius:11px;color:var(--accent);font-size:.88rem;font-weight:820;cursor:pointer}
 .rv-metrics{position:relative;min-width:0;flex:1}
 .rv-metrics img{position:absolute;left:9px;pointer-events:none}
-.rv-metrics select{width:100%;padding-left:31px;text-overflow:ellipsis}
-.rv-top>select{max-width:46%}
+.rv-metrics :is(select,.ds-trigger){width:100%;padding-left:31px;text-overflow:ellipsis}
+.rv-top>:is(select,.ds-trigger){max-width:46%}
 .rv-top.rv-profile{margin-bottom:8px;color:var(--accent)}
 .rv-profile>span{min-width:0;overflow-wrap:anywhere;text-wrap:balance}
 .rv-profile .rv-form{flex:none}
-.rv-profile>select{flex:1;max-width:none;text-overflow:ellipsis}
+.rv-profile>:is(select,.ds-trigger){flex:1;max-width:none;text-overflow:ellipsis}
 .rv-peak-only{display:flex;justify-content:space-between;color:var(--accent);padding:8px 10px}
 .rv-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
 .rv-single,.rv-target{display:flex;align-items:center;gap:7px}
@@ -117,12 +117,12 @@ button.rv-columns[aria-pressed=true]{background:#eef4fc;border-radius:8px;color:
  .rv-columns{padding-inline:3px;gap:3px;font-size:.78rem}
  div.rv-columns{font-size:.72rem}
  .rv-swap-table>div,.rv-swap-skills{font-size:.76rem}
- .rv-top select{font-size:.8rem}
+ .rv-top :is(select,.ds-trigger){font-size:.8rem}
 }
 @container(max-width:307px){
  .rv-top{gap:5px}
- .rv-top select{font-size:.75rem;padding-inline:4px}
- .rv-metrics select{padding-left:23px}
+ .rv-top :is(select,.ds-trigger){font-size:.75rem;padding-inline:4px}
+ .rv-metrics :is(select,.ds-trigger){padding-left:23px}
  .rv-metrics img{left:5px;width:15px}
  .rv-fav,.rv-caption{font-size:.73rem}
  .rv-build-title,.rv-build-title b{font-size:.77rem}

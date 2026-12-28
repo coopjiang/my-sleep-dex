@@ -143,16 +143,16 @@ window.BoxPickers=(()=>{
    return `<input type="number" inputmode="numeric" min="${min}" max="${max}" step="1" data-bp-key="${key}" value="${value??''}" ${required?'required':''} placeholder="—">`;
  }
  function level({data}){
-   const past=RatingPlan.maxPast(data.id);
+   const past=RatingPlan.maxPast(data.id),value=data.levelUnknown?undefined:data.level;
    const option=v=>`<option value="${v}" ${data.timesEvolved===v?'selected':''}>${v}</option>`;
    const evolved=past?`<label class="bp-setting">${t('已进化次数','Times evolved')}<select data-bp-key="timesEvolved">
      <option value="">${t('未知','Unknown')}</option>${Array.from({length:past+1},(_,i)=>option(i)).join('')}</select></label>`:'';
    return `<div class="bp-step">
      <button type="button" data-bp="less" aria-label="${t('降低一级','Level down')}" ${data.level<=1?'disabled':''}>${svg('minus',20)}</button>
-     <label>Lv. ${numeric('level',data.level,1,100,true)}</label>
+     <label>Lv. ${numeric('level',value,1,100,!data.levelUnknown)}</label>
      <button type="button" data-bp="more" aria-label="${t('升一级','Level up')}" ${data.level>=100?'disabled':''}>${svg('plus',20)}</button>
      </div><div class="bp-presets">${[1,10,25,30,50,60,70,80].map(n=>
-       `<button type="button" data-bp="level" data-value="${n}" ${selected(n===data.level)}>Lv. ${n}</button>`).join('')}</div>
+       `<button type="button" data-bp="level" data-value="${n}" ${selected(n===value)}>Lv. ${n}</button>`).join('')}</div>
        <label class="bp-setting">${t('经验值','EXP')}${numeric('exp',data.exp,0,1e8)}</label>${evolved}`;
  }
  function skillLevel(data,inline=false){
@@ -160,7 +160,7 @@ window.BoxPickers=(()=>{
    const label=data.id==='151'?t('十项全能等级','Versatile level'):t('主技能等级','Main Skill level');
    const step=`<div class="bp-step bp-skill-step" role="group" aria-label="${label}">
      <button type="button" data-bp="skill-less" aria-label="${t('降低一级','Level down')}" ${level<=1?'disabled':''}>${svg('minus',22)}</button>
-     <output aria-live="polite" aria-atomic="true">Lv. <b>${level}</b><small> / ${cap}</small></output>
+     <output aria-live="polite" aria-atomic="true">Lv. <b>${data.skillLevelUnknown?'—':level}</b><small> / ${cap}</small></output>
      <button type="button" data-bp="skill-more" aria-label="${t('升一级','Level up')}" ${level>=cap?'disabled':''}>${svg('plus',22)}</button>
    </div>`;
    return inline?`<div class="bp-setting">${label}${step}</div>`:step;
@@ -171,7 +171,7 @@ window.BoxPickers=(()=>{
      const k=Production.defaults(data.id).mainSkill;
      return `<div class="bp-main">${Visual.skill(k,32)}${skillName(k)}</div>${skillLevel(data)}`;
    }
-   const active=data.mewChoice??(BoxRanks.variants.includes(data.mainSkill)?data.mainSkill:2);
+   const active=data.mewChoice??data.mainSkill;
    const order=[2,5,6,4,7,8,9,10,11,13,20,1001];
    const list=BoxRanks.variants.slice().sort((a,b)=>order.indexOf(a)-order.indexOf(b));
    return `${skillLevel(data,true)}<div class="bp-items bp-effects">${['best',...list].map(k=>{
@@ -191,6 +191,7 @@ window.BoxPickers=(()=>{
 
  function ratings(s){
    const {id,level,override,groups}=BoxUI.ratingOptions(s.data,s.i,s.original);
+   const dataLevel=s.data.levelUnknown&&Number(level)===s.data.level?'—':level;
    const active=s.data.ratingKey??'auto';
    const rows=groups.flatMap(group=>group.rows);
    s.pending=rows.some(row=>row.pending);
@@ -215,17 +216,17 @@ window.BoxPickers=(()=>{
    }).join('');
    return `<div class="bp-rating-head">
      ${override?`<span class="bp-override">${bookText(override)}</span>`:''}
-     <div class="bp-rating-cols"><span>${image('dex',id,26)} Lv. ${level}</span>
+     <div class="bp-rating-cols"><span>${image('dex',id,26)} Lv. ${dataLevel}</span>
        <span>${t('每日产出','Per day')}</span><span>PR</span></div></div>
      ${auto?option(auto):''}${grouped}`;
  }
 
  const views={ratingKey:ratings,ingredients:foods,subSkills:skills,registeredOn:calendar,nature,level,mainSkill,ribbon:ribbons,seeds};
  const active=()=>!!document.querySelector('dialog.bp-picker[open]');
- function open({field,slot=0,i,draft,onApply,original=false}){
-   const host=document.querySelector('#modal .bd-detail');
+ function open({field,slot=0,i,draft,onApply,original=false,host=document.querySelector('#modal .bd-detail')}){
    if(!host||active()||!Object.hasOwn(views,field))return;
-   const s={draft,field,i,original,slots:Production.profile(draft.id).slots};
+   const s={draft,field,i,original};
+   if(field==='ingredients')s.slots=Production.profile(draft.id).slots;
    const modal=document.createElement('dialog');
    modal.className='bp-picker';
    modal.dataset.field=field;
@@ -241,7 +242,8 @@ window.BoxPickers=(()=>{
      [s.year,s.month]=day.split('-').map(Number);
    }
    function reset(){
-     s.data={...draft,ingredients:draft.ingredients.slice(),subSkills:draft.subSkills.slice()};
+     s.data={...draft};
+     if(Array.isArray(draft[field]))s.data[field]=draft[field].slice();
      s.manualRibbon=draft.ribbon;
      s.slot=field==='ingredients'?Math.min(slot,draft.ingredients.length):field==='subSkills'?slot:0;
      period(draft.registeredOn||BoxStore.today());
@@ -294,7 +296,13 @@ window.BoxPickers=(()=>{
      if(field==='ribbon'&&!sleepTime({validate:true}))return;
      for(const control of body.querySelectorAll('[data-bp-key]')){
        if(!control.reportValidity())return;
-       s.data[control.dataset.bpKey]=control.value===''?undefined:Number(control.value);
+       const key=control.dataset.bpKey;
+       // Keep a missing observation distinct from an explicitly entered Lv. 1.
+       if(key==='level'&&s.data.levelUnknown){
+         if(control.value==='')continue;
+         s.data.levelUnknown=undefined;
+       }
+       s.data[key]=control.value===''?undefined:Number(control.value);
      }
      const patch={};
      for(const key of Object.keys(s.data)){
@@ -364,7 +372,10 @@ window.BoxPickers=(()=>{
        }
        case 'skill-less':case 'skill-more':{
          const cap=BoxStore.skillCap(d.id);
-         d.skillLevel=Math.min(cap,Math.max(1,d.skillLevel+(action==='skill-more'?1:-1)));
+         if(d.skillLevelUnknown){
+           d.skillLevel=1;
+           d.skillLevelUnknown=undefined;
+         }else d.skillLevel=Math.min(cap,Math.max(1,d.skillLevel+(action==='skill-more'?1:-1)));
          // Keep focus on the stepper while the current effect stays selected.
          body.querySelector('.bp-skill-step output b').textContent=d.skillLevel;
          body.querySelector('[data-bp="skill-less"]').disabled=d.skillLevel<=1;
@@ -383,7 +394,7 @@ window.BoxPickers=(()=>{
    });
    modal.addEventListener('input',e=>{
      if(e.target.dataset.bpTime)sleepTime();
-     if(e.target.dataset.bpKey==='level')levelButtons(e.target.valueAsNumber);
+     if(e.target.dataset.bpKey==='level')levelButtons(e.target.valueAsNumber||0);
    });
    modal.addEventListener('change',e=>{
      const periodKey=e.target.dataset.bpPeriod;

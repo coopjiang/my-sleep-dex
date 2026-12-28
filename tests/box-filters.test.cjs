@@ -31,11 +31,11 @@ function fixture(lang='en'){
    {id:'151',skill:8,berry:18,pr:82,p:{ingredients:[2,1,2]}},
    {id:'715',skill:2,berry:15,pr:75,p:{ingredients:[5,1,1]}}
  ];
- const resetFilters=()=>({berry:'any',ingredient:'any',status:'any',target:'any',bfs:false,swap:false,min:0,skills:new Set()});
+ const resetFilters=()=>({berry:new Set(),ingredient:new Set(),status:'any',target:'any',bfs:false,swap:false,min:0,skills:new Set()});
  const ui={...resetFilters(),shiny:false,level:'70',sort:'dex'};
  const match=c.DexPickers.skillKey;
- const filterRows=f=>helpers.filter(r=>(!f.min||r.pr>=f.min)&&(f.berry==='any'||+f.berry===r.berry)&&
-  (f.ingredient==='any'||r.p.ingredients.includes(+f.ingredient))&&
+ const filterRows=f=>helpers.filter(r=>(!f.min||r.pr>=f.min)&&(!f.berry.size||f.berry.has(String(r.berry)))&&
+  (!f.ingredient.size||r.p.ingredients.some(id=>f.ingredient.has(String(id))))&&
   (!f.skills.size||f.skills.has(match(r.id,r.skill))||f.skills.has(match(r.id))));
  const open=()=>c.BoxFilters.open({ui,filterRows,resetFilters,label:'PR',apply:patch=>Object.assign(ui,patch)});
  const press=(bf,value='')=>handlers.click({target:{closest:()=>({dataset:{bf,value:String(value)}})}});
@@ -62,7 +62,7 @@ test('Box combines all 18 berry/type pairs and counts a helper once per ingredie
  assert.equal(count(1),3);assert.equal(count(2),1);
  assert.equal(total(),3);
  press('apply');
- assert.equal(ui.ingredient,'1');assert.equal(ui.berry,'any');
+ assert.deepEqual([...ui.ingredient],['1']);assert.equal(ui.berry.size,0);
 });
 
 test('Box skill OR includes Mew’s effect and Versatile once, intersects PR, and refreshes in place',()=>{
@@ -103,4 +103,35 @@ test('filter tabs use the Main Skills and Ingredients labels',()=>{
  press('tab','more');
  assert.match(body.innerHTML,/Total Strength/);
  assert.match(body.innerHTML,/Main Skill Triggers/);
+});
+
+test('multi-selects match any within each group, intersect groups and never mutate saved sets on cancel',()=>{
+ const {ui,open,press,head,body,total,count}=fixture();
+ press('tab','berry');press('berry',18);press('berry',15);
+ assert.match(body.innerHTML,/2 selected/);
+ assert.equal(total(),3);
+ press('tab','ingredient');press('ingredient',2);press('ingredient',5);
+ assert.equal(count(1),3);
+ assert.equal(total(),2);
+ press('tab','skills');press('skill',2);
+ assert.equal(total(),1);
+ press('skill',8);
+ assert.equal(total(),2);
+ press('apply');
+ assert.deepEqual([...ui.berry],['18','15']);
+ assert.deepEqual([...ui.ingredient],['2','5']);
+ assert.deepEqual([...ui.skills],['2','8']);
+ open();press('tab','berry');
+ assert.match(head.innerHTML,/data-value="berry-15"/);
+ press('remove','berry-15');
+ assert.equal(total(),1);
+ press('tab','ingredient');press('remove','ingredient-2');
+ assert.equal(total(),0);
+ press('cancel');
+ assert.deepEqual([...ui.berry],['18','15']);
+ assert.deepEqual([...ui.ingredient],['2','5']);
+ open();press('remove','ingredient');
+ assert.equal(total(),3);
+ press('clear');press('apply');
+ assert.deepEqual([ui.berry.size,ui.ingredient.size,ui.skills.size],[0,0,0]);
 });

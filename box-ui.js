@@ -9,10 +9,10 @@ const natureName=key=>lang==='zh'&&window.BoxNames?.nature(key)||tr(key);
 const foodLabel=id=>window.DexPickers?.foodLabel?.(id,lang)||tr(food[id-1].name);
 const data=()=>BoxStore.live.pokemon;
 const art=BOX_ART;
-// The saved level always has its own slot. The same three optional slots
-// fit on every device and never affect a helper's data or rating plan.
+// No pressed button means each helper uses its own form or level. Saved
+// shortcuts are independent of the temporary comparison on the toolbar.
 const quickChoices=['10','25','30','50','60','70','80'];
-const defaultQuick=['50','60','70'],quickLimit=3;
+const defaultQuick=['30','50','60','70'],quickLimit=4;
 const quickKey='my-sleep-dex.box.quick-levels';
 function readQuickLevels(){
  try{
@@ -24,9 +24,9 @@ function readQuickLevels(){
  }catch{}
  return defaultQuick;
 }
-const resetFilters=()=>({berry:'any',ingredient:'any',target:'any',status:'any',min:0,bfs:false,swap:false,skills:new Set()});
+const resetFilters=()=>({berry:new Set(),ingredient:new Set(),target:'any',status:'any',min:0,bfs:false,swap:false,skills:new Set()});
 const defaultCompare=()=>({level:'now',fruit:'max',others:'box',upgraded:false,keepRibbon:false});
-const defaultView=()=>({...defaultCompare(),...resetFilters(),tab:'all',shiny:false,spec:'any',metric:'auto',fav:false,sort:'registered',output:'regular',reverse:false});
+const defaultView=()=>({...defaultCompare(),...resetFilters(),tab:'all',shiny:false,spec:new Set(),metric:'auto',fav:false,sort:'registered',output:'regular',reverse:false});
 const ui={...defaultView(),quickLevels:readQuickLevels(),layout:Ratings.isCompact()?'list':'grid'};
 if(window.location?.hash==='#box/outputs')ui.sort='projection';
 
@@ -65,8 +65,12 @@ const upgrades=new WeakMap();
 function upgradeHelper(p,level){
  const lv=level==='now'?p.level:Number(level);
  const count=subLevels.filter(n=>n<=lv).length;
- if(!upgrades.has(p))upgrades.set(p,new Map());
- const cache=upgrades.get(p);
+ // Teams can refresh after editing the same helper object. The rating
+ // signature covers nested slots, but not the recorded level or Mew choice.
+ const stamp=[BoxRanks.signature(p),p.level,p.mainSkill,p.mewChoice,p.skillLevel,
+   p.skillLevelAt,p.observedSkillBonus,p.mainSeeds,p.shiny,p.registeredOn,p.levelUnknown,p.skillLevelUnknown].join('|');
+ if(upgrades.get(p)?.stamp!==stamp)upgrades.set(p,{stamp,cache:new Map()});
+ const {cache}=upgrades.get(p);
  if(cache.has(count))return cache.get(count);
  const subs=p.subSkills.slice();
  let changed;
@@ -80,15 +84,15 @@ function upgradeHelper(p,level){
  // Keep the original skill observation, so a simulated Skill Level Up
  // never changes the number of evolutions inferred from that observation.
  const observedSkillBonus=p.observedSkillBonus??Production.skillLevelBonus(p,p.skillLevelAt??p.level);
- const helper={...p,subSkills:subs,observedSkillBonus};
+ const helper={...p,ingredients:p.ingredients.slice(),subSkills:subs,observedSkillBonus};
  cache.set(count,helper);
  return helper;
 }
 function buildFor(p,level){
  return ui.upgraded?upgradeHelper(p,level):p;
 }
-function skillPreview(p,run){
- if(!ui.upgraded||!run)return {};
+function skillPreview(p,run,upgraded=ui.upgraded){
+ if(!upgraded||!run)return {};
  const projected={id:run.id,level:run.level,skillLevel:run.effectSkillLevel,mainSkill:run.effectSkill,
    subSkills:upgradeHelper(p,run.level).subSkills};
  return {upgraded:true,projected};
@@ -111,10 +115,24 @@ function shownSkill(p,model,level){
  const bonus=Production.skillLevelBonus(p,level)-Production.skillLevelBonus(p,p.level);
  return Math.max(1,Math.min(model.effectSkillLevel,p.skillLevel+growth+bonus));
 }
+// A team supplies its own evaluated helper. Do not look up a Box row,
+// selected metric, archived PR or list rank for this separate projection.
+function teamContext(p,i,{run,metric:key,upgraded=false}){
+ const {id,level:lv,effectSkill:mainSkill,effectSkillLevel:max}=run;
+ const {type,berry}=Production.defaults(id);
+ const skillLevel=key==='food'&&!upgraded?Math.min(run.naturalSkillLevel,max):max;
+ const display={...(upgraded?upgradeHelper(p,lv):p),id,level:lv,type,berry,mainSkill,skillLevel,
+   levelUnknown:lv===p.level&&p.levelUnknown,skillLevelUnknown:false,ribbon:run.ribbon};
+ const stats=BoxPercentiles.get(run);
+ return {p,i,id,lv,run,key,display,comparison:true,visible:true,...skillPreview(p,run,upgraded),
+   label:outputLabel(key),value:outputValue(key,BoxRanks.value(run,key)),deferred:!!upgraded&&!RatingPlan.finalId(p),
+   pr:BoxRanks.percentile(run,key,stats)?.pr,pending:stats===undefined};
+}
 // The card and the comparison header share the exact same build.
 // Leaving this preview must never change the global sort or filters.
-function detailContext(i,original=false){
+function detailContext(i,original=false,teamPreview){
  listenForRatings();
+ if(teamPreview?.run&&data()[i])return teamContext(data()[i],i,teamPreview);
  if(original&&data()[i]&&localEnabled())return ratingPreview(data()[i],i,true);
  const row=baseRows()[i];
  if(!row)return;
@@ -125,7 +143,8 @@ function detailContext(i,original=false){
  const comparison=!!(run&&(ui.upgraded||projecting()||ui.level!=='now'||desiredFinal(item.rule.specialty)||uniformSort()));
  const display=comparison?{...buildFor(p,lv),id,level:lv,
    type:Production.defaults(id).type,berry:row.berry,mainSkill:run.effectSkill,
-   skillLevel:shownSkill(p,run,lv),ribbon:run.omitRibbon?0:p.ribbon}:undefined;
+   skillLevel:shownSkill(p,run,lv),ribbon:run.omitRibbon?0:p.ribbon,
+   levelUnknown:ui.level==='now'&&p.levelUnknown,skillLevelUnknown:!ui.upgraded&&!projecting()&&p.skillLevelUnknown}:undefined;
  return {p,i,id,lv,run,item,key,comparison,display,...skillPreview(p,run),label:outputLabel(key),value:outputValue(key,value),
    pr:item.row?.pr,pending:!!item.pending,rank:projecting()?visible?.rank:undefined,
    count:rows.length,mode,automatic:mode==='best',visible:!!visible};
@@ -165,7 +184,7 @@ function assumptions(){
 }
 function projectionDetail(i,context){
  const p=data()[i],r=context?context.run:modelRow(p,Production.specialty(p.id)).run;
- const deferred=(!context||context.comparison)&&desiredFinal(Production.specialty(p.id))&&!RatingPlan.finalId(p);
+ const deferred=context?.deferred??((!context||context.comparison)&&desiredFinal(Production.specialty(p.id))&&!RatingPlan.finalId(p));
  const active=context?.key??selectedKey(p,Ratings.plan(p),r?.level);
  if(!r)return '';
  const stat=(key,v)=>`<div class="${key===active?'cx-best':''}">${outputIcon(key,18,r)}<span>${enc(outputLabel(key))}</span><b>${outputValue(key,v)}</b></div>`;
@@ -215,9 +234,17 @@ function selectedKey(p,rule,level){
  return specialtyKey(rule,level);
 }
 const archiveMetric=key=>['regular','favorite'].includes(key)?'total':key;
-function ratingDetail(i,original=false){
+function ratingDetail(i,original=false,teamPreview){
  const p=data()[i];
  if(!p||!window.BoxRatingPanel||!localEnabled())return '';
+ if(teamPreview?.run){
+   const {run,metric,upgraded}=teamPreview;
+   return BoxRatingPanel.html(i,{
+     level:run.level===p.level?'now':String(run.level),final:run.id!==p.id,metric,
+     mew:String(run.effectSkill),keepRibbon:!!run.ribbon,modelOnly:true,
+     projected:upgraded?upgradeHelper:undefined
+   });
+ }
  const rule=Ratings.plan(p);
  const key=original?detailContext(i,true).key:selectedKey(p,rule,ui.level==='now'?p.level:+ui.level);
  return BoxRatingPanel.html(i,{
@@ -339,7 +366,9 @@ function filterRows(f=ui){
    if(projecting()&&!valid(BoxRanks.value(r.run,ui.output)))return false;
    if(f.skills.size&&!f.skills.has(DexPickers.skillKey(r.id,r.skill))&&!f.skills.has(DexPickers.skillKey(r.id)))return false;
    if(f.shiny&&!p.shiny)return false;
-   if(f.spec!=='any'&&r.spec!==f.spec||f.berry!=='any'&&r.berry!==+f.berry||f.ingredient!=='any'&&!p.ingredients.includes(+f.ingredient))return false;
+   if(f.spec.size&&!f.spec.has(r.spec))return false;
+   if(f.berry.size&&!f.berry.has(String(r.berry)))return false;
+   if(f.ingredient.size&&!p.ingredients.some(id=>f.ingredient.has(String(id))))return false;
    if(f.bfs&&(sub<0||(!(r.run||item.model)?.knownSlotsOnly&&p.subSkills.length!==5)||[10,25,50,70,80][sub]>r.lv))return false;
    if(f.target!=='any'&&item.rule.primary!==f.target)return false;
    if(f.status==='rated'&&!item.row||f.status==='missing'&&item.row||f.min&&(!item.row||item.row.pr<f.min)||f.swap&&!item.row?.alt)return false;
@@ -386,8 +415,12 @@ function sorted(rows){
 }
 function tokens(f=ui){
  const z=[];
- if(f.berry!=='any')z.push(tr(art.berry[f.berry]));
- if(f.ingredient!=='any')z.push(foodLabel(+f.ingredient));
+ const summary=(set,label,one)=>{
+   if(set.size===1)z.push(one(set.values().next().value));
+   else if(set.size)z.push(label+' × '+set.size);
+ };
+ summary(f.berry,t('树果','Berries'),id=>tr(art.berry[id]));
+ summary(f.ingredient,t('食材','Ingredients'),id=>foodLabel(+id));
  if(f.target!=='any')z.push(targets()[f.target]);
  if(f.bfs)z.push(t('树果数量 S','Berry Finding S'));
  if(f.skills.size)z.push(t('主技能','Skills')+' × '+f.skills.size);
@@ -400,7 +433,7 @@ function tokens(f=ui){
 const detailMode=()=>t('自定形态','Custom');
 function head(count){
  const n=data().length,s=data().filter(p=>p.shiny).length,filters=tokens();
- const narrowed=roster()&&(filters.length||ui.spec!=='any'||state.q.trim()||count!==n);
+ const narrowed=roster()&&(filters.length||ui.spec.size||state.q.trim()||count!==n);
  $('h1').textContent=t('宝可梦盒子','Pokémon Box');
  const parts=narrowed?[count+' / '+n+' '+t('只','Pokémon'),...filters]:
    [n+' '+t('只','Pokémon'),new Set(data().map(p=>p.id)).size+' '+t('种形态','forms'),glyph('sparkle',14)+' '+s+' '+t('只异色','Shiny')];
@@ -411,15 +444,15 @@ const specIcons={Berries:'berry',Skills:'mainSkill',Ingredients:'ingredient',All
 function tabsHTML(){
  if(!roster())return `<div class="cx-candy-nav"><button type="button" data-box="tab" data-i="all">${glyph('next',17)} Box</button>${Visual.item('candy',23)}${t('家族糖果','Family Candy')}</div>`;
  const labels=specialty();
- return `<div class="cx-tabs" role="group" aria-label="${t('专长','Specialty')}">${btn('all','',t('不限','Any'),ui.spec==='any','cx-spec',labels.any)}${Object.entries(specIcons).map(([key,src])=>{
-    const label=labels[key],active=ui.spec===key;
+ return `<div class="cx-tabs" role="group" aria-label="${t('专长','Specialty')}">${btn('all','',t('不限','Any'),!ui.spec.size,'cx-spec',labels.any)}${Object.entries(specIcons).map(([key,src])=>{
+    const label=labels[key],active=ui.spec.has(key);
     return btn('spec',key,`<img src="img/specialty/${src}.webp" width="23" height="23" alt=""><span>${label}</span>`,active,'cx-spec',(key==='All'?t('「全部」专长','All specialty'):label+t('专长',' specialty'))+(active?t('，再次点击取消',' · tap again to clear'):''));
  }).join('')}</div>`;
 }
 const downMark=()=>glyph('next',14).replace('<svg ','<svg class="cx-down" ');
 const formText=mode=>mode==='base'?t('原形态','Box Form'):mode==='full'?t('最终进化','Fully Evolved'):
  mode==='upgraded'?t('完全强化','Fully Upgraded'):detailMode();
-const lvText=lv=>lv==='now'?t('当前','Now'):'Lv. '+lv;
+const toggleLabel=(label,active)=>label+(active?t('，再次点击取消',' · tap again to clear'):'');
 const direction=()=>getSorts()[ui.sort][2]*(ui.reverse?-1:1);
 const sortMetric=()=>ui.metric==='total'?(ui.fav?'favorite':'regular'):ui.metric;
 function metricText(){
@@ -433,16 +466,18 @@ function sortTitle(){
  return getSorts()[ui.sort][0];
 }
 function formRail(mode){
- const options=['base','full','upgraded'].map(value=>{
+ const options=['full','upgraded'].map(value=>{
    const label=formText(value);
-   return btn('form',value,`<span>${label}</span>`,mode===value,'',label);
+   return btn('form',value,`<span>${label}</span>`,mode===value,'',toggleLabel(label,mode===value));
  });
  return `<div class="cx-rail cx-form" role="group" aria-label="${t('进化与强化','Evolution and upgrades')}">${options.join('')}</div>`;
 }
 function quick(){
  const level=actual()?'now':ui.level,mode=activeMode(),form=formRail(mode);
- const levels=['now',...ui.quickLevels];
- const lv=`<div class="cx-rail cx-level" role="group" aria-label="${t('对比等级','Compare level')}">${levels.map(x=>btn('level',x,lvText(x),level===x)).join('')}${btn('compare','',downMark(),null,'cx-extra',mode==='mixed'?detailMode():t('自定义快捷等级及对比条件','Customize quick levels and comparison settings'))}</div>`;
+ const levels=ui.quickLevels.map(x=>btn('level',x,'Lv. '+x,level===x,'',toggleLabel('Lv. '+x,level===x)));
+ const customize=btn('compare','',(levels.length?'':t('快捷等级','Quick levels'))+downMark(),null,'cx-extra',
+   mode==='mixed'?detailMode():t('自定义快捷等级及对比条件','Customize quick levels and comparison settings'));
+ const lv=`<div class="cx-rail cx-level" role="group" aria-label="${t('对比等级','Compare level')}">${levels.join('')}${customize}</div>`;
  const title=sortTitle(),desc=t('排序','Sort by')+' · '+title,dir=direction(),icon=projecting()?outputIcon(ui.output):'';
  const compact=projecting()?(ui.output==='regular'?t('总能量','Total Strength'):outputLabel(ui.output,true)):ui.sort==='pr'?'PR':title;
  const choice=btn('sort','',`<small>${t('排序','Sort')}</small>${icon}<strong>${enc(title)}</strong>${compact===title?'':'<b>'+enc(compact)+'</b>'}`+downMark(),null,'cx-sort-choice',desc);
@@ -453,8 +488,8 @@ function quick(){
 function controls(tab){
  ui.tab=tab;
  configure();head(data().length);
- const tags=tokens(),n=tags.length+Math.max(0,ui.skills.size-1);
- const placeholder=roster()?t('搜索名称或编号','Name or Dex number'):t('搜索宝可梦家族','Search families');
+ const tags=tokens(),n=tags.length+[ui.berry,ui.ingredient,ui.skills].reduce((count,set)=>count+Math.max(0,set.size-1),0);
+ const placeholder=roster()?t('搜索名称或编号','Name or Dex #'):t('搜索宝可梦家族','Search families');
  const query=`<label class="cx-search">${icon('search',18)}<input id="query" type="search" placeholder="${placeholder}" aria-label="${roster()?t('搜索名称、图鉴号、性格、技能或食材','Search by name, Dex number, nature, skill or ingredient'):placeholder}" autocomplete="off"></label>`;
  const shiny=btn('shiny','',glyph('sparkle',17)+`<span>${t('异色','Shiny')}</span><i aria-hidden="true"></i>`,ui.shiny,'cx-shiny',t('仅显示异色宝可梦','Show only Shiny Pokémon'));
  const filters=btn('filter','',glyph('filter',18)+t('筛选','Filter')+(n?'<span>'+n+'</span>':''),null,'cx-filter'+(n?' has-filters':''),[t('筛选','Filter'),...tags].join(' · '));
@@ -478,7 +513,7 @@ function reading(r){
   title=getSorts()[ui.sort][0];value=numVal(r.score,ui.sort==='prgain'?3:2);
   if(ui.sort==='ratio')value=Number.isFinite(r.score)?numVal(100*r.score,1)+'%':'—';
   if(['gain','prgain','alt'].includes(ui.sort)&&r.score>0)value='+'+value;
-  if(ui.sort==='level')value='Lv. '+r.p.level;
+  if(ui.sort==='level')value='Lv. '+(r.p.levelUnknown?'—':r.p.level);
  }else if(actual()&&!localEnabled()){
   title=t('导入时能量','Imported Strength');value=numVal(r.p.stats?.strength);
  }else if(row&&r.item.key&&r.p.ratingKey){
@@ -597,20 +632,22 @@ function cardState(r){
  // Output rankings use the modeled MAX level. In the ordinary Box
  // show the saved level plus projected evolutions and unlocked bonuses.
  const level=model?shownSkill(p,model,r.lv):record?.maxSkillLevel||p.skillLevel;
- const skillLv='Lv. '+level;
- const maxed=model?level===model.effectSkillLevel:!!record?.maxSkillLevel;
+ const lv=actual()&&p.levelUnknown?'—':r.lv;
+ const unknownSkill=p.skillLevelUnknown&&!ui.upgraded&&!projecting();
+ const skillLv='Lv. '+(unknownSkill?'—':level);
+ const maxed=!unknownSkill&&(model?level===model.effectSkillLevel:!!record?.maxSkillLevel);
  const label=run?t('产出排名第 '+r.rank+' 名','Output rank '+r.rank):t('全国图鉴编号','National Dex')+' #'+dex;
  const number=run?`<span class="cx-rank" data-rank="${r.rank}">#${r.rank}</span>`:'#'+dex;
  const num=`<span class="cx-number" role="img" aria-label="${label}${p.shiny?t(' · 异色',' · Shiny'):''}" title="${label}">${number}${p.shiny?glyph('sparkle',15):''}</span>`;
- const prTitle=row?[t('同种族 PR','Species PR'),item.key?outputLabel(item.key):run?outputLabel(ui.output):measures()[row.metric],!item.key&&!run&&row.fav?t('偏好树果','Favorite Berry'):'','Lv. '+row.level].filter(Boolean).join(' · '):
+ const prTitle=row?[t('同种族 PR','Species PR'),item.key?outputLabel(item.key):run?outputLabel(ui.output):measures()[row.metric],!item.key&&!run&&row.fav?t('偏好树果','Favorite Berry'):'','Lv. '+(lv==='—'?lv:row.level)].filter(Boolean).join(' · '):
    item.pending?t('评分中','Rating…'):item.locked?t('此等级尚未解锁','Locked at this level'):t('暂无对应的 PR','No matching PR');
  const rating=`<span class="cx-ring" title="${enc(prTitle)}">${badge}</span>`;
- const name=speciesName(id),detail=name+' · Lv. '+r.lv+' · '+p.nature;
+ const name=speciesName(id),detail=name+' · Lv. '+lv+' · '+p.nature;
  const type=record?.type||p.type,evolved=!!record&&record.id!==p.id;
  // A different saved build, form or language requires a full diff.
  const fixed=[lang,id,dex,berry,type,evolved,r.deferred,r.spec,r.skill,knownSlots(r),knownIngredients(r)].join('|');
  return {fixed,p,skills:r.displayed.subSkills,upgraded:ui.upgraded,candy:BoxStore.live.candy,
-   lv:r.lv,detail,num,rating,rated:!!row,
+   lv,detail,num,rating,rated:!!row,
    skillLv,maxed,output:reading(r),type,evolved,helper:enc(name)};
 }
 function card(r,state){
@@ -620,7 +657,7 @@ function card(r,state){
  const changed=r.deferred?`<span class="cx-from cx-pending">${t('原形态','Base')}</span>`:evolved?`<span class="cx-from" title="${enc(names[p.id])}">${image('dex',p.id,names[p.id])}${glyph('arrow',13)}</span>`:'';
  const items=p.ingredients.map((f,i)=>`<span class="${ingredientLocked(r,i)?'locked':''}">${image('food',f,food[f-1]?.name)}</span>`).join('');
  const fruit=`<span class="cx-card-fruit">${image('berry',berry,art.berry[berry])}</span>`;
- const identity=`<div class="cx-title"><button class="cx-detail" data-box="detail" data-i="${i}" type="button" aria-label="${enc(detail)}"><strong>${helper}</strong></button><div class="cx-family"><small>Lv. ${r.lv}</small>${candyInfo(p)}</div></div>`;
+ const identity=`<div class="cx-title"><button class="cx-detail" data-box="detail" data-i="${i}" type="button" aria-label="${enc(detail)}"><strong>${helper}</strong></button><div class="cx-family"><small>Lv. ${state.lv}</small>${candyInfo(p)}</div></div>`;
  const mini=`<span class="cx-mini">${image('type',type,art.type[type])}${items}<i></i>${Visual.skill(r.skill,17)}<em class="${maxed?'cx-gold':''}">${skillLv}</em></span>`;
  return `<article class="cx-card" data-i="${i}" data-dex="${dex}"${ui.upgraded?' data-upgraded':''} data-spec="${r.spec}" data-rated="${rated?'yes':'no'}" style="--shade:${colors[type-1]};--type-art:url(img/type/${type}.webp)">
   <div class="cx-art">${num}${splash}${rating}${fruit}${changed}</div>${identity}${mini}${talents(r)}${natureRow(p,i)}${output}</article>`;
@@ -682,7 +719,7 @@ function patchValues(el,r,old,next,template){
  if(!changedSkills&&knownSlots(r)){
    const slots=el.querySelector('.cx-talents').children;
    r.displayed.subSkills.forEach((id,i)=>{
-     if(id!==null)slots[i].classList.toggle('cx-off',subLevels[i]>next.lv);
+     if(id!==null)slots[i].classList.toggle('cx-off',subLevels[i]>r.lv);
    });
  }
 }
@@ -873,16 +910,16 @@ function comparePanel(){
 }
 function explain(){
  const pairs=lang==='zh'?[
- ['专长和异色','每次选择一个专长，再次点按取消。「全部」（All）是一个独立专长。未选择时显示所有专长。异色开关可与任一专长叠加。'],
+ ['专长和异色','可同时选择多个专长，再次点按取消。「全部」（All）是一个独立专长。未选择时显示所有专长。异色开关可与任一专长叠加。'],
  ['形态和等级','未选进化路线的个体保留原形态。切换形态不会修改你的 Box。'],
  ['按专长','树果和「全部」看总能量，技能看预计触发次数。食材的前两槽相同看 A，不同看 B。Lv. 30 前默认看 A。'],
- ['等级','可选当前等级或 Lv. 10、25、30、50、60、70、80。点开个体可横向比较各等级。'],
+ ['等级','快捷栏最多保留四个等级。再次点击选中的等级或形态，即可分别还原。'],
  ['PR 与产出','左上角在产出排名时显示筛选后的名次，平时显示全国图鉴编号。右上角是该形态和等级下的同种族百分位 PR。产出排名时，PR 和卡片下方的日产出使用同一指标。无可比产出时显示 PR —。'],
  ['搜索与排序','输入 #0025 查全国图鉴号，也可搜进化前后名称。缺失值置底，同分保留原序。']]:
- [['Specialty and Shiny','Select one specialty or tap it again to clear. All is a specialty. Select Any to include every specialty. Shiny works with every specialty.'],
+ [['Specialty and Shiny','Choose one or more specialties. Tap a selected specialty again to clear it. All is a specialty. Select Any to include every specialty. Shiny works with every specialty.'],
  ['Form and level','Unresolved routes keep their Box form. Previewing an evolution never edits your Box.'],
  ['By specialty','Berries and All use total strength. Skills use triggers. Ingredients use A before Lv. 30 or when the first two slots match, and B otherwise.'],
- ['Levels','Choose the current level or Lv. 10, 25, 30, 50, 60, 70 or 80. Open a Pokémon to compare levels.'],
+ ['Levels','Choose up to four shortcuts. Tap the selected level or form again to use each Pokémon’s own level or form.'],
  ['PR and output','The top left shows the rank within filtered results when sorting by daily output, and the National Dex number otherwise. The top right shows the percentile for this species, form and level. In output rankings, PR uses the same metric as the daily output below. PR — means no comparable output.'],
  ['Search and sort','Search either form by name or use #0025 for the National Dex. Missing values go last and ties keep the original order.']];
  pairs.unshift([t('每日产出排名','Daily output rankings'),assumptions()],
@@ -1003,11 +1040,11 @@ document.addEventListener('click',e=>{
    setTimeout(()=>URL.revokeObjectURL(a.href),4000);return;
   }
   case 'close':sheet.close();return;
-  case 'all':ui.spec='any';break;
-  case 'spec':ui.spec=ui.spec===v?'any':v; break;
+  case 'all':ui.spec.clear();break;
+  case 'spec':if(!ui.spec.delete(v))ui.spec.add(v);break;
   case 'shiny':ui.shiny=!ui.shiny;break;
-  case 'form':setForm(ui,v);break;
-  case 'level':ui.level=v;break;
+  case 'form':setForm(ui,activeMode()===v?'base':v);break;
+  case 'level':ui.level=ui.level===v?'now':v;break;
   case 'layout':ui.layout=v;Ratings.setLayout(v==='list'?'compact':'cards');break;
   case 'apply':
    if(edit.quickLevels!==ui.quickLevels){
@@ -1015,7 +1052,7 @@ document.addEventListener('click',e=>{
      try{localStorage.setItem(quickKey,JSON.stringify(edit.quickLevels))}catch{}
    }
    Object.assign(ui,edit);sheet.close();break;
-  case 'clear':Object.assign(ui,resetFilters(),{shiny:false,spec:'any'});state.q='';break;
+  case 'clear':Object.assign(ui,resetFilters(),{shiny:false,spec:new Set()});state.q='';break;
   case 'reset':
    if(sheet.open)sheet.close();
    state.q='';Box.reset();break;
@@ -1042,5 +1079,5 @@ window.addEventListener('hashchange',()=>{
  if(sheet.open)sheet.close();
  if(window.location?.hash==='#box/outputs'&&!projecting())ui.sort='projection';
 });
-return Object.freeze({ratingLabel,ratingOptions,ratingPreview,selectedRun,toolbar:controls,view:content,updateGrid,reset,invalidate,projectionDetail,ratingDetail,savedScore,ratingScore,detailContext,setMew});
+return Object.freeze({upgradeHelper,ratingLabel,ratingOptions,ratingPreview,selectedRun,toolbar:controls,view:content,updateGrid,reset,invalidate,projectionDetail,ratingDetail,savedScore,ratingScore,detailContext,setMew});
 })();

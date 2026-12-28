@@ -73,6 +73,20 @@ window.BoxGithub = (() => {
       repositoryId = info.id;
     }
 
+    async function blob(version) {
+      const raw = await request('/git/blobs/' + version, 'application/vnd.github.raw+json');
+      if (Number(raw.headers?.get?.('content-length')) > limit) throw Error('tooLarge');
+      try { return await raw.text(); }
+      catch { throw Error('offline'); }
+    }
+
+    // Only the Box uses the previously acknowledged blob as a merge base.
+    async function readBase(version) {
+      if (filename !== 'box-v1.enc' || !isSha(version)) throw Error('invalid');
+      await checkRepository();
+      return envelope(await blob(version));
+    }
+
     async function read(knownVersion) {
       if (knownVersion != null && !validVersion(knownVersion)) throw Error('invalid');
       await checkRepository();
@@ -90,15 +104,12 @@ window.BoxGithub = (() => {
       } else {
         // GitHub omits inline contents above 1 MB. Pin the raw read to the exact
         // blob so a concurrent update cannot mix the old SHA with newer bytes.
-        const raw = await request('/git/blobs/' + file.sha, 'application/vnd.github.raw+json');
-        if (Number(raw.headers?.get?.('content-length')) > limit) throw Error('tooLarge');
-        try { data = await raw.text(); }
-        catch { throw Error('offline'); }
+        data = await blob(file.sha);
       }
       return {version:file.sha, data:envelope(data, file.size)};
     }
 
-    async function write(version, data) {
+    async function write(version, data, beforeSend) {
       if (filename === 'fieldbook-v1.enc' || !validVersion(version)) throw Error('invalid');
       const message = filename === 'box-v1.enc' ? 'Sync encrypted Box' :
         filename === 'ratings-v1.enc' ? 'Sync encrypted ratings' : 'Sync encrypted progress';
@@ -106,11 +117,12 @@ window.BoxGithub = (() => {
       // Omitting sha asks GitHub to create a new file and fails if it exists.
       if (version !== 0) body.sha = version;
       await checkRepository();
+      if (beforeSend) await beforeSend();
       const result = await json(await request(contents, undefined, body));
       if (!isSha(result?.content?.sha)) throw Error('invalid');
       return result.content.sha;
     }
 
-    return Object.freeze({read,write});
+    return Object.freeze({read,readBase,write});
   };
 })();

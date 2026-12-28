@@ -131,6 +131,7 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
 .bd-skill-name{min-height:29px;border-bottom:1px solid #f0d7ac;gap:5px;font-size:14.5px;font-weight:850;line-height:1.26;padding:2px 0 6px}
 .bd-skill-name b{font-weight:900;font-size:14px;margin-left:auto;white-space:nowrap;color:#784e0e;background:#fff2ce;border-radius:7px;padding:2px 9px}
 .bd-skill-name i{font-size:10px;font-style:normal;color:#7042a1;border-radius:5px;padding:1px 5px;background:#f1e8ff;white-space:nowrap}
+.bd-skill-name:only-child{padding-block:2px;border-bottom:0}
 .bd-desc{display:block;font-size:13px;line-height:1.45;font-weight:600;margin:6px 0 0;color:#594b3e}
 .bd-subs{display:grid;grid-template-columns:1fr 1fr;gap:18px 12px;margin:21px 1px 15px}
 .bd-sub{position:relative;text-align:center;display:flex;align-items:center;justify-content:center;min-height:44px;padding:10px 6px;color:#513a2a;font-weight:820;font-size:14px;border-radius:9px;line-height:1.2;background:#f6f8fb;border:1px solid #c8d1df;--mark:#64768a}
@@ -159,7 +160,10 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
 .bd-controls button{justify-content:center;gap:6px;min-height:44px}
 .bd-controls .bd-count{color:#20375c}
 .bd-count:before{content:"";width:8px;height:8px;border-radius:50%;background:#ee951e}
-.bd-controls [data-bd=discard]{margin-left:auto}
+.bd-controls [data-bd=discard],.bd-adding .bd-controls [data-action=close]{margin-left:auto}
+.bd-adding .bd-controls [data-action=close]{background:#edf3fc;border-radius:14px;min-width:32%;font-size:15px}
+.bd-adding>.bd-controls:has([data-action=close]) .bd-update{flex:1}
+.bd-adding .bd-mini{right:16px}
 .bd-controls .bd-update{background:#335fa6;border-radius:14px;font-size:15px;color:white;font-weight:850;min-width:36%;min-height:45px}
 .bd-progress{row-gap:7px;padding-block:16px max(20px,env(safe-area-inset-bottom));color:#335fa6}
 .bd-progress b{margin-left:auto}
@@ -172,6 +176,15 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
 .bd-review-body{padding:0 20px}
 .bd-review .bd-controls{margin-top:0}
 .bd-review .bd-update{flex:1}
+.bd-discard{padding:20px 18px max(20px,env(safe-area-inset-bottom))}
+.bd-discard-info{display:flex;align-items:center;gap:12px;overflow-wrap:anywhere}
+.bd-discard-art{width:58px;flex:none}
+#bd-discard-name{color:#536e97;font-weight:800}
+#bd-discard-title{text-wrap:balance;font-size:18px;font-weight:900;line-height:1.25;margin-top:3px}
+.bd-discard-actions{display:grid;grid-template-columns:1.2fr 1fr;gap:10px;margin-top:18px}
+.bd-discard-actions button{text-align:center;background:#335fa6;color:white;border-radius:14px;min-height:46px;padding:8px;font-weight:850;font-size:15px}
+.bd-discard-actions [data-discard-draft]{background:#fff0f1;color:#af3442}
+.bd-discard-actions button:hover{filter:brightness(.96)}
 .bd-diff{display:grid;grid-template-columns:1fr auto;align-items:center;padding:12px 0 17px}
 .bd-diff+.bd-diff{border-top:1px solid #e4eafa}
 .bd-diff button{color:#3865a8;font-size:13px;min-height:36px}
@@ -277,6 +290,8 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
  /* Anchor the artwork to the dialog, independently of the controls row,
     the length of the skill description and the expanded island list. */
  .bd-left{grid-area:1 / 1 / 3 / 2;align-self:start;padding:max(30px,calc((var(--bd-height) - 568px)/2)) 5px 18px}
+ .bd-adding .bd-left{padding-top:max(30px,calc((var(--bd-height) - 408px)/2))}
+ .bd-adding>.bd-controls:has([data-action=close]) :is(.bd-update,[data-action=close]){min-width:158px;flex:none}
  .bd-art{margin:0 0 17px}
  .bd-art>img{width:clamp(220px,min(31vw,34dvh),255px)}
  .bd-info{display:block;width:94%}

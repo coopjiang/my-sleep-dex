@@ -40,7 +40,7 @@ window.BoxRanks=(()=>{
     return peak>0?{...score,value:value(run,key),peak}:null;
   }
   function naturalHistory(p,id){
-    if(p.timesEvolved!=null||!Number.isInteger(p.skillLevel)||!Number.isInteger(p.level))return;
+    if(p.timesEvolved!=null||p.skillLevelUnknown||p.levelUnknown||!Number.isInteger(p.skillLevel)||!Number.isInteger(p.level))return;
     const observed=p.skillLevelAt??p.level;
     const bonus=p.observedSkillBonus??Production.skillLevelBonus(p,observed);
     // With unrecorded seeds this is an upper bound. Carry still follows the
@@ -59,9 +59,12 @@ window.BoxRanks=(()=>{
     const past=p.timesEvolved??naturalHistory(p,String(p.id))??0;
     const timesEvolved=Math.max(0,Math.min(to,past+to-from));
     const skillLevel=Math.max(1,Math.min(BoxStore.skillCap(id),p.skillLevel+to-from));
-    return {id,type,berry,mainSkill,skillLevel,timesEvolved};
+    return {id,type,berry,mainSkill,skillLevel:p.skillLevelUnknown?1:skillLevel,timesEvolved};
   }
   function choices(p,level,final,keepRibbon=false){
+    // Comparisons at an explicit target level remain possible, but the
+    // current-level fallback of an unrecorded helper must never rank.
+    if((p.levelUnknown&&(level==='now'||Number(level)===p.level))||!p.ingredients?.length)return [];
     const stamp=signature(p);
     if(cache.get(p)?.stamp!==stamp)cache.set(p,{stamp,builds:new Map()});
     const {builds}=cache.get(p);

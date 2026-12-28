@@ -145,8 +145,8 @@ function privatePage(){
  ${window.BoxSyncUI?'<button class="btn primary" data-action="sync">Box sync</button>':''}
  <a href="#box" class="textBtn">Open Box</a></section>`;
 }
-function leaveDetail(){
- return !dialog.open||(!window.Box?.saving&&(!window.BoxDetail?.canLeave||BoxDetail.canLeave()));
+function leaveDetail(onDiscard){
+ return !dialog.open||(!window.Box?.saving&&(!window.BoxDetail?.canLeave||BoxDetail.canLeave(onDiscard)));
 }
 // A dismissal inside a Box card returns to the view that opened it. Actual
 // page navigation still goes through the unsaved-changes guard above.
@@ -168,10 +168,15 @@ dialog.addEventListener?.('cancel',event=>{
 },true);
 let lastRoute=location.hash;
 function page(){
- if(!leaveDetail()){
-   history.replaceState(null,'',location.pathname+location.search+lastRoute);
-   return;
- }
+ const requested=location.hash;
+ // Keep the address on the current page while the discard sheet is open.
+ if(!leaveDetail(()=>{
+   history.replaceState(null,'',location.pathname+location.search+requested);
+   drawPage();
+ }))return history.replaceState(null,'',location.pathname+location.search+lastRoute);
+ drawPage();
+}
+function drawPage(){
  lastRoute=location.hash;
  const from=window.DexMotion?.beforePage();
  let name=location.hash.slice(1).split('/')[0];

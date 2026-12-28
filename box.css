@@ -5,7 +5,7 @@ nav {gap:clamp(12px,1.48vw,22px)}
 #tools:has([data-box]) .seg button {padding-inline:12px}
 [data-page=box] #tools,[data-page=ingredients] #tools:has([data-box]) {justify-content:flex-start}
 [data-page=box] #tools .primary {margin-left:auto}
-#tools [id^=bx-],.bxform select,.bxform input,.bag-grid input,#bx-json {font:inherit;font-size:.92rem;font-weight:700;color:var(--ink);border:1px solid #d6dfec;border-radius:12px;background:#fff;padding:8px 10px;height:44px;min-width:0}
+#tools [id^=bx-],.bxform :is(select,.ds-trigger),.bxform input,.bag-grid input,#bx-json {font:inherit;font-size:.92rem;font-weight:700;color:var(--ink);border:1px solid #d6dfec;border-radius:12px;background:#fff;padding:8px 10px;height:44px;min-width:0}
 #tools [id^=bx-]{padding-inline:10px 22px;appearance:none;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23546178' stroke-width='1.75' fill='none'/%3E%3C/svg%3E") no-repeat right 5px center/16px}
 .btn.primary,.btn.primary:hover {background:#31579a;color:white;border:1px solid #31579a}
 .btn.primary:hover {background:#254483}
@@ -72,10 +72,13 @@ nav {gap:clamp(12px,1.48vw,22px)}
 #modal details {margin:15px 0;padding-block:8px;border-block:1px solid var(--line)}
 #modal summary {cursor:pointer;color:var(--blue);font-weight:800;padding-block:7px}
 .bxform label {display:flex;align-items:center;justify-content:space-between;gap:6px;margin:7px 0}
-.bxform select,.bxform input {width:65%}
+.bxform :is(select,.ds-trigger),.bxform input {width:65%}
+.bxform #bx-registered {justify-content:flex-start;padding-inline:10px;gap:9px}
+.bxform #bx-registered svg {color:var(--blue)}
+.bxform #bx-registered svg:last-child {margin-left:auto}
 .bxform .pair {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .bxform .pair label:not(.tick) {flex-direction:column;align-items:flex-start;font-size:.9rem}
-.bxform .pair :is(input,select) {width:100%}
+.bxform .pair :is(input,select,.ds-trigger) {width:100%}
 .bxform .tick {justify-content:flex-start;font-size:.89rem}
 .bxform .tick input {width:20px;height:20px}
 .bxform .friend-row span {flex:1}
@@ -88,19 +91,6 @@ nav {gap:clamp(12px,1.48vw,22px)}
 .file-pick:focus-within,.file-pick:hover {border-color:#31579a}
 .file-pick input {position:absolute;opacity:0;inset:0;width:100%;cursor:pointer}
 #bx-json {width:100%;resize:vertical;height:96px;font:13px/1.4 monospace;margin-block:7px}
-.bx-ranks>div {display:flex;align-items:center;padding:0 14px;border-bottom:1px solid var(--line)}
-.bx-ranks>div:last-child {border:0}
-.bx-ranks>div:hover,.placed:hover {background:#f4f8fe}
-.bx-leader {display:grid;grid-template-columns:31% 43% 26%;align-items:center;flex:1;padding:12px}
-.winner,.runner,.f-name {display:flex;align-items:center;gap:12px}
-.runner {justify-content:flex-end;gap:4px;padding-right:14px}
-.runner small {min-width:42px;text-align:right}
-.winner strong,.growing strong {margin-left:auto;color:var(--blue);font-size:1.18rem;text-align:right}
-.winner small,.f-name small {font-size:.84rem}
-.growing {grid-template-columns:43% 40% 17%}
-.placed {position:relative;width:100%;padding:10px 2px;border-bottom:1px solid var(--line)}
-.placed>small {width:22px;text-align:center}
-.placed:after {position:absolute;bottom:0;left:0;content:'';height:3px;background:#92b5df;border-radius:8px;width:var(--part)}
 @media(max-width:1150px){
  .box-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
  #tools:has([data-box]) .seg button {padding-inline:8px}
@@ -114,9 +104,6 @@ nav {gap:clamp(12px,1.48vw,22px)}
  #bx-berry,#bx-order {order:4}
  [data-page=box] #tools:has(#bx-berry) .seg {margin-right:auto}
  [data-page=box] #tools:has(#bx-berry) .btn {margin-left:0}
- .bx-leader {grid-template-columns:38% 62%}
- .runner {display:none}
- .growing {grid-template-columns:42% 40% 18%}
 }
 @media(max-width:720px){
  .box-grid {grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
@@ -128,13 +115,6 @@ nav {gap:clamp(12px,1.48vw,22px)}
  .box-caption {font-size:.81rem}
  .bag-grid {grid-template-columns:minmax(0,1fr)}
  [data-page=training] #tools .seg {width:100%;flex-wrap:wrap}
- .bx-leader {display:flex;flex-direction:column;align-items:stretch;padding:11px 0;gap:4px}
- .bx-ranks>div {align-items:flex-start;position:relative;padding:0 15px}
- .bx-ranks .star {position:absolute;right:9px;top:9px}
- .bx-ranks .f-name img {width:32px;height:32px}
- .growing strong {position:absolute;right:18px;bottom:18px}
- .growing .f-name {margin-left:10px}
- .bx-ranks .winner {gap:8px}
  #tools [id^=bx-] {font-size:.83rem;max-width:46%;height:41px}
 }
 @media(max-width:620px){
@@ -164,15 +144,10 @@ nav {gap:clamp(12px,1.48vw,22px)}
  [data-page=ingredients] #tools:has([data-box]) .seg button {padding-inline:3px}
  [data-page=ingredients] #tools:has([data-box]) .search {min-width:145px;max-width:none}
  .bx-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
- .bxform select,.bxform input,.bag-grid input,#tools .search input {font-size:16px}
+ .bxform :is(select,.ds-trigger),.bxform input,.bag-grid input,#tools .search input {font-size:16px}
  .profileline {gap:8px}
  .bx-slots>div {padding:6px 3px}
  .bx-sub>div {font-size:.9rem}
- .winner small {font-size:.77rem}
- .winner strong {font-size:1.05rem}
- .placed {gap:7px}
- .placed .mon {width:39px}
- .placed>small {width:14px}
 }
 @media(max-width:390px){
  [data-page=box] #tools .btn.primary svg {display:none}
@@ -232,9 +207,59 @@ img.main {background:#6485bf;border-radius:50%;padding:3px}
 
 /* Keep the level, search and favorite controls together on narrow screens. */
 [data-page=ingredients] #tools:has(#bx-min){display:grid;grid-template-columns:auto minmax(0,1fr) auto}
-[data-page=ingredients] #tools:has(#bx-min) :is(.search,#bx-min){width:100%;min-width:0;max-width:none}
+[data-page=ingredients] #tools:has(#bx-min) :is(.search,#bx-min-trigger){width:100%;min-width:0;max-width:none}
 [data-page=ingredients] #tools:has(#bx-min) input{min-width:0}
 @media(max-width:375px){
  [data-page=ingredients] #tools:has(#bx-min){gap:5px}
  [data-page=ingredients] #tools:has(#bx-min) .starred{font-size:0;gap:0;width:42px;padding:0;justify-content:center}
+}
+/* The overview compares ingredients, the detail compares individual helpers. */
+.bx-ranks,.bx-places{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.bx-ranks .panel{position:relative;border-radius:16px}
+.bx-ranks .star{position:absolute;top:2px;right:1px;width:39px;height:39px}
+.bx-ranks .star svg{width:18px;height:18px}
+.bx-leader,.placed{display:flex;flex-direction:column;gap:5px;align-items:stretch;width:100%;height:100%;padding:5px 11px 11px;line-height:1.15;text-align:left}
+.bx-leader:focus-visible{outline-offset:-3px;border-radius:inherit}
+.bx-ranks .f-name{display:flex;align-items:center;gap:6px;padding-right:25px;min-height:35px;font-size:13px}
+.bx-ranks .f-name b,.bx-yield b{font-weight:820;overflow-wrap:anywhere}
+.bx-ranks .item{width:29px;height:29px;object-fit:contain;flex:none}
+.winner{display:flex;align-items:center;gap:7px;min-width:0;flex:1}
+.bx-helper{flex:none;display:grid;justify-items:center;width:50px}
+.bx-helper .mon{height:45px;max-width:100%;object-fit:contain}
+.bx-helper small{font-size:11px;font-weight:820;line-height:1.35;white-space:nowrap;color:#47638b;background:#eef4fc;border-radius:6px;padding:1px 5px;margin-top:-4px;position:relative}
+.bx-yield{display:flex;flex-direction:column;gap:3px;text-align:left;min-width:0}
+.bx-yield b{color:#526789;font-size:13px;font-weight:780}
+.bx-yield strong{color:#2d559b;font-size:21px;font-weight:915;letter-spacing:-.025em}
+.bx-leader>.measure,.placed>.measure{height:4px;margin-top:1px}
+.bx-no-yield{color:#93a7c3;text-align:center;margin:auto 0;font-size:1.1rem;line-height:55px}
+.bx-places{margin-top:13px}
+.placed{position:relative;border:1px solid var(--line);border-radius:14px;padding:10px;background:white}
+.bx-place{position:absolute;top:3px;left:3px;border-radius:7px;font-size:11px;font-weight:900;background:#edf3fb;color:#435f8e;padding:3px 5px;z-index:1}
+.placed:first-child .bx-place{background:#fff0be;color:#8e5602}
+.placed .bx-helper{padding-top:6px}
+@media(hover:hover){
+ .bx-leader:hover,.placed:hover{background:#f5f9ff}
+}
+@media(min-width:590px){.bx-ranks{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:840px){.bx-ranks{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}}
+@media(min-width:1110px){.bx-ranks{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:740px){
+ .bx-ranks .f-name{font-size:14px}
+ .bx-ranks .item{width:32px;height:32px}
+ .bx-leader{padding:9px 14px 13px}
+ .bx-ranks .star{top:6px;right:4px}
+ .winner{gap:11px}
+ .bx-yield b{font-size:14px}
+ .bx-yield strong{font-size:23px}
+}
+@media(max-width:375px){
+ .bx-ranks,.bx-places{gap:7px}
+ .bx-leader,.placed{padding-inline:7px}
+ .bx-ranks .f-name{font-size:12px;gap:4px;padding-right:26px}
+ .bx-ranks .star{right:0;width:34px}
+ .bx-ranks .item{width:24px;height:24px}
+ .winner{gap:4px}
+ .bx-helper{width:43px}
+ .bx-yield strong{font-size:18px}
+ .bx-yield b{font-size:12px}
 }

@@ -193,3 +193,30 @@ test('progress writes use their own file SHA and never address the legacy Box pa
   assert.equal(atob(fresh.content),payload);
   assert.doesNotMatch(fresh.message,/Box|github_pat_/);
 });
+
+test('merge bases can only read a pinned Box blob after checking private write access',async()=>{
+  const {client,calls,create}=mock(metadata(),new Response(payload),metadata({private:false}));
+  for(const bad of [0,null,undefined,'',1,'../bad','g'.repeat(40)]){
+    await assert.rejects(client.readBase(bad),error('invalid'));
+  }
+  for(const resource of ['progress','ratings','fieldbook']){
+    await assert.rejects(create({repo,token,resource}).readBase(sha),error('invalid'));
+  }
+  assert.equal(calls.length,0);
+  assert.equal(await client.readBase(sha),payload);
+  assert.equal(calls[1].url,api+'/git/blobs/'+sha);
+  assert.equal(calls[1].headers.Accept,'application/vnd.github.raw+json');
+  await assert.rejects(client.readBase(next),error('private'));
+  assert.equal(calls.length,3);
+  for(const [body,code] of [[new Response('bad file'),'invalid'],[failure(404),'missing'],
+    [new Response(payload,{headers:{'Content-Length':'4100001'}}),'tooLarge']]){
+    await assert.rejects(mock(metadata(),body).client.readBase(sha),error(code));
+  }
+});
+
+test('a failed pre-write check after GitHub permission verification cancels the PUT',async()=>{
+  const {client,calls}=mock(metadata());
+  await assert.rejects(client.write(sha,payload,async()=>{throw Error('busy')}),error('busy'));
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].method,'GET');
+});

@@ -12,10 +12,10 @@
 .lt-team[aria-pressed=true] i{background:var(--lt-blue)}
 .lt-team[aria-pressed=true] i::after{transform:translateX(12px)}
 .lt-picker{position:relative;min-width:0;color:var(--lt-blue)}
-.lt-picker select{appearance:none;-webkit-appearance:none;width:100%;background:transparent;font-size:14px;font-weight:830;line-height:1.25;min-height:44px;padding:0 31px 0 12px;border:1px solid #dae3f2;border-radius:12px;outline-offset:-2px;white-space:nowrap;text-overflow:ellipsis}
+.lt-picker :is(select,.ds-trigger){appearance:none;-webkit-appearance:none;width:100%;background:transparent;font-size:14px;font-weight:830;line-height:1.25;min-height:44px;padding:0 31px 0 12px;border:1px solid #dae3f2;border-radius:12px;outline-offset:-2px;white-space:nowrap;text-overflow:ellipsis}
 .lt-picker svg{position:absolute;right:9px;pointer-events:none}
 .lt-title{justify-content:space-between;padding:4px 15px;gap:10px;min-height:55px;font-size:14px;color:var(--lt-muted);font-weight:800}
-.lt-title .lt-picker select{padding-left:0;border:0}
+.lt-title .lt-picker :is(select,.ds-trigger){padding-left:0;border:0}
 .lt-title b{color:var(--lt-blue)}
 .lt-title>span{white-space:nowrap;margin-right:23px}
 .lt-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -49,7 +49,7 @@
  .lt-controls{padding:9px 10px}
  .lt-tabs button{flex:auto;gap:4px;font-size:13px}
  .lt-tabs button img,.lt-tabs button svg{width:17px;height:17px}
- .lt-picker select,.lt-team,.lt-title{font-size:13px}
+ .lt-picker :is(select,.ds-trigger),.lt-team,.lt-title{font-size:13px}
  .lt-title{padding-inline:10px;min-height:50px}
  .lt-title>span{margin-right:20px}
  .lt-row{grid-template-columns:23px 48px minmax(0,1fr) auto 13px;gap:7px;min-height:78px;padding:9px 10px}
@@ -61,7 +61,7 @@
 @media(max-width:375px){
  .lt-tabs button{gap:3px;font-size:12px}
  .lt-team{gap:5px;font-size:12px}
- .lt-picker select{padding-inline:7px 23px;font-size:12px}
+ .lt-picker :is(select,.ds-trigger){padding-inline:7px 23px;font-size:12px}
  .lt-picker svg{right:5px}
  .lt-title>span{margin-right:0}
  .lt-row{grid-template-columns:20px 40px minmax(0,1fr) auto;gap:5px;padding-inline:8px}

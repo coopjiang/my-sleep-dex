@@ -312,13 +312,20 @@ function githubMock(){
   const repo='example-owner/vault';
   const token=()=> 'github_pat_'+crypto.randomUUID().replaceAll('-','');
   const alice=token(), bob=token();
-  const mock={repo,alice,bob,file:null,writes:0,privateRepo:true};
+  const mock={repo,alice,bob,file:null,writes:0,privateRepo:true,blobs:new Map()};
   const github=async(path,init)=>{
     if(path==='box-sync-config.json')return Response.json({provider:'github'});
     const api='https://api.github.com/repos/'+repo;
     assert.ok(init.headers.Authorization==='Bearer '+alice||init.headers.Authorization==='Bearer '+bob);
     assert.equal(init.credentials,'omit');
+    if(mock.before)await mock.before(path,init);
     if(path===api)return Response.json({id:15,full_name:repo,private:mock.privateRepo,permissions:{push:true}});
+    if(path.startsWith(api+'/git/blobs/')){
+      const key=path.split('/').pop();
+      assert.match(key,/^[0-9a-f]{40}$/);
+      assert.equal(init.method,'GET');
+      return mock.blobs.has(key)?new Response(mock.blobs.get(key)):new Response(null,{status:404});
+    }
     assert.equal(path,api+'/contents/box-v1.enc');
     const {file}=mock;
     if(init.method==='PUT'){
@@ -327,6 +334,7 @@ function githubMock(){
       const data=atob(change.content);
       assert.doesNotMatch(data,/Serious|pokemon|inventory|github_pat_/);
       const sha=String(++mock.writes).padStart(40,'0');
+      mock.blobs.set(sha,data);
       mock.file={type:'file',path:'box-v1.enc',sha,encoding:'base64',size:data.length,content:change.content};
       return Response.json({content:{sha}});
     }
@@ -477,4 +485,196 @@ test('pairing an empty Box still allows the first edit to flow to both devices',
   assert.equal(b.level(),12);
   await b.sync.disconnect();await b.sync.join({code:await a.sync.pairingCode()});
   assert.equal(b.state().phase,'synced');
+});
+
+async function pairedGitHub(){
+  const git=githubMock();
+  const a=await device(null,{},git.github),b=await device(null,{},git.github);
+  a.edit(30);
+  await a.sync.create({repo:git.repo,token:git.alice});
+  await b.sync.join({code:await a.sync.pairingCode(),token:git.bob});
+  return {git,a,b,base:git.file.sha};
+}
+const patchBox=(d,patch)=>d.store.replace({...d.store.live,...patch});
+const clearBag=d=>patchBox(d,{inventory:{}});
+const snapshotOf=d=>structuredClone(d.store.live);
+
+test('GitHub merges a phone edit with an empty cloud Bag by authenticating the last common blob',async()=>{
+  const {git,a,b,base}=await pairedGitHub();
+  b.sync.setAutoSync(false);
+  b.edit(34);
+  const pending=snapshotOf(b);
+  clearBag(a);await a.sync.sync();
+  const previous=git.file.sha;
+  const phone=await device(null,b,git.github);
+  assert.equal(phone.wire.length,0);
+  await phone.sync.sync();
+  assert.equal(phone.state().phase,'synced');
+  assert.equal(phone.level(),34);
+  assert.deepEqual(snapshotOf(phone).inventory,{});
+  assert.deepEqual(structuredClone(phone.store.history[0]),pending);
+  assert.equal(git.writes,3);
+  const history=phone.wire.filter(req=>req.path.includes('/git/blobs/'));
+  assert.equal(history.length,1);
+  assert.ok(history[0].path.endsWith('/git/blobs/'+base));
+  const writes=phone.wire.filter(req=>req.init.method==='PUT');
+  assert.equal(writes.length,1);
+  assert.equal(JSON.parse(writes[0].init.body).sha,previous);
+  assert.doesNotMatch(git.blobs.get(git.file.sha),/inventory|pokemon|Serious/);
+  await a.sync.sync();
+  assert.deepEqual(snapshotOf(a),snapshotOf(phone));
+  await phone.sync.sync();
+  assert.equal(git.writes,3);
+});
+
+test('GitHub merges candy and friendship independently and recognizes equal concurrent changes',async()=>{
+  const {git,a,b}=await pairedGitHub();
+  patchBox(a,{friendship:{1:14},inventory:{1:4},date:'2025-01-02'});
+  patchBox(b,{candy:[{family:['1'],count:6}],inventory:{1:4},date:'2025-01-03'});
+  await a.sync.sync();await b.sync.sync();await a.sync.sync();
+  assert.equal(a.state().phase,'synced');
+  assert.equal(b.state().phase,'synced');
+  assert.deepEqual(snapshotOf(a),snapshotOf(b));
+  assert.equal(a.store.live.candy[0].count,6);
+  assert.equal(a.store.live.friendship[1],14);
+  assert.equal(a.store.live.inventory[1],4);
+  const written=git.writes;
+  patchBox(a,{friendship:{1:7},inventory:{}});
+  patchBox(b,{friendship:{1:7}});
+  await a.sync.sync();await b.sync.sync();
+  assert.deepEqual(snapshotOf(a),snapshotOf(b));
+  assert.equal(git.writes,written+1);
+});
+
+test('GitHub never guesses between overlapping categories, including different members of the same list',async()=>{
+  for(const section of ['pokemon','candy','inventory','friendship']){
+    const {git,a,b}=await pairedGitHub();
+    const changes={
+      pokemon:[[{...a.store.live.pokemon[0],shiny:true}],[{...a.store.live.pokemon[0],level:33}]],
+      candy:[[],[{family:['1'],count:8}]],
+      inventory:[{1:20},{1:51,2:12}],
+      friendship:[{}, {1:2}]
+    };
+    patchBox(a,{[section]:changes[section][0]});
+    patchBox(b,{[section]:changes[section][1]});
+    const saved=snapshotOf(b);
+    await a.sync.sync();await b.sync.sync();
+    assert.equal(b.state().phase,'conflict',section);
+    assert.equal(git.writes,2);
+    assert.deepEqual(snapshotOf(b),saved);
+    assert.deepEqual(JSON.parse(await b.sync.remoteBackup().text()),snapshotOf(a));
+    await b.sync.resolve('remote');
+    assert.deepEqual(snapshotOf(a),snapshotOf(b));
+  }
+});
+
+test('GitHub needs a shared generation and authenticated previous snapshot before combining records',async()=>{
+  for(const scenario of ['missing','invalid','other','new store','first pair']){
+    const {git,a,b,base}=await pairedGitHub();
+    b.sync.setAutoSync(false);
+    clearBag(a);await a.sync.sync();
+    let phone=b;
+    if(scenario==='missing')git.blobs.delete(base);
+    if(scenario==='invalid')git.blobs.set(base,'AQ_A-_bG');
+    if(scenario==='other')git.blobs.set(base,git.blobs.get(git.file.sha));
+    if(scenario==='new store'){
+      b.values.delete(b.store.key);
+      phone=await device(null,b,git.github);
+    }
+    if(scenario==='first pair')phone=await device(null,{},git.github);
+    phone.edit(35);
+    if(scenario==='first pair')await phone.sync.join({code:await a.sync.pairingCode(),token:git.bob});
+    else await phone.sync.sync();
+    assert.equal(phone.state().phase,'conflict',scenario);
+    assert.equal(phone.level(),35);
+    assert.equal(phone.store.live.inventory[1],51);
+    assert.equal(git.writes,2);
+    if(['new store','first pair'].includes(scenario)){
+      assert.ok(phone.wire.every(r=>!r.path.includes('/git/blobs/')));
+    }
+  }
+});
+
+test('A save, open editor or lost pairing while reading history stops the merge before upload',async()=>{
+  for(const action of ['save','edit','disconnect','other tab']){
+    const {git,a,b}=await pairedGitHub();
+    b.edit(34);clearBag(a);await a.sync.sync();
+    git.before=path=>{
+      if(!path.includes('/git/blobs/'))return;
+      git.before=null;
+      if(action==='save')b.edit(35);
+      if(action==='edit')b.editing=true;
+      if(action==='disconnect')b.records.clear();
+      if(action==='other tab')b.values.delete(b.store.key);
+    };
+    await assert.rejects(b.sync.sync(),action==='disconnect'?/stale/:/busy/);
+    assert.equal(git.writes,2);
+    assert.equal(b.level(),action==='save'?35:34);
+    assert.equal(b.store.live.inventory[1],51);
+    if(action==='disconnect'){
+      await b.sync.sync();
+      assert.equal(b.state().connected,false);
+    }
+  }
+});
+
+test('A new GitHub revision invalidates a merge PUT and a competing Pokémon edit prompts again',async()=>{
+  const {git,a,b}=await pairedGitHub();
+  b.edit(34);clearBag(a);await a.sync.sync();
+  git.before=async(path,init)=>{
+    if(init.method!=='PUT')return;
+    git.before=null;
+    patchBox(a,{pokemon:[{...a.store.live.pokemon[0],level:55}]});
+    await a.sync.sync();
+  };
+  await b.sync.sync();
+  assert.equal(b.state().phase,'conflict');
+  assert.equal(git.writes,3);
+  assert.equal(b.level(),34);
+  assert.equal(a.level(),55);
+  const backup=JSON.parse(await b.sync.remoteBackup().text());
+  assert.equal(backup.pokemon[0].level,55);
+  assert.deepEqual(backup.inventory,{});
+});
+
+test('Edits during GitHub merge PUT remain pending, including an immediate undo',async()=>{
+  for(const level of [30,36]){
+    const {git,a,b}=await pairedGitHub();
+    b.edit(34);clearBag(a);await a.sync.sync();
+    git.before=(_,init)=>{
+      if(init.method!=='PUT')return;
+      git.before=null;
+      b.edit(level);
+    };
+    await b.sync.sync();
+    assert.equal(b.state().phase,'pending');
+    assert.equal(b.level(),level);
+    assert.deepEqual(snapshotOf(b).inventory,{});
+    await a.sync.sync();
+    assert.equal(a.level(),34);
+    await b.sync.sync();
+    await a.sync.sync();
+    assert.equal(a.level(),level);
+    assert.equal(b.state().phase,'synced');
+    assert.deepEqual(snapshotOf(a).inventory,{});
+  }
+});
+
+test('A second conflicting Bag edit during the merge upload stays local until explicitly resolved',async()=>{
+  const {git,a,b}=await pairedGitHub();
+  b.edit(34);clearBag(a);await a.sync.sync();
+  git.before=(_,init)=>{
+    if(init.method!=='PUT')return;
+    git.before=null;
+    patchBox(b,{inventory:{1:9}});
+  };
+  await b.sync.sync();
+  assert.equal(b.state().phase,'conflict');
+  assert.equal(b.store.live.inventory[1],9);
+  const stored=JSON.parse(await b.sync.remoteBackup().text());
+  assert.deepEqual(stored.inventory,{});
+  assert.equal(stored.pokemon[0].level,34);
+  await b.sync.resolve('local');await a.sync.sync();
+  assert.equal(a.store.live.inventory[1],9);
+  assert.equal(a.level(),34);
 });

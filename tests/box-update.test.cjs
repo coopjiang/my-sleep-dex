@@ -223,3 +223,24 @@ test('an Auto Mew edit uses the new level and effect, independently of its previ
  assert.equal(selected.effectSkill,8);
  assert.deepEqual(runs.map(r=>[r.level,r.effectSkill]),[[60,8]]);
 });
+
+test('every Pokédex form can be saved with just its species, retaining all unknown slots',async()=>{
+ const {c,Box,store,ranks}=setup();
+ const drafts=c.DEX.map(([id])=>Box.newHelper(id));
+ assert.equal(drafts.length,260);
+ const box=store.sanitize(JSON.parse(JSON.stringify({...store.live,pokemon:drafts})));
+ for(const p of box.pokemon){
+   assert.equal(p.nature,'Unknown',p.id);
+   assert.ok(p.levelUnknown&&p.skillLevelUnknown,p.id);
+   assert.equal(p.registeredOn,undefined,p.id);
+   assert.deepEqual(Array.from(p.subSkills),[null,null,null,null,null],p.id);
+   assert.equal(p.ingredients.length,c.Production.profile(p.id).slots[0].length===1?1:0,p.id);
+   assert.equal(ranks.select(p,'now',false,'regular'),null,p.id);
+ }
+ for(const id of ['25','151','491','849','8001']){
+   const {index}=await Box.saveDetail(-1,undefined,Box.newHelper(id));
+   const added=store.live.pokemon[index];
+   assert.equal(added.id,id);
+   assert.equal(added.levelUnknown,true);
+ }
+});

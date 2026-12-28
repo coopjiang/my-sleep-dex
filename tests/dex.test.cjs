@@ -34,7 +34,7 @@ function fixture(motion=true){
    return button['aria-pressed'];
  }
  return {c,tools,result,animations,press,notifications,modal,storage,saved:()=>JSON.parse(storage.get(key)),
-   add(){for(const fn of clicks)fn({target:{closest:s=>s==='button[data-box]'?{dataset:{box:'add'}}:null}})},
+   add(button={dataset:{box:'add'}}){for(const fn of clicks)fn({target:{closest:s=>s==='button[data-box]'?button:null}})},
    change:(id,value)=>Promise.all(changes.map(fn=>fn({target:{id,value}}))),
    visit(section){c.location.hash='#'+section;c.page()},
    ids:()=>Array.from(result.innerHTML.matchAll(/data-action="pokemon" data-id="([^"]+)"/g),m=>m[1]),
@@ -46,7 +46,8 @@ test('Box and gallery use the same searchable game terms in both languages befor
  vm.runInContext(fs.readFileSync(require.resolve('../box-output-data.js'),'utf8'),c);
  vm.runInContext(fs.readFileSync(require.resolve('../box.js'),'utf8'),c);
  add();
- assert.match(modal.innerHTML,/Date Met<\/span><input type="date" id="bx-registered"/);
+ assert.doesNotMatch(modal.innerHTML,/type="date"/);
+ assert.match(modal.innerHTML,/Date Met<\/span>\s*<button [^>]*id="bx-registered"[^>]*aria-haspopup="dialog"/);
  assert.match(modal.innerHTML,/Main Skill Level/);
  c.document.querySelector('dialog').close();
  vm.runInContext("lang='zh'",c);
@@ -67,6 +68,31 @@ test('Box and gallery use the same searchable game terms in both languages befor
  assert.deepEqual(ids(),matched);
  assert.equal(c.tr('Old Gold Power Plant'),'Old Gold Power Plant');
  assert.equal(c.tr('Drowsy Power'),'Drowsy Power');
+});
+
+test('Add Pokémon uses the in-app Date Met sheet and carries its draft across species changes',async()=>{
+ const {c,modal,add,change}=fixture();
+ for(const name of ['box-output-data','box'])vm.runInContext(fs.readFileSync(require.resolve('../'+name+'.js'),'utf8'),c);
+ add();
+ const display={},button=c.document.querySelector('#bx-registered');
+ Object.assign(button,{dataset:{box:'date'},value:'2024-02-29',querySelector:()=>display});
+ let picker;
+ c.BoxPickers={open(opts){picker=opts}};
+ add(button);
+ assert.equal(picker.host,modal);
+ assert.equal(picker.field,'registeredOn');
+ assert.equal(picker.draft.registeredOn,'2024-02-29');
+ picker.onApply({registeredOn:'2024-01-01'});
+ assert.equal(display.textContent,'Jan 1, 2024');
+ await change('bx-id','25');
+ assert.match(modal.innerHTML,/id="bx-registered"[^>]*value="2024-01-01"/);
+ vm.runInContext("lang='zh'",c);
+ add(button);
+ picker.onApply({registeredOn:undefined});
+ assert.equal(button.value,'');
+ assert.equal(display.textContent,'未登记');
+ await change('bx-id','1');
+ assert.match(modal.innerHTML,/id="bx-registered"[^>]*value=""/);
 });
 
 test('the main header owns the language switch when opening dialogs and nested reports',()=>{

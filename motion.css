@@ -24,7 +24,7 @@
      transition:opacity .15s linear,translate .25s var(--ease-enter)
    }
    dialog:not([open]){pointer-events:none}
-   #cx-sheet:not([open]){transition:none}
+   #cx-sheet:not([open]),dialog.dex-slid:not([open]){transition:none}
    @starting-style{
      dialog[open]{opacity:0;translate:0 18px}
      @media(max-width:799px){
@@ -54,3 +54,18 @@
 @media(prefers-reduced-motion:reduce){
  .bf-toggle i::before,.cx-switch i:before,.cx-shiny i:before{transition:none}
 }
+/* A grip has a full header-sized target. Scrollable content keeps its usual
+   touch behavior, including horizontal tab strips and pinch zoom. */
+@media(max-width:799px){
+ :is(.bf-head,.cx-sheet-head,.bp-grip,.bp-top,.ds-top,.bd-review-head,.bd-discard-info,.bd-child>.modalhead,#modal:has(>.iv-config)>.modalhead){
+   touch-action:pan-x pinch-zoom;-webkit-user-select:none;user-select:none
+ }
+ .ds-top{position:relative}
+ :is(.ds-top,.bd-review-head,.bd-discard-info,.bd-child>.modalhead,#modal:has(>.iv-config)>.modalhead)::before{
+   position:absolute;top:6px;left:calc(50% - 20px);width:40px;height:4px;border-radius:5px;background:#d8e1ef
+ }
+ :is(.bd-review-head,.bd-discard-info)::before{content:""}
+}
+@media(max-width:679px){.ds-top::before{content:""}}
+@media(max-width:620px){#modal:has(>.iv-config)>.modalhead::before{content:""}}
+@media(max-width:500px){.bd-child>.modalhead::before{content:""}}

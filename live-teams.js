@@ -108,20 +108,30 @@ window.LiveTeams=(()=>{
   const special=new Set(['150','151','243','244','245','380','381','488','491']);
   const pots=Array.from({length:25},(_,i)=>i<6?21+2*i:33+(i-6)*3);
   const memo=new WeakMap();
-  // BoxRanks owns the per-helper simulations. Reuse them even on the first
-  // visit. A replaced list is a new cache; in-place edits also change the key.
-  function index(list){
-    const stamp=list.map(p=>[BoxRanks.signature(p),p.level,p.mainSkill,p.mewChoice].join(':')).join(';');
-    const previous=memo.get(list);
-    if(previous?.stamp===stamp)return previous;
-    const data={stamp,plans:new Map(),items:[]};
+  // Keep projections separate from the live Box and from each other. A
+  // replaced list or an edited helper invalidates all its cached lineups.
+  function index(list,{level='now',form='box'}={}){
+    const stamp=list.map(p=>[BoxRanks.signature(p),p.level,p.levelUnknown,p.skillLevel,p.skillLevelUnknown,
+      p.mainSkill,p.mewChoice].join(':')).join(';');
+    let cache=memo.get(list);
+    if(cache?.stamp!==stamp){
+      cache={stamp,views:new Map()};
+      memo.set(list,cache);
+    }
+    const key=level+'/'+form;
+    if(cache.views.has(key))return cache.views.get(key);
+    const data={plans:new Map(),targets:new Map(),items:[]};
+    const final=form==='full'||form==='upgraded';
     list.forEach((p,i)=>{
-      const regular=BoxRanks.select(p,'now',false,'regular');
+      const projected=form==='upgraded'?BoxUI.upgradeHelper(p,level):p;
+      const regular=BoxRanks.select(projected,level,final,'regular');
       if(!regular)return;
-      const favorite=p.mewChoice==='best'&&regular.id==='151'?BoxRanks.select(p,'now',false,'favorite'):regular;
+      const favorite=p.mewChoice==='best'&&regular.id==='151'?BoxRanks.select(projected,level,final,'favorite'):regular;
       data.items.push({i,regular,favorite,berry:Production.defaults(regular.id).berry});
     });
-    memo.set(list,data);
+    data.rows=candidates(data.items,[]);
+    if(cache.views.size>=6)cache.views.delete(cache.views.keys().next().value);
+    cache.views.set(key,data);
     return data;
   }
   function candidates(items,berries){
@@ -151,86 +161,231 @@ window.LiveTeams=(()=>{
     }
     return team;
   }
-  // One fixed team for seven days. Spend each ingredient once, up to
-  // 18 weekday meals plus three Sunday meals at double pot capacity.
-  // No assumed Bag stock, fill ingredients, recipe upgrades or criticals.
-  function cook(team,dishes,pot,stock,details){
+  function inventory(team,stock=new Float64Array(21)){
     stock.fill(0);
     for(const member of team)for(let id=1;id<=20;id++)stock[id]+=member.stock[id];
+    return stock;
+  }
+  // Compare teams in meals of this recipe, so the most abundant food
+  // cannot compensate for an ingredient that is completely missing.
+  function target(rows,dish,needed){
+    if(!needed)return {dish,needed,count:0,team:[],stock:new Float64Array(21)};
+    const units=dish.required,k=units.length;
+    const pool=[];
+    for(const row of rows){
+      const amounts=units.map(([id,n])=>Math.min(needed,row.stock[id]/n));
+      const supply=amounts.reduce((s,n)=>s+n,0);
+      if(supply)pool.push({row,amounts,supply});
+    }
+    pool.sort((a,b)=>b.supply-a.supply||b.row.direct-a.row.direct||a.row.i-b.row.i);
+    // A dominated helper cannot improve a lineup if five alternatives
+    // already cover every ingredient at least as well. Only one Special
+    // Pokémon can be present, so one better Special also suffices.
+    const options=[];
+    for(const entry of pool){
+      let better=0;
+      for(const other of options){
+        if(other.row.special&&!entry.row.special)continue;
+        let j=0;
+        while(j<k&&other.amounts[j]>=entry.amounts[j])j++;
+        if(j===k&&(other.row.special||++better>=5)){better=5;break}
+      }
+      if(better<5)options.push(entry);
+    }
+    // Suffix bounds relax the Special limit and let each ingredient choose
+    // its own best remaining helpers. Even this optimistic team must be
+    // able to improve our best meal count or its ingredient coverage.
+    const size=(k+1)*6;
+    const bound=new Float64Array((options.length+1)*size);
+    for(let i=options.length-1;i>=0;i--){
+      const at=i*size;
+      for(let d=1;d<=5;d++)for(let j=0;j<=k;j++){
+        const y=at+d*(k+1)+j;
+        const gain=j===k?options[i].supply:options[i].amounts[j];
+        bound[y]=Math.max(bound[y+size],gain+bound[y+size-k-1]);
+      }
+    }
+    // Sum actual units at each depth. Repeatedly subtracting meal fractions
+    // can incorrectly round an exact meal down after exploring other teams.
+    const current=[],stockAt=new Float64Array(6*k);
+    let team=[],best=-1,covered=-1,missing=Infinity,visits=0;
+    function search(from,hasSpecial,total){
+      // Bound the main-thread cost for unusually large, diverse collections.
+      if(best===needed||++visits>30000)return;
+      const remaining=5-current.length,at=from*size+remaining*(k+1),start=current.length*k;
+      let count=needed,coverage=0,shortage=0,possible=needed;
+      for(let j=0;j<k;j++){
+        const meals=stockAt[start+j]/units[j][1];
+        count=Math.min(count,Math.floor(meals));
+        coverage+=Math.min(needed,meals);
+        shortage+=Math.max(0,needed*units[j][1]-stockAt[start+j]);
+        possible=Math.min(possible,meals+bound[at+j]);
+      }
+      if(count>best||count===best&&(coverage>covered||coverage===covered&&shortage<missing)){
+        best=count;covered=coverage;missing=shortage;team=current.slice();
+      }
+      const limit=total+bound[at+k];
+      possible=Math.min(possible,limit/k);
+      if(!remaining||possible<best-1e-9||possible<best+1-1e-9&&limit<covered-1e-9)return;
+      for(let i=from;i<options.length&&best<needed&&visits<30000;i++){
+        const {row,supply}=options[i];
+        if(hasSpecial&&row.special)continue;
+        current.push(row);
+        for(let j=0;j<k;j++)stockAt[start+k+j]=stockAt[start+j]+row.stock[units[j][0]];
+        search(i+1,hasSpecial||row.special,total+supply);
+        current.pop();
+      }
+    }
+    search(0,false,0);
+    // Spare places go to the strongest eligible direct producers.
+    team=fixed(team.concat(rows.filter(r=>!team.includes(r))));
+    const stock=inventory(team);
+    const count=units.reduce((n,[id,q])=>Math.min(n,Math.floor(stock[id]/q)),needed);
+    return {dish,team,count,needed,stock};
+  }
+  function targets(data,mode,pot){
+    const key=mode+'/'+pot;
+    if(!data.targets.has(key)){
+      if(data.targets.size>=9)data.targets.clear();
+      data.targets.set(key,recipes[mode].map(dish=>target(data.rows,dish,dish.size<=pot?21:dish.size<=2*pot?3:0)));
+    }
+    return data.targets.get(key);
+  }
+  function dishPlans(mode,pot=87,options={}){
+    return targets(index(BoxStore.live.pokemon,options),mode,pot);
+  }
+  // One fixed team, 18 weekday meals and three Sunday meals at double pot
+  // capacity. No assumed Bag stock, fill ingredients, upgrades or criticals.
+  function portions(stock,dish,limit){
+    for(const [id,n] of dish.required){
+      limit=Math.min(limit,Math.floor(stock[id]/n));
+      if(!limit)break;
+    }
+    return limit;
+  }
+  function spend(stock,dish,count){
+    for(const [id,n] of dish.required)stock[id]-=count*n;
+  }
+  // Fast evaluation during lineup search. Revisit the best candidates with
+  // a bounded allocation search so competing dishes can share ingredients.
+  function quickMenu(team,dishes,pot,stock,unique){
+    inventory(team,stock);
     let meals=21,sunday=3,strength=0;
     for(const dish of dishes){
-      if(!meals)break;
-      if(dish.size>2*pot)continue;
-      let count=dish.size>pot?sunday:meals;
-      for(const unit of dish.required){
-        count=Math.min(count,Math.floor(stock[unit[0]]/unit[1]));
-        if(!count)break;
-      }
+      const count=portions(stock,dish,Math.min(dish.size>pot?sunday:meals,unique?1:21));
       if(!count)continue;
-      for(const unit of dish.required)stock[unit[0]]-=count*unit[1];
+      spend(stock,dish,count);
       meals-=count;
       sunday=dish.size>pot?sunday-count:Math.min(sunday,meals);
       strength+=dish.strength*count;
-      if(details)details.push({dish,count});
+      if(!meals)break;
     }
-    return strength;
+    return unique?21-meals:strength;
   }
-  // Search ingredient leaders as well as high direct producers. Taking the
-  // best improving swap keeps the phone workload bounded. This is a team
-  // recommendation, not an exhaustive combination or rotation simulation.
-  function lineup(rows,dishes,pot){
-    const team=fixed(rows);
-    if(!dishes.length||team.length===rows.length)return team;
-    const pool=new Set(rows.slice(0,10));
-    const ids=new Set(dishes.flatMap(dish=>dish.required.map(([id])=>id)));
-    for(const id of ids){
-      let first,second;
-      for(const row of rows){
-        const n=row.run.ingredients[id];
-        if(!n)continue;
-        if(!first||n>first.run.ingredients[id]){second=first;first=row}
-        else if(!second||n>second.run.ingredients[id])second=row;
+  function allocate(team,dishes,pot,unique){
+    const stock=inventory(team);
+    const menu=dishes.filter(dish=>portions(stock,dish,1));
+    const current=[];
+    let cooking=0,meals=[],visits=0;
+    function search(i,left,sunday,value){
+      if(++visits>6000)return;
+      if(unique?current.length>meals.length||current.length===meals.length&&value>cooking:value>cooking){
+        cooking=value;meals=current.slice();
       }
-      if(first)pool.add(first);
-      if(second)pool.add(second);
-    }
-    const scratch=new Float64Array(21);
-    const score=()=>team.reduce((s,m)=>s+7*m.direct,0)+cook(team,dishes,pot,scratch);
-    let best=score();
-    for(let round=0;round<5;round++){
-      let swap;
-      for(let j=0;j<team.length;j++){
-        const old=team[j];
-        for(const row of pool){
-          if(team.includes(row)||row.special&&!old.special&&team.some(m=>m.special))continue;
-          team[j]=row;
-          const value=score();
-          team[j]=old;
-          if(value>best){best=value;swap={j,row}}
-        }
+      if(!left||i===menu.length)return;
+      if(unique?current.length+menu.length-i<meals.length:value+left*menu[i].strength<=cooking)return;
+      const dish=menu[i],large=dish.size>pot;
+      const max=portions(stock,dish,Math.min(large?sunday:left,unique?1:21));
+      for(let n=max;n>=0&&visits<6000;n--){
+        if(n){spend(stock,dish,n);current.push({dish,count:n})}
+        search(i+1,left-n,large?sunday-n:Math.min(sunday,left-n),value+n*dish.strength);
+        if(n){spend(stock,dish,-n);current.pop()}
       }
-      if(!swap)break;
-      team[swap.j]=swap.row;
     }
-    return team.sort((a,b)=>b.direct-a.direct||a.i-b.i);
+    search(0,21,3,0);
+    return {cooking,meals};
   }
-  function estimate(data,area,mode,pot,favorites){
-    const berries=area.random?favorites:area.berries;
-    const key=[mode,mode?pot:0,berries.join('.')].join('/');
+  // Keep six promising lineups from recipe seeds and improving swaps. These
+  // projections compare fixed teams, not all possible rotations or lineups.
+  function estimate(data,area,mode,pot,favorites,goal='total'){
+    const berries=area.random?favorites.slice():area.berries;
+    const key=[mode,mode?pot:0,berries.join('.'),mode?goal:'total'].join('/');
     if(data.plans.has(key))return data.plans.get(key);
-    const dishes=recipes[mode],rows=candidates(data.items,berries);
-    const team=lineup(rows,dishes,pot),meals=[];
-    const cooking=mode?cook(team,dishes,pot,new Float64Array(21),meals):0;
-    const direct=7*team.reduce((n,row)=>n+row.direct,0);
-    const berry=7*team.reduce((n,row)=>n+row.berries,0);
-    const plan={team,meals,berry,skill:Math.max(0,direct-berry),cooking,strength:direct+cooking,berries};
+    const rows=berries.length?candidates(data.items,berries):data.rows;
+    const dishes=recipes[mode].filter(dish=>dish.size<=2*pot);
+    const unique=goal==='variety';
+    if(unique)dishes.sort((a,b)=>a.size-b.size||b.strength-a.strength);
+    const scratch=new Float64Array(21);
+    const direct=team=>team.reduce((s,m)=>s+m.direct,0)*7;
+    const value=(cooking,base)=>goal==='total'?base+cooking:cooking;
+    const best=[];
+    function consider(team){
+      const base=direct(team);
+      const score=value(dishes.length?quickMenu(team,dishes,pot,scratch,unique):0,base);
+      let pos=0;
+      while(pos<best.length&&(score<best[pos].score||score===best[pos].score&&base<=best[pos].base))pos++;
+      if(pos>=6||best.some(entry=>entry.team.length===team.length&&entry.team.every(row=>team.includes(row))))return;
+      best.splice(pos,0,{team:team.slice(),score,base});
+      if(best.length>6)best.pop();
+    }
+    const initial=fixed(rows);
+    consider(initial);
+    if(dishes.length&&initial.length<rows.length){
+      // Multi-ingredient recipes can require several simultaneous changes.
+      // Seed their feasible teams before trying individual improvements.
+      const byIndex=new Map(rows.map(row=>[row.i,row]));
+      for(const entry of targets(data,mode,pot)){
+        if(entry.needed)consider(entry.team.map(row=>byIndex.get(row.i)));
+      }
+      const pool=new Set(rows.slice(0,10));
+      const ids=new Set(dishes.flatMap(d=>d.required.map(([id])=>id)));
+      for(const id of ids){
+        let first,second;
+        for(const row of rows){
+          if(!row.stock[id])continue;
+          if(!first||row.stock[id]>first.stock[id]){second=first;first=row}
+          else if(!second||row.stock[id]>second.stock[id])second=row;
+        }
+        if(first)pool.add(first);
+        if(second)pool.add(second);
+      }
+      for(let round=0;round<5;round++){
+        const top=best[0],team=top.team.slice();
+        for(let j=0;j<team.length;j++){
+          const old=team[j];
+          for(const row of pool){
+            if(team.includes(row)||row.special&&!old.special&&team.some(m=>m.special))continue;
+            team[j]=row;
+            consider(team);
+            team[j]=old;
+          }
+        }
+        if(top===best[0])break;
+      }
+    }
+    // Dish Strength always considers the regular total-Strength winner.
+    if(goal==='dish'&&mode)best.push(estimate(data,area,mode,pot,favorites));
+    let plan,score=-1;
+    for(const entry of best){
+      const team=entry.team.slice().sort((a,b)=>b.direct-a.direct||a.i-b.i);
+      const {meals,cooking}=allocate(team,dishes,pot,unique);
+      const base=direct(team),current=value(unique?meals.length:cooking,base);
+      const strength=base+cooking;
+      if(plan&&(current<score||current===score&&strength<=plan.strength))continue;
+      const berry=7*team.reduce((n,row)=>n+row.berries,0);
+      plan={team,meals,berry,skill:Math.max(0,base-berry),cooking,strength,berries};
+      score=current;
+    }
     if(data.plans.size>=72)data.plans.clear();
     data.plans.set(key,plan);
     return plan;
   }
-  function plan(area,mode,pot=87,favorites=[]){
-    const data=index(BoxStore.live.pokemon);
-    return estimate(data,areas[area],mode,pot,favorites);
+  function plan(area,mode,pot=87,favorites=[],options={}){
+    return estimate(index(BoxStore.live.pokemon,options),areas[area],mode,pot,favorites,
+      options.goal==='dish'?'dish':'total');
+  }
+  function variety(mode,pot=87,options={}){
+    return estimate(index(BoxStore.live.pokemon,options),areas[0],mode,pot,[],'variety');
   }
   function suggestions(pot=87,selected={}){
     const list=BoxStore.live.pokemon;
@@ -247,5 +402,5 @@ window.LiveTeams=(()=>{
     }
     return [...counts.values()].sort((a,b)=>b.uses-a.uses||b.score-a.score||a.i-b.i);
   }
-  return Object.freeze({areas,recipes,pots,plan,suggestions});
+  return Object.freeze({areas,recipes,pots,plan,dishPlans,variety,suggestions});
 })();

@@ -19,7 +19,7 @@
   padding:0 9px;min-height:40px;font-size:.82rem;font-weight:800;color:#395480}
 .brp-controls label{position:relative;flex:1}
 .brp-controls label:focus-within{outline:2px solid #467cc0;outline-offset:1px}
-.brp-controls select{appearance:none;outline:0;border:0;background:none;font:inherit;flex:1;
+.brp-controls :is(select,.ds-trigger){appearance:none;outline:0;border:0;background:none;font:inherit;flex:1;
   padding:0;min-height:38px;min-width:0;text-overflow:ellipsis}
 .brp-controls label>svg{pointer-events:none}
 .brp-controls button[aria-pressed=true]{border-color:#83a4d3;background:#e4eeff;color:#254e92}

@@ -114,7 +114,7 @@
    }
    const samples=el(card,'ul','sync-samples');
    const rows=Array.from({length:3},()=>el(samples,'li'));
-   button(card,choice,choice==='local'?'Use this device':'Use cloud copy');
+   button(card,choice,choice==='local'?'Upload this Box':'Use cloud Box');
    return info=>{
      for(const [key,node] of Object.entries(nodes)){
        const n=info?.[key];
@@ -179,7 +179,7 @@
    const autoHint=el(connected,'small');
    const conflict=el(connected,'div','sync-stack sync-conflict');
    el(conflict,'strong','','Choose which Box to keep');
-   el(conflict,'p','','Both copies changed. Automatic sync is paused until you choose one version. The copies will not be merged.');
+   el(conflict,'p','','Sync paused. Back up both copies before replacing either one. Your backups are unencrypted.');
    const summaries=el(conflict,'div','sync-summaries');
    const local=summary(summaries,'This device','local'),remote=summary(summaries,'Cloud copy','remote');
    const backups=el(conflict,'div','sync-actions sync-backups');

@@ -53,7 +53,7 @@ window.IngredientBag=(()=>{
    undo.disabled=!dirty&&!stale;
    save.disabled=!dirty||stale;
    undo.textContent=stale?t('舍弃并重新加载','Discard and reload'):t('撤销更改','Undo edits');
-   save.querySelector('span').textContent=tr(sync?.connected?'Save and sync':'Save changes');
+   save.querySelector('span').textContent=tr(sync?.connected&&sync.autoSync!==false?'Save and sync':'Save changes');
    let text='';
    if(stale)text=t('背包已在别处更改。请核对草稿，再重新加载。','Bag changed elsewhere. Review your draft before reloading.');
    else if(outcome==='error')text=t('未能保存。请检查浏览器存储权限和可用空间。','Could not save. Check browser storage and available space.');
@@ -63,6 +63,7 @@ window.IngredientBag=(()=>{
      if(!sync?.connected)text=t('已保存到此设备','Saved on this device');
      else if(sync.phase==='synced')text=t('已保存并同步','Saved and synced');
      else if(sync.phase==='error'||sync.phase==='conflict')text=t('已在本机保存，请检查 Box 同步。','Saved locally. Check Box sync.');
+     else if(sync.autoSync===false&&sync.phase!=='syncing')text=t('已存本机，可在 Box 同步中上传','Saved locally. Upload via Box sync.');
      else text=t('已在本机保存，等待同步','Saved locally. Sync pending.');
    }
    find('.cx-bag-status').textContent=text;

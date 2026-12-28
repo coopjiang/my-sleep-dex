@@ -66,5 +66,89 @@ window.DexMotion=(()=>{
      }
    });
  },true);
+ // Only a bottom sheet has rounded top corners and square bottom corners.
+ // The full-screen Pokémon editor keeps its own Back and unsaved-draft guard.
+ const phone=matchMedia('(max-width:799px), (pointer:coarse)');
+ const handles='.bf-head,.cx-sheet-head,.bp-grip,.bp-top,.ds-top,.bd-review-head,.bd-discard-info,.modalhead';
+ let pull;
+ function cancelSheet(sheet){
+   if(!sheet.open)return;
+   // Follow the same cancel path as Escape so a nested editor can keep its
+   // draft and a choice sheet can unwind its own history entry.
+   if(sheet.requestClose)sheet.requestClose();
+   else if(sheet.dispatchEvent(new Event('cancel',{cancelable:true})))sheet.close();
+ }
+ function release(close=false){
+   if(!pull)return;
+   const {sheet,y,height,locked}=pull;
+   pull=null;
+   sheet.removeEventListener('touchmove',slide);
+   if(!locked)return;
+   sheet.style.removeProperty('transform');
+   if(!sheet.open||!y)return;
+   if(!enabled()){if(close)cancelSheet(sheet);return}
+   const end=close?height:0;
+   const animation=sheet.animate([{transform:`translateY(${y}px)`},{transform:`translateY(${end}px)`}],
+     {duration:close?155:205,fill:close?'forwards':'none',easing:close?'cubic-bezier(.3,0,1,1)':'cubic-bezier(.15,.8,.2,1)'});
+   running.set(sheet,animation);
+   if(close)animation.onfinish=()=>{
+     if(running.get(sheet)!==animation)return;
+     // This exit already finished. Skip the normal fade so the sheet
+     // doesn't reappear for a frame as it leaves the top layer.
+     sheet.classList.add('dex-slid');
+     cancelSheet(sheet);
+     animation.cancel();
+     if(sheet.open)sheet.classList.remove('dex-slid');
+   };
+ }
+ function slide(e){
+   if(!pull)return;
+   const p=pull,finger=e.touches[0];
+   if(e.touches.length!==1||!p.sheet.open||!e.cancelable)return release();
+   const y=finger.clientY-p.startY,x=Math.abs(finger.clientX-p.startX);
+   if(!p.locked){
+     if(Math.max(Math.abs(y),x)<7)return;
+     if(y<=x*1.25)return release();
+     p.locked=true;
+   }
+   e.preventDefault();
+   p.y=Math.min(p.height,Math.max(0,y));
+   p.sheet.style.transform=`translate3d(0,${p.y}px,0)`;
+ }
+ document.addEventListener('touchstart',e=>{
+   if(pull)release();
+   if(!phone.matches||e.touches.length!==1)return;
+   const target=e.target,sheet=target.closest('dialog[open]');
+   if(!sheet||target.closest('input,textarea,select,label,a,[contenteditable],[role=slider],.ds-trigger,.bp-finish,.bf-foot,.cx-sheet-foot'))return;
+   const style=getComputedStyle(sheet);
+   if(style.borderBottomLeftRadius!=='0px'||style.borderTopLeftRadius==='0px')return;
+   const {clientX:x,clientY:y}=e.touches[0],rect=sheet.getBoundingClientRect();
+   // Leave screen-edge navigation, backdrop taps and mid-scroll gestures to Safari.
+   if(x<24||x>innerWidth-24||y<rect.top||y>rect.bottom)return;
+   if(!target.closest(handles)&&y>rect.top+18){
+     for(let node=target;node;node=node.parentElement){
+       if(node.scrollTop>1)return;
+       if(node===sheet)break;
+     }
+   }
+   running.get(sheet)?.cancel();
+   pull={sheet,startX:x,startY:y,time:e.timeStamp,height:rect.height,y:0};
+   // Only a candidate sheet needs a non-passive move listener. The page
+   // and any gesture starting partway down a list keep native scrolling.
+   sheet.addEventListener('touchmove',slide,{passive:false});
+ },{passive:true,capture:true});
+ document.addEventListener('touchend',e=>{
+   if(!pull)return;
+   const {y,time,height,locked}=pull;
+   if(locked&&e.cancelable)e.preventDefault();
+   const threshold=Math.min(110,Math.max(52,height*.18));
+   release(!e.touches.length&&(y>=threshold||y>=42&&y>(e.timeStamp-time)*.65));
+ },{capture:true,passive:false});
+ document.addEventListener('touchcancel',()=>release(),{capture:true,passive:true});
+ document.addEventListener('close',e=>{
+   if(pull?.sheet===e.target)release();
+   if(!e.target.open)running.get(e.target)?.cancel();
+   e.target.classList.remove('dex-slid');
+ },true);
  return Object.freeze({page,beforePage,enter});
 })();

@@ -55,10 +55,11 @@ window.BoxStore = (() => {
     const id = species(record(v).id);
     const defaults = Production.defaults(id);
     check(v.nature==='Unknown'||natures.includes(v.nature));
-    check(Array.isArray(v.ingredients) && v.ingredients.length>=1 && v.ingredients.length<=3);
+    check(Array.isArray(v.ingredients) && v.ingredients.length<=3);
     // The catalog owns the count. Even a locked slot must match this
     // form's own choices. A partial record keeps its known prefix only.
     const slots=Production.profile(id).slots;
+    check(v.ingredients.length>0||slots[0].length>1);
     check(Array.from(v.ingredients).every((id,i)=>slots[i].some(([k,n])=>k===id&&n>0)));
     check(Array.isArray(v.subSkills) && v.subSkills.length<=5);
     // Null records an empty level, while an older short list keeps its
@@ -76,6 +77,13 @@ window.BoxStore = (() => {
       ingredients:v.ingredients.map(k=>int(k,1,YIELDS.length)), subSkills, mainSkill,
       skillLevel:int(v.skillLevel,1,20), berry:int(v.berry??defaults.berry,1,18),
       type:int(v.type??defaults.type,1,18), ribbon:int(v.ribbon??0,0,4)};
+    // Existing saves have real numeric levels. For incomplete new entries
+    // the numeric minimum is only a storage fallback, never an observation.
+    for(const k of ['level','skillLevel']){
+      const flag=k+'Unknown';
+      if(v[flag]===true){check(p[k]===1);p[flag]=true}
+      else check(v[flag]===undefined||v[flag]===false);
+    }
     for(const k of ['shiny','mint']) {check(v[k]===undefined||typeof v[k]==='boolean');p[k]=v[k]===true}
     // Keep the calendar day unchanged across devices, regardless of time zone.
     if(validDay(v.registeredOn)&&v.registeredOn>='0001-01-01')p.registeredOn=v.registeredOn;

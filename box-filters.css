@@ -14,7 +14,7 @@
 .bf-sheet small,.bf-note{font-size:13px;color:var(--bf-muted);font-weight:650}
 .bf-title button:focus-visible,.bf-sheet button:focus-visible{outline-offset:-2px}
 .bf-chips{height:40px;gap:6px;overflow:auto hidden;scrollbar-width:none;padding:0 var(--bf-pad);margin:0 0 6px}
-.bf-chips button{height:34px;white-space:nowrap;gap:6px;color:#30599d;background:var(--bf-soft);border-radius:10px;padding:0 9px;font-size:13px}
+.bf-chips button{flex:none;height:34px;white-space:nowrap;gap:6px;color:#30599d;background:var(--bf-soft);border-radius:10px;padding:0 9px;font-size:13px}
 .bf-chips img.main{padding:2px}
 .bf-chips .bf-pair img{width:21px;height:21px}
 .bf-chips button svg{color:#5079b6}
@@ -70,7 +70,11 @@
 .bf-ingredient button>span{max-width:100%;overflow-wrap:anywhere;line-height:1.18;text-wrap:balance}
 .bf-ingredient button{flex-direction:column;gap:2px;font-size:12.5px;min-height:70px}
 .bf-ingredient small{font-size:12px}
-.bf-ingredient button[aria-pressed=true],.bf-berry button[aria-pressed=true]{border-color:#4978bc;box-shadow:inset 0 0 0 1px #4978bc}
+:is(.bf-ingredient,.bf-berry) button[aria-pressed=true]{position:relative;border-color:#4978bc;box-shadow:inset 0 0 0 1px #4978bc}
+:is(.bf-ingredient,.bf-berry) button[aria-pressed=true]::after{
+ content:'';position:absolute;right:-3px;top:-3px;width:15px;height:15px;border-radius:50%;box-shadow:0 0 0 1.5px white;
+ background:var(--bf-blue) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8l3 3 5-6' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/cover;
+}
 .bf-target{grid-template-columns:repeat(2,minmax(0,1fr))}
 .bf-target button,.bf-status button{flex-direction:column;gap:2px;min-height:55px}
 .bf-sheet .bf-zero[aria-pressed=false]{opacity:.48}

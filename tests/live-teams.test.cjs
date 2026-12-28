@@ -5,10 +5,11 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 
 function fixture(){
- const actions={},opened=[];
+ const actions={},opened=[],nodes={};
  const c=vm.createContext({
    state:{page:'teams'},uiText:{},document:{addEventListener:(k,f)=>actions[k]=f},
-   dialog:{close(){}},show:(name,body)=>{c.panel=body},render:()=>{c.html=c.IslandView.live()},
+   dialog:{close(){},querySelectorAll:()=>[],querySelector:key=>nodes[key]??={}},
+   result:{querySelector:()=>null},localize(){},show:(name,body)=>{c.panel=body},render:()=>{c.html=c.IslandView.live()},
    BoxStore:{live:{pokemon:[]}},BoxDetail:{open:(i,opts)=>opened.push([i,opts.originalView])},
    Visual:{item:String,skill:String,full:String},blank:String,icon:String,bookText:String,fmt:String,
    modes:['Fixed','Curries/Stews','Salads','Desserts/Drinks'],
@@ -24,7 +25,8 @@ function fixture(){
    ribbon:0,mint:false,subSkills:[2,null,7,15,12],...other});
  const click=(iv,id,revision)=>actions.click({detail:1,target:{closest:()=>({dataset:{iv,id,revision}})}});
  const change=(key,value)=>actions.change({target:{dataset:{ivSet:key},value}});
- return {c,click,change,opened,build,box:c.BoxStore.live,plan:c.LiveTeams.plan};
+ const pick=(key,value)=>actions.change({target:{dataset:{ivPick:key},value}});
+ return {c,click,change,pick,opened,build,nodes,box:c.BoxStore.live,plan:c.LiveTeams.plan};
 }
 
 test('fixed teams use current original Box levels, island favorites and a single Special Pokémon',()=>{
@@ -109,15 +111,13 @@ test('island and mode controls update estimates, localize labels and link the ex
  box.pokemon.reverse();
  click('helper',prior[1],prior[2]);
  assert.equal(opened.length,1);
- click('settings');assert.match(c.panel,/0 \/ 3/);
- for(const k of [4,1,10,12])click('berry',String(k));
- assert.match(c.panel,/3 \/ 3/);
- assert.equal((c.panel.match(/aria-pressed="true"/g)||[]).length,3);
+ click('area');
  click('choose',1);
+ change('bonus','35');change('pot','33');
+ click('apply');
  assert.match(c.html,/Cyan Beach/);
- change('bonus','35');
  assert.match(c.html,/\+35%/);
- click('mode',3);change('pot','33');
+ click('mode',3);
  assert.match(c.html,/Pot Capacity<\/span> 33/);
  assert.equal(c.uiText['Favorite Berries'],'偏好树果');
  assert.equal(c.uiText['Cyan Beach'],'天青沙滩');
@@ -125,4 +125,69 @@ test('island and mode controls update estimates, localize labels and link the ex
  assert.equal(rows.length,2);
  assert.deepEqual(Array.from(rows,r=>r.uses),[36,36]);
  assert.ok(rows.every(r=>box.pokemon[r.i].level===r.level));
+});
+
+test('one island sheet stages bonus, pot and random berries and commits only on Apply',()=>{
+ const {c,box,build,click,change,nodes}=fixture();
+ box.pokemon=[build(25)];
+ c.render();
+ const before=c.html;
+ assert.equal((before.match(/data-iv="area"/g)||[]).length,1);
+ assert.doesNotMatch(before,/data-iv="settings"/);
+ click('area');
+ assert.equal((c.panel.match(/data-iv="choose"/g)||[]).length,9);
+ assert.equal((c.panel.match(/class="iv-trio"/g)||[]).length,9);
+ assert.equal((c.panel.match(/class="iv-bonus"/g)||[]).length,9);
+ assert.match(c.panel,/0 \/ 3/);
+ for(const k of [4,1,10,12])click('berry',String(k));
+ assert.equal(nodes['.iv-choose strong'].textContent,'3 / 3');
+ click('berry',1);click('berry',12);
+ change('bonus','15');change('pot','33');
+ click('choose',1);
+ assert.match(nodes['.iv-edit'].innerHTML,/Oran Berry/);
+ assert.doesNotMatch(nodes['.iv-edit'].innerHTML,/data-iv="berry"/);
+ change('bonus','35');
+ click('choose',7);click('berry',5);change('bonus','55');
+ click('choose',0);
+ assert.match(nodes['.iv-edit'].innerHTML,/3 \/ 3/);
+ assert.match(nodes['.iv-edit'].innerHTML,/value="15" selected/);
+ assert.equal(c.html,before);
+ click('apply');
+ assert.match(c.html,/Greengrass Isle/);
+ assert.match(c.html,/\+15%/);
+ const top=c.html.split('iv-choices')[0];
+ for(const k of [4,10,12])assert.ok(top.includes('img/berry/'+k+'.webp'));
+ assert.ok(!top.includes('img/berry/1.webp'));
+ click('area');click('choose',1);change('bonus','0');change('pot','21');
+ click('cancel');click('mode',1);
+ assert.match(c.html,/Pot Capacity<\/span> 33/);
+ assert.match(c.html,/Greengrass Isle/);
+ click('area');click('choose',1);
+ assert.match(nodes['.iv-edit'].innerHTML,/value="35" selected/);
+ click('choose',7);
+ assert.match(nodes['.iv-edit'].innerHTML,/value="55" selected/);
+ assert.match(nodes['.iv-edit'].innerHTML,/1 \/ 3/);
+});
+
+test('projected goals and recipe plans share an independent level, leaving the Box unchanged',()=>{
+ const {c,box,build,click,pick}=fixture();
+ box.pokemon=[1,2,3,4,5,6,7,8,9,25].map(id=>build(id));
+ const before=JSON.stringify(box);
+ c.render();
+ assert.match(c.html,/Recipe teams/);
+ assert.doesNotMatch(c.html,/data-iv="goal"/);
+ click('mode','2');
+ click('goal','dish');
+ pick('level','70');
+ click('form','full');
+ assert.match(c.html,/Est. Weekly Dish Strength/);
+ assert.match(c.html,/Most variety/);
+ assert.match(c.html,/Lv\. 70/);
+ assert.equal((c.html.match(/class="iv-recipe"/g)||[]).length,c.LiveTeams.recipes[2].length+1);
+ pick('category','1');
+ assert.match(c.html,/Fancy Apple Curry/);
+ assert.match(c.html,/Est. Weekly Dish Strength/);
+ click('goal','total');
+ assert.match(c.html,/Est. Weekly Strength/);
+ assert.equal(JSON.stringify(box),before);
 });

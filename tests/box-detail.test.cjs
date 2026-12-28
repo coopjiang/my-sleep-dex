@@ -12,13 +12,20 @@ function fixture(id,extra={},phone=false){
    set innerHTML(html){stages.push(html)}};
  const summary={classList:{add(x){classes.push(x)}},getBoundingClientRect:()=>({top:10,bottom:100})};
  const c=vm.createContext({
-   document:{addEventListener(k,f){events[k]=f},createElement:()=>({setAttribute(){},addEventListener(){},showModal(){}})},
-   dialog:{open:true,getBoundingClientRect:()=>({top:0,bottom:800})},uiText:{},state:{page:'box'},lang:'zh',
+   document:{addEventListener(k,f){events[k]=f},createElement:()=>({
+     setAttribute(k,v){this[k]=v},addEventListener(){},showModal(){this.open=true;c.dialog.sheet=this},
+     close(){this.open=false;this.closed=true;if(c.dialog.sheet===this)c.dialog.sheet=null},
+     querySelector(q){if(q==='[data-discard-draft]')return {addEventListener:(_,fn)=>{this.chooseDiscard=fn}}}
+   })},
+   dialog:{open:true,querySelector(q){
+     if(q==='.bd-discard[open]'&&!this.sheet?.className?.includes('bd-discard'))return null;
+     return this.sheet;
+   },getBoundingClientRect:()=>({top:0,bottom:800})},uiText:{},state:{page:'box'},lang:'zh',
    BoxStore:{live:{candy:[],pokemon:[]}},localize(){},
    $:q=>q.endsWith('.bd-summary')?summary:q.endsWith('.bd-controls')?controls:modal,
    tr:String,bookText:String,icon:()=>'',monName:n=>c.DEX.find(([key])=>key===n)[1],
    Visual:{skill:()=>'',item:()=>'',full:(id,shiny,cl)=>`<span class="${cl}" data-art="${id}" data-shiny="${shiny}"></span>`,candy:()=>''},
-   setTimeout(fn,ms){if(ms<=100)queueMicrotask(fn)},confirm:()=>false,
+   setTimeout(fn,ms){if(ms<=100)queueMicrotask(fn)},
  });
  if(phone){
    const handlers={},history={state:null,pushes:0,backs:0,
@@ -33,7 +40,7 @@ function fixture(id,extra={},phone=false){
    c.handlers=handlers;
    c.document.querySelector=()=>c.dialog;
    Object.assign(c.dialog,{
-     addEventListener:c.addEventListener,scrollTop:0,querySelector(){return this.sheet},
+     addEventListener:c.addEventListener,scrollTop:0,
      close(){this.open=false;handlers.close()}
    });
  }
@@ -135,8 +142,8 @@ test('card rating can be undone or reset to Auto independently of other pending 
  assert.doesNotMatch(modal.innerHTML,/bd-preview/);
  assert.match(modal.innerHTML,/1 处未保存/);
  patch('ratingKey',undefined,{ratingKey:undefined});
- c.confirm=()=>true;
  click('discard');
+ c.dialog.sheet.chooseDiscard();
  assert.equal(p.ratingKey,'skill');
  assert.equal(c.BoxDetail.busy(),false);
  assert.equal(writes.length,0);
@@ -160,6 +167,7 @@ test('editing Mew keeps its imported skill intact and waits for Update',async()=
  assert.deepEqual(writes,[]);
  assert.equal(c.BoxDetail.busy(),true);
  assert.equal(c.BoxDetail.canLeave(),false);
+ c.dialog.sheet.close();
  c.rated=true;
  const saving=click('save');
  await click('save');
@@ -182,8 +190,13 @@ test('food amounts use the exact slot, and uncommitted changes can be discarded 
  assert.match(modal.innerHTML,/2 处未保存/);
  click('discard');
  assert.match(modal.innerHTML,/2 处未保存/);
- c.confirm=()=>true;
+ assert.equal(c.dialog.sheet.role,'alertdialog');
+ assert.match(modal.review,/放弃这 2 处修改？[^]*autofocus>继续编辑/);
+ c.dialog.sheet.close();
+ assert.ok(c.BoxDetail.busy());
  click('discard');
+ c.dialog.sheet.chooseDiscard();
+ assert.equal(c.dialog.open,true);
  assert.doesNotMatch(modal.innerHTML,/未保存/);
  assert.deepEqual(p.ingredients,[8,13,13]);
  assert.deepEqual(p.subSkills,[6,2,15,18,9]);
@@ -253,8 +266,8 @@ test('Update accepts clearing every sub skill and Discard restores the previous 
  assert.equal((modal.innerHTML.match(/bd-empty/g)||[]).length,5);
  assert.match(modal.innerHTML,/5 处未保存/);
  assert.match(modal.innerHTML,/data-bd="save"/);
- c.confirm=()=>true;
  click('discard');
+ c.dialog.sheet.chooseDiscard();
  assert.equal(c.BoxDetail.busy(),false);
  assert.deepEqual(p.subSkills,[6,2,15,18,9]);
  assert.equal(writes.length,0);
@@ -383,11 +396,12 @@ test('child dialogs leave the same card and reports mounted, including drafts du
  const children=[card];
  const markup=modal.innerHTML;
  modal.querySelector=s=>s==='.bd-detail'?card:s==='button.bd-candy'?button:null;
- modal.append=node=>children.push(node);
- c.document.createElement=()=>({
-   setAttribute(k,v){this[k]=v},addEventListener(){},close(){this.closed=true},
-   remove(){assert.equal(children.pop(),this)}
- });
+ const append=modal.append;
+ modal.append=node=>{
+   if(node.className!=='bd-child')return append(node);
+   children.push(node);
+   node.remove=()=>assert.equal(children.pop(),node);
+ };
  dialog.scrollTop=62;
  const report=detail.createChild();
  report.scrollTop=94;
@@ -396,6 +410,7 @@ test('child dialogs leave the same card and reports mounted, including drafts du
  assert.deepEqual(children,[card,report,records]);
  assert.equal(detail.hasChild(),true);
  assert.equal(detail.canLeave(),false);
+ c.dialog.sheet.close();
  assert.equal(detail.back(),true);
  assert.equal(records.closed,true);
  assert.equal(report.scrollTop,94);
@@ -459,10 +474,57 @@ test('phone history and swipe return one layer at a time and keep unsaved drafts
  assert.equal(c.history.pushes,pushes+1);
  assert.equal(c.dialog.open,true);
  assert.ok(c.BoxDetail.busy());
- c.confirm=()=>true;
+ assert.equal(c.dialog.sheet.role,'alertdialog');
  c.history.back();
+ assert.equal(c.dialog.sheet,null);
+ assert.equal(c.dialog.open,true);
+ assert.ok(c.BoxDetail.busy());
+ c.history.back();
+ c.dialog.sheet.chooseDiscard();
  assert.equal(c.dialog.open,false);
- assert.equal(c.history.backs,3);
+ assert.equal(c.history.backs,5);
+});
+
+test('discard defers only the requested action and ignores canceled, repeated and stale choices',()=>{
+ const {c,p,click,writes}=fixture('25');
+ c.lang='en';
+ click('shiny');
+ const actions=[];
+ const request=action=>c.BoxDetail.canLeave(()=>actions.push(action));
+ assert.equal(request('remove'),false);
+ const prompt=c.dialog.sheet;
+ assert.match(prompt.innerHTML,/Discard 1 unsaved change\?[^]*Keep editing/);
+ assert.equal(request('navigate'),false);
+ assert.equal(c.dialog.sheet,prompt);
+ assert.deepEqual(actions,[]);
+ prompt.close();
+ prompt.chooseDiscard();
+ assert.deepEqual(actions,[]);
+ assert.equal(request('remove'),false);
+ const accepted=c.dialog.sheet;
+ accepted.chooseDiscard();
+ accepted.chooseDiscard();
+ assert.deepEqual(actions,['remove']);
+ assert.equal(request('navigate'),false);
+ const stale=c.dialog.sheet;
+ c.BoxDetail.open(0);
+ stale.chooseDiscard();
+ assert.deepEqual(actions,['remove']);
+ assert.equal(p.shiny,false);
+ assert.deepEqual(writes,[]);
+});
+
+test('mobile back dismisses a custom choice before its parent picker or card',()=>{
+ const {c}=fixture('25',{},true);
+ let choice=true;
+ c.DexChoices={dismiss(){if(!choice)return false;choice=false;return true}};
+ c.dialog.sheet={close:()=>{c.dialog.sheet=null}};
+ c.history.back();
+ assert.equal(choice,false);
+ assert.ok(c.dialog.sheet);
+ c.history.back();
+ assert.equal(c.dialog.sheet,null);
+ assert.equal(c.dialog.open,true);
 });
 
 test('interior horizontal swipe dismisses once, leaving edge and vertical gestures alone',()=>{
@@ -480,6 +542,42 @@ test('interior horizontal swipe dismisses once, leaving edge and vertical gestur
  assert.equal(c.history.backs,1);
 });
 
+
+test('team preview survives metadata saves but never saves an evolved or upgraded build',async()=>{
+ const {c,p,modal,writes,click}=fixture('25',{subSkills:[6,12,14,9,null]});
+ c.lang='en';
+ c.state.page='teams';
+ const actual=c.BoxUI.detailContext(0);
+ const display={...p,id:'26',level:50,subSkills:[7,13,15,9,null],mainSkill:2,skillLevel:7};
+ const run=c.BoxRanks.select(display,50,false,'favorite');
+ const preview={run,metric:'favorite',upgraded:true};
+ c.BoxUI.detailContext=(i,original,team)=>{
+   assert.equal(original,true);
+   if(!team)return {...actual,lv:p.level};
+   assert.equal(team,preview);
+   return {...actual,id:run.id,lv:50,key:'favorite',run,display,comparison:true,upgraded:true,value:'12,345',pr:96};
+ };
+ c.BoxDetail.open(0,{originalView:true,teamPreview:preview});
+ assert.match(modal.innerHTML,/Fully Upgraded/);
+ assert.match(modal.innerHTML,/12,345/);
+ assert.match(modal.innerHTML,/aria-label="PR 96"/);
+ assert.doesNotMatch(modal.innerHTML,/data-field="(?:level|mainSkill|subSkills)"/);
+ c.pic=String;
+ c.show=()=>{};
+ c.BoxUI.ratingDetail=(i,original,team)=>{assert.equal(team,preview);return ''};
+ c.BoxUI.projectionDetail=(i,context)=>{assert.equal(context.run,run);return ''};
+ click('growth');
+ click('output');
+ click('shiny');
+ await click('save');
+ assert.equal(writes.length,1);
+ assert.deepEqual(structuredClone(writes[0]),{...structuredClone(p),shiny:true});
+ assert.match(modal.innerHTML,/Fully Upgraded/);
+ click('original');
+ assert.match(modal.innerHTML,/data-art="25"/);
+ assert.match(modal.innerHTML,/data-field="level"/);
+ assert.doesNotMatch(modal.innerHTML,/Fully Upgraded|12,345/);
+});
 
 test('Fully Upgraded skills and locks are separate from the editable Box configuration',async()=>{
  const {c,p,modal,writes,click,patch}=fixture('25',{level:21,subSkills:[6,12,14,9,null],skillLevel:1});
@@ -519,4 +617,102 @@ test('Fully Upgraded skills and locks are separate from the editable Box configu
  await click('save');
  assert.equal(writes.length,1);
  assert.deepEqual(structuredClone(writes[0]),{...helper,skillLevel:2});
+});
+
+// The empty Add draft has no Box identity and is not a rating candidate.
+function startAddition(id,phone=false){
+ const f=fixture('26',{},phone),{c,writes}=f;
+ c.lang='en';
+ c.Box.newHelper=k=>({
+   id:k,...c.Production.defaults(k),level:1,skillLevel:1,levelUnknown:true,skillLevelUnknown:true,
+   nature:'Unknown',subSkills:Array(5).fill(null),ingredients:c.Production.profile(k).slots[0].length===1?
+     [c.Production.profile(k).slots[0][0][0]]:[],shiny:false,mint:false,ribbon:0
+ });
+ c.Box.saveDetail=async(i,original,draft,progress)=>{
+   assert.equal(i,-1);
+   assert.equal(original,undefined);
+   progress({stage:'save',done:1,total:2});
+   if(c.fail)throw Error('Storage unavailable');
+   writes.push(draft);
+   return {rated:true,index:c.BoxStore.live.pokemon.push(draft)-1};
+ };
+ const context=c.BoxUI.detailContext;
+ c.BoxUI.detailContext=(i,original)=>{
+   assert.equal(i,1);
+   assert.equal(original,true);
+   return context(i);
+ };
+ c.BoxDetail.add(id);
+ return f;
+}
+
+test('a species alone is enough to add, including uncertain first ingredient slots',async()=>{
+ for(const id of ['25','151','491']){
+   const {c,modal,writes,click,p}=startAddition(id);
+   assert.match(modal.innerHTML,/bd-adding.*data-bd-index="-1"/);
+   assert.match(modal.innerHTML,/data-bd="save"[^>]*>.*Add/);
+   assert.doesNotMatch(modal.innerHTML,/data-bd-result|bd-candy|bd-delete|bd-areas|bd-form-link|bd-lock|bd-desc|data-bd="review"/);
+   assert.match(modal.innerHTML,/bd-level"><b>Lv\. —/);
+   assert.match(modal.innerHTML,/bd-skill-name">[^]*<b>Lv\. —/);
+   if(id==='151')assert.match(modal.innerHTML,/Versatile/);
+   if(id!=='25')assert.match(modal.innerHTML,/data-field="ingredients" data-slot="0" aria-haspopup="dialog"/);
+   assert.equal(c.BoxStore.live.pokemon.length,1);
+   await Promise.all([click('save'),click('save')]);
+   assert.equal(writes.length,1);
+   assert.equal(c.BoxStore.live.pokemon[0],p);
+   assert.equal(c.BoxStore.live.pokemon[1].id,id);
+   assert.equal(writes[0].levelUnknown,true);
+   assert.equal(writes[0].skillLevelUnknown,true);
+   assert.equal(writes[0].nature,'Unknown');
+   assert.equal(writes[0].registeredOn,undefined);
+   assert.match(modal.innerHTML,/data-bd-index="1"/);
+   assert.doesNotMatch(modal.innerHTML,/bd-adding/);
+   assert.match(modal.innerHTML,/bd-level"><b>Lv\. —/);
+   assert.match(modal.toast,/Added to Box/);
+ }
+});
+
+test('Add tracks explicit level one separately from the fallback and preserves failed drafts',async()=>{
+ const {c,modal,click,patch,writes}=startAddition('151');
+ patch('level',undefined,{levelUnknown:undefined,level:1});
+ patch('mainSkill',undefined,{skillLevelUnknown:undefined,skillLevel:1});
+ assert.match(modal.innerHTML,/2 unsaved/);
+ assert.match(modal.innerHTML,/bd-level bd-dirty"><b>Lv\. 1/);
+ assert.match(modal.innerHTML,/bd-skill-name">[^]*<b>Lv\. 1/);
+ click('undo',{index:0});
+ assert.match(modal.innerHTML,/bd-level"><b>Lv\. —/);
+ patch('ingredients',0,{ingredients:[3]});
+ patch('subSkills',2,{subSkills:[null,null,8,null,null]});
+ patch('registeredOn',undefined,{registeredOn:'2026-05-01'});
+ c.fail=true;
+ await click('save');
+ assert.equal(writes.length,0);
+ assert.equal(modal.error,'Storage unavailable');
+ assert.match(modal.innerHTML,/4 unsaved/);
+ c.fail=false;
+ await click('save');
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].levelUnknown,true);
+ assert.equal(writes[0].skillLevelUnknown,undefined);
+ assert.equal(writes[0].skillLevel,1);
+ assert.equal(writes[0].registeredOn,'2026-05-01');
+ assert.deepEqual(writes[0].ingredients,[3]);
+ assert.deepEqual(writes[0].subSkills,[null,null,8,null,null]);
+});
+
+test('mobile Add closes without a write on Back or confirmed Discard',()=>{
+ const blank=startAddition('25',true);
+ blank.c.history.back();
+ assert.equal(blank.c.dialog.open,false);
+ assert.equal(blank.writes.length,0);
+ const {c,writes,click}=startAddition('25',true);
+ click('shiny');
+ c.history.back();
+ assert.match(c.dialog.sheet.innerHTML,/Discard 1 unsaved change/);
+ c.dialog.sheet.close();
+ assert.equal(c.dialog.open,true);
+ click('discard');
+ c.dialog.sheet.chooseDiscard();
+ assert.equal(c.dialog.open,false);
+ assert.equal(writes.length,0);
 });

@@ -191,6 +191,7 @@ function ingredientRanks(mode,min){
  const groups=YIELDS.map(({id,name})=>({id,name,rows:[]}));
  let count=0;
  roster.forEach((p,index)=>{
+   if(p.levelUnknown)return;
    const level=Math.max(min,p.level),auto=p.id==='151'&&p.mewChoice==='best';
    const run=BoxRanks.select(p,level,false,'food');
    if(!run)return;
@@ -208,24 +209,31 @@ function ingredientRanks(mode,min){
  return ranked;
 }
 const ingredientName=id=>window.DexPickers?.foodLabel(id,lang)||food[id-1].name;
-function score(r){
- return `${portrait(r.p,49)}<span><b>${monName(r.p.id)}</b><small>Lv. ${r.level}</small></span><strong>${qty(r.value)}</strong>`;
+// Use the same compact summary in the ingredient grid and the ranked detail.
+function score(r,peak){
+ return `<span class="winner">
+   <span class="bx-helper">${portrait(r.p,50)}<small>Lv. ${r.level}</small></span>
+   <span class="bx-yield"><b>${monName(r.p.id)}</b><strong>${qty(r.value)}</strong></span>
+ </span>${Visual.meter(r.value,peak)}`;
 }
 function ranking(){
  const {groups,count}=ingredientRanks('live',minimum);
  const peak=Math.max(1,...groups.map(g=>g.rows[0]?.value||0));
  const visible=groups.filter(f=>(!state.fav||memory.stars.includes('f'+f.id))&&matches(f.name,ingredientName(f.id),...f.rows.flatMap(r=>[names[r.p.id],window.BoxNames?.mon(r.p.id)||''])));
  return `<div class="box-caption"><span>${count} / ${list().length} <span>Pokémon</span> · <span>Per day</span></span>${button('csv','Export CSV','download','textBtn')}</div>
- ${!visible.length?blank('No matching ingredients'):`<div class="panel bx-ranks">${visible.map(f=>`<div><button class="bx-leader" ${action('rank',f.id)}>
- <span class="f-name">${ing(f.id)}<b>${ingredientName(f.id)}</b></span>
- ${f.rows.length?`<span class="winner">${score(f.rows[0])}${Visual.meter(f.rows[0].value,peak)}</span><span class="runner">${f.rows.slice(1,4).map(r=>portrait(r.p,36)).join('')}<small>×${f.rows.length}</small></span>`:'<span class="muted">—</span>'}
- </button>${star('f'+f.id,f.name)}</div>`).join('')}</div>`}`;
+ ${!visible.length?blank('No matching ingredients'):`<div class="bx-ranks">${visible.map(f=>`<div class="panel">
+   <button type="button" class="bx-leader" ${action('rank',f.id)} aria-haspopup="dialog">
+     <span class="f-name">${ing(f.id)}<b>${ingredientName(f.id)}</b></span>
+     ${f.rows.length?score(f.rows[0],peak):'<span class="bx-no-yield">—</span>'}
+   </button>${star('f'+f.id,f.name)}
+ </div>`).join('')}</div>`}`;
 }
 function openRank(id,mode='live',min=minimum){
  const g=ingredientRanks(mode,min).groups[id-1];
  const label=mode==='stats'?'RaenonX':min?'Min Lv. '+min:'Current';
  show(ingredientName(id),`<p><span>${label}</span> · <span>Per day</span></p>
- ${g.rows.map((r,j)=>`<button class="winner placed" ${action('detail',r.index)} style="--part:${100*r.value/g.rows[0].value}%"><small>${j+1}</small>${score(r)}</button>`).join('')||note('No reported yield')}`,ing(id));
+ ${g.rows.length?`<div class="bx-places">${g.rows.map((r,j)=>`<button type="button" class="placed" ${action('detail',r.index)}>
+   <span class="bx-place">#${j+1}</span>${score(r,g.rows[0].value)}</button>`).join('')}</div>`:note('No reported yield')}`,ing(id));
 }
 function download(name,content,type){
  const a=document.createElement('a');
@@ -290,6 +298,12 @@ function saveBox(data,{imported=false,afterSave}={}){
 let savingDetail=false,removing;
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 function saveMessage(zh,en){return new Error(lang==='zh'?zh:en)}
+function newHelper(id){
+ const native=Production.defaults(id),first=Production.profile(id).slots[0];
+ return {id:String(id),...native,ingredients:first.length===1?[first[0][0]]:[],
+   level:1,levelUnknown:true,skillLevel:1,skillLevelUnknown:true,
+   subSkills:Array(5).fill(null),nature:'Unknown',shiny:false,mint:false,ribbon:0};
+}
 function stageHelper(old,draft){
  const p={...draft};
  const changedForm=old&&old.id!==p.id;
@@ -302,7 +316,7 @@ function stageHelper(old,draft){
  // Preserve older imports until the user edits the skill itself.
  if((changedForm||diff('skillLevel'))&&p.skillLevel>store.skillCap(p.id))throw Error('invalid');
  if(!Array.isArray(p.subSkills)||
-    !(p.ingredients?.length>=1)||p.registeredOn!=null&&(!/^\d{4}-\d\d-\d\d$/.test(p.registeredOn)||isNaN(Date.parse(p.registeredOn))))throw Error('invalid');
+    !Array.isArray(p.ingredients)||p.registeredOn!=null&&(!/^\d{4}-\d\d-\d\d$/.test(p.registeredOn)||isNaN(Date.parse(p.registeredOn))))throw Error('invalid');
  // A new or explicitly edited ordinary build has five defined positions.
  // Short imports of the All specialty keep their known comparison range.
  if(diff('subSkills')&&p.subSkills.length<5&&Production.specialty(p.id)!=='All'){
@@ -314,7 +328,7 @@ function stageHelper(old,draft){
  // retrospectively subtract Skill Level Up from the old skill level.
  delete p.skillLevelAt;
  delete p.observedSkillBonus;
- if(old&&!changedForm&&p.timesEvolved==null&&!diff('skillLevel')&&RatingPlan.maxPast(p.id)>0){
+ if(old&&!old.levelUnknown&&!old.skillLevelUnknown&&!changedForm&&p.timesEvolved==null&&!diff('skillLevel')&&RatingPlan.maxPast(p.id)>0){
    const observed=old.skillLevelAt??old.level;
    if(observed!==p.level)p.skillLevelAt=observed;
    // Removing Skill Level Up must not turn the old bonus into an extra
@@ -331,7 +345,7 @@ function stageHelper(old,draft){
  const clean=store.helper(p);
  if((p.registeredOn??undefined)!==clean.registeredOn)throw Error('invalid');
  if(!old||changedForm||diff('nature')){
-   if(['849','8001'].includes(p.id)&&RatingPlan.finalId({id:'848',nature:p.nature})!==p.id)throw Error('invalid');
+   if(p.nature!=='Unknown'&&['849','8001'].includes(p.id)&&RatingPlan.finalId({id:'848',nature:p.nature})!==p.id)throw Error('invalid');
  }
  return clean;
 }
@@ -359,7 +373,7 @@ async function saveDetail(index,original,draft,onProgress=()=>{}){
    catch{throw saveMessage('配置不符合该形态的规则，请核对食材、技能及日期。','Check the ingredient slots, skills and date for this form.')}
    // A current-level change only selects the new live projection. No fixed
    // rating sweep or animation is started for cosmetic or metadata edits.
-   const inputs=['id','nature','mint','ingredients','subSkills','timesEvolved','ribbon','skillLevel','mainSeeds'];
+   const inputs=['id','nature','skillLevelUnknown','mint','ingredients','subSkills','timesEvolved','ribbon','skillLevel','mainSeeds'];
    const physical=adding||inputs.some(k=>JSON.stringify(next[k])!==JSON.stringify(original[k]));
    const rate=adding||physical&&BoxRanks.signature(original)!==BoxRanks.signature(next);
    const mewChanged=next.id==='151'&&original?.mewChoice!==next.mewChoice;
@@ -406,6 +420,11 @@ async function saveDetail(index,original,draft,onProgress=()=>{}){
    return {rated:rate||mewChanged,index:i};
  }finally{savingDetail=false}
 }
+function dateMet(day){
+ if(!day)return lang==='zh'?'未登记':'Not set';
+ return new Date(day+'T00:00:00Z').toLocaleDateString(lang==='zh'?'zh-CN':'en-US',
+   {timeZone:'UTC',year:'numeric',month:'short',day:'numeric'});
+}
 function editor(idx,id,draftDate){
  const old=list()[idx], p=old||{id:id||'1',...Production.defaults(id||'1'),level:1,nature:'Serious',skillLevel:1,ribbon:0,subSkills:[]};
  const registeredOn=old?(old.registeredOn??''):(draftDate??store.today());
@@ -418,7 +437,9 @@ function editor(idx,id,draftDate){
  show(old?names[p.id]:'Add Pokémon',`<form class="bxform" id="mon-form">
  ${!old?slot('Pokémon',`<select id="bx-id">${[...dex].sort((a,b)=>a[1].localeCompare(b[1])).map(([k,n])=>opt(k,n,p.id)).join('')}</select>`):''}
  <div class="pair">${slot('Level',number('level',1,100,p.level,'required'))}${slot('Nature',select('bx-nature','Nature',Object.fromEntries((p.nature==='Unknown'?['Unknown',...store.natures]:store.natures).map(n=>[n,n])),p.nature))}</div>
- <label class="bx-registered-day"><span>Date Met</span><input type="date" id="bx-registered" value="${registeredOn}" min="0001-01-01" max="9999-12-31"></label>
+ <label class="bx-registered-day"><span id="bx-date-label">Date Met</span>
+   <button type="button" id="bx-registered" class="btn" ${action('date')} value="${registeredOn}"
+     aria-haspopup="dialog" aria-labelledby="bx-date-label bx-date-value">${icon('cal')}<span id="bx-date-value">${dateMet(registeredOn)}</span>${icon('down')}</button></label>
  <div class="pair">${slot('Main Skill Level',number('skill',1,Math.max(store.skillCap(p.id),old?.skillLevel??1),p.skillLevel,'required'))}${slot('Good-Night Ribbon',number('ribbon',0,4,p.ribbon,'required'))}</div>
  ${past?slot('Times evolved',`<select id="bx-evolutions">${opt('','Unknown',p.timesEvolved??'')}${Array.from({length:past+1},(_,i)=>opt(i,i,p.timesEvolved)).join('')}</select>`):''}
  <div class="pair">${['shiny','mint'].map(k=>`<label class="tick"><input type="checkbox" id="bx-${k}" ${p[k]?'checked':''}>${k==='shiny'?'Shiny':'Neutralizing Mint'}</label>`).join('')}</div>
@@ -525,10 +546,14 @@ document.addEventListener('input',e=>{
 document.addEventListener('submit',e=>{if(e.target.matches('#mon-form,#bag-form,#family-form'))e.preventDefault()});
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-box]');if(!b)return;
- const {box:k,i}=b.dataset,j=Number(i);
+ const {box:k,i}=b.dataset;
  // Guard actions that can replace the helper being edited. Inventory and
  // report views keep the draft and return to it on dismissal.
- if(['detail','save-helper','remove-sure'].includes(k)&&window.BoxDetail?.canLeave?.()===false)return;
+ if(['detail','save-helper','remove-sure'].includes(k)&&window.BoxDetail?.canLeave?.(()=>boxAction(k,i))===false)return;
+ return boxAction(k,i);
+});
+function boxAction(k,i){
+ const j=Number(i);
  switch(k){
  case 'io':return transfer();
  case 'sync':return window.BoxSyncUI?.open();
@@ -540,8 +565,20 @@ document.addEventListener('click',e=>{
  case 'back':if(window.BoxDetail?.back?.())return;return detail(j);
  case 'detail':return detail(j);
  case 'records':return records(j,true);
- case 'add':return editor(-1);
+ case 'add':
+   if(window.SpeciesPicker&&window.BoxDetail?.add)return SpeciesPicker.open(id=>BoxDetail.add(id));
+   return editor(-1);
  case 'edit':return editor(j);
+ case 'date':{
+   const button=$('#bx-registered');
+   return BoxPickers.open({
+     field:'registeredOn',host:$('#modal'),draft:{registeredOn:button.value||undefined},
+     onApply:({registeredOn})=>{
+       button.value=registeredOn||'';
+       button.querySelector('#bx-date-value').textContent=dateMet(registeredOn);
+     }
+   });
+ }
  case 'save-helper':return saveHelper(j);
  case 'remove':{
    if(savingDetail||!list()[j])return;
@@ -576,6 +613,6 @@ document.addEventListener('click',e=>{
  case 'csv':return exportCsv();
  default:return}
  refresh();
-});
-return {saveDetail,previewHelper,get saving(){return savingDetail},ratingHistory,view,hasHelpers:()=>list().length>0,toolbar:boxToolbar,reset,related,refreshFamilyStats,isRanking,ranking,credits,isEditing,applied};
+}
+return {newHelper,saveDetail,previewHelper,get saving(){return savingDetail},ratingHistory,view,hasHelpers:()=>list().length>0,toolbar:boxToolbar,reset,related,refreshFamilyStats,isRanking,ranking,credits,isEditing,applied};
 })();

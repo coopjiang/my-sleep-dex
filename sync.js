@@ -12,7 +12,7 @@ window.BoxSync = (() => {
   let config=null, link=null, conflict=null, channel, timer, running=false, queued=false;
   let phase='loading', error='', failures=0, lastSync=0;
   const summary=data=>({count:data.pokemon.length,date:data.date,candy:data.candy.length,
-    inventory:Object.keys(data.inventory).length,friendship:Object.keys(data.friendship).length});
+    inventory:Object.values(data.inventory).reduce((n,q)=>n+q,0),friendship:Object.keys(data.friendship).length});
   // Counts alone can be identical after conflicting edits. Show a few concrete
   // differences without exposing either full snapshot to the general status UI.
   function differences(left,right){
@@ -20,7 +20,7 @@ window.BoxSync = (() => {
     const values=(p,q)=>{
       if(!p)return '—';
       const field=q&&Object.keys({...p,...q}).find(k=>JSON.stringify(p[k])!==JSON.stringify(q[k]));
-      const label=names[p.id]+' · Lv. '+p.level;
+      const label=names[p.id]+' · Lv. '+(p.levelUnknown?'—':p.level);
       if(!field||field==='id'||field==='level')return label;
       if(field==='ingredients')return label+' · '+p.ingredients.map(i=>window.YIELDS[i-1].name).join(', ');
       if(field==='subSkills')return label+' · '+p.subSkills.map(i=>window.BOX_ART.subSkill[i]??'—').join(', ');
@@ -117,6 +117,85 @@ window.BoxSync = (() => {
     if(store.live!==local||!store.current){queued=true;status('pending')}
     else status('synced');
   }
+  // The Box has no immutable per-Pokémon IDs. Never guess which individuals,
+  // slots, deletions or reordered rows correspond across competing edits.
+  function combine(base,local,cloud){
+    const next={...cloud};
+    for(const section of ['pokemon','inventory','candy','friendship']){
+      const here=JSON.stringify(local[section]),there=JSON.stringify(cloud[section]);
+      if(here===there)continue;
+      const was=JSON.stringify(base[section]);
+      if(here===was)continue;
+      if(there!==was)return null;
+      next[section]=local[section];
+    }
+    // Date is export metadata only. It never decides which data to keep.
+    if(local.date>cloud.date)next.date=local.date;
+    return next;
+  }
+  function showConflict(local,hash,remote,version){
+    conflict={hash,remoteHash:remote.hash,version,secret:link.secret,box:remote.box,...differences(local,remote.box)};
+    status('conflict');
+  }
+  async function mergeBase(api){
+    // Existing pairings already keep both values in the device vault. A
+    // provider without a pinned snapshot requires a manual choice.
+    if(!api.readBase||!link.version||!link.base||!link.generation||link.generation==='legacy')return null;
+    try{
+      const prior=await decode(link,await api.readBase(link.version));
+      return prior.hash===link.base?prior.box:null;
+    }catch(e){
+      // A pruned or unauthenticated ancestor must never authorize a merge.
+      if(['invalid','missing','key','tooLarge'].includes(e.message))return null;
+      throw e;
+    }
+  }
+  async function mergeChanges(api,local,hash,remote,version,force,attempt){
+    const verify=async(expected)=>{
+      const saved=await vault.load();
+      if(!saved||['provider','repo','secret','token','version','base','generation'].some(k=>saved[k]!==link[k])){
+        throw Error('stale');
+      }
+      if(!store.current||!store.saved||store.generation!==link.generation||Box.isEditing()||
+          expected&&store.live!==expected)throw Error('busy');
+    };
+    if(Box.isEditing())throw Error('busy');
+    const base=await mergeBase(api);
+    await verify(local);
+    const merged=base&&combine(base,local,remote.box);
+    if(!merged)return showConflict(local,hash,remote,version);
+    const json=snapshot(merged),digest=await io.digest(json);
+    let next=version;
+    try{
+      if(digest===remote.hash){
+        // A concurrent upload may already include all our edits. Check that
+        // the read is still current after fetching the historical blob.
+        if(await api.read(version))throw Error('conflict');
+      }else{
+        const data=await encode(link,json);
+        next=await api.write(version,data,()=>verify(local));
+      }
+    }catch(e){
+      if(e.message!=='conflict')throw e;
+      await verify(local);
+      if(attempt)throw Error('stale');
+      return reconcile(null,force,attempt+1);
+    }
+    // Rebase an edit saved during the PUT on the exact accepted version.
+    // A second collision still needs a decision. Never acknowledge a merge
+    // while the local device is showing an older copy of the changed section.
+    await verify();
+    const latest=store.live;
+    const visible=latest===local?merged:combine(local,latest,merged);
+    if(!visible){
+      const fresh=await io.digest(snapshot(latest));
+      await verify(latest);
+      return showConflict(latest,fresh,{box:merged,hash:digest},next);
+    }
+    const pending=visible!==merged&&snapshot(visible)!==json;
+    apply(visible);
+    return acknowledge(next,digest,pending?merged:store.live,force);
+  }
   async function reconcile(choice,force,attempt=0){
     const api=backend(link);
     // A missing local store is a fresh download, never a request to delete a Box.
@@ -145,11 +224,9 @@ window.BoxSync = (() => {
     }
     if(remote&&!choice&&(detached||remoteHash!==link.base)){
       if(!store.saved||(!detached&&hash===link.base))choice='remote';
-      else {
-        conflict={hash,remoteHash,version,secret:link.secret,box:remote.box,...differences(local,remote.box)};
-        status('conflict');
-        return;
-      }
+      else if(!detached&&link.provider==='github'&&link.version&&link.base){
+        return mergeChanges(api,local,hash,remote,version,force,attempt);
+      }else return showConflict(local,hash,remote,version);
     }
     if(choice==='remote'){
       apply(remote.box);

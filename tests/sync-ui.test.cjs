@@ -296,6 +296,9 @@ test('conflicts show differing details, offer both backups and require a fresh e
  t.ui.open();
  assert.deepEqual(t.modal.querySelectorAll('dd').map(e=>e.textContent),['2026-01-01','1','0','4','2','2026-01-01','1','0','4','2']);
  assert.match(t.modal.textContent,/Lv. 10/);
+ assert.match(t.modal.textContent,/backups are unencrypted/);
+ assert.equal(t.button('local').textContent,'Upload this Box');
+ assert.equal(t.button('remote').textContent,'Use cloud Box');
  assert.match(t.modal.textContent,/Lv. 12<img>third/);
  assert.doesNotMatch(t.modal.textContent,/extra/);
  assert.equal(t.button('backup').dataset.box,'export');

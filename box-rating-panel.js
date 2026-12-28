@@ -67,7 +67,7 @@ window.BoxRatingPanel=(()=>{
     const run=BoxRanks.select(build,level,state.final,state.output,state.mew,state.keepRibbon);
     if(!run)return {run,pending:false};
     const {metric,final}=state;
-    if(state.projected){
+    if(state.projected||state.modelOnly){
       if(!BoxRanks.poolKey(run,metric))return {run,pending:false};
       const stats=BoxPercentiles.get(run);
       return {run,pending:stats===undefined,failed:stats===null,score:BoxRanks.percentile(run,metric,stats)};
@@ -183,11 +183,12 @@ window.BoxRatingPanel=(()=>{
     // Queue the selected level first. Identical runs share BoxPercentiles' cache.
     const item=lookup(p,state,state.level),{run}=item;
     const id=run?.id||(state.final&&state.route?state.route:p.id);
-    const lv=state.level==='now'?p.level:state.level;
+    const recorded=p.levelUnknown?'—':p.level;
+    const lv=state.level==='now'?recorded:state.level;
     const tabs=levels().map(level=>{
       const entry=level===state.level?item:lookup(p,state,level);
       return `<button type="button" data-brp-level="${level}" aria-pressed="${level===state.level}"${entry.pending?' data-brp-pending':''}>
-        <span>${level==='now'?'Now':'Lv. '+level}</span>${level==='now'?'<small>Lv. '+p.level+'</small>':''}<b>${badge(entry)}</b></button>`;
+        <span>${level==='now'?'Now':'Lv. '+level}</span>${level==='now'?'<small>Lv. '+recorded+'</small>':''}<b>${badge(entry)}</b></button>`;
     });
     return `<div class="brp-heading"><h3>Rating</h3>${sprite('dex',id,28)}<b>${esc(zh()&&window.BoxNames?.mon(id)||monName(id))} · Lv. ${lv}</b></div>
       ${state.projected?'<div class="brp-mode">Fully Upgraded</div>':''}
@@ -207,7 +208,7 @@ window.BoxRatingPanel=(()=>{
     const metric=Object.hasOwn(choices,options.metric)?options.metric:
       Object.hasOwn(choices,options.output)?options.output:'regular';
     current={token:String(++serial),index,route,canEvolve,metric,choices,output:options.output||metric,expanded:true,
-      projected:typeof options.projected==='function'?options.projected:null,
+      projected:typeof options.projected==='function'?options.projected:null,modelOnly:!!options.modelOnly,
       level:levels().includes(String(options.level))?String(options.level):'now',
       final:!!options.final,mew:options.mew||'saved',keepRibbon:!!options.keepRibbon};
     owners.set(p,current.token);

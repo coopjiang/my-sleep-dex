@@ -1,0 +1,42 @@
+/* Fixed search and specialty controls above a single scrolling Pokédex. */
+.sp-sheet{width:min(640px,96vw);height:min(84dvh,780px);max-height:calc(100dvh - env(safe-area-inset-top))}
+.sp-sheet .ds-top{flex:none}
+.sp-sheet input::placeholder{font-size:14px}
+.sp-specialties{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding-bottom:13px}
+.sp-specialties button{display:flex;align-items:center;justify-content:center;gap:5px;border-radius:12px;font-size:14px;font-weight:850;line-height:1.2;min-height:44px;background:var(--pale);color:var(--deep)}
+.sp-specialties img{background:var(--accent);padding:2px;border-radius:50%}
+.sp-specialties button[aria-pressed=true]{background:var(--deep);color:white}
+.sp-specialties button[aria-pressed=true] img{background:transparent}
+.sp-scroll{overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:6px;min-height:0;flex:1;border-top:1px solid var(--line)}
+.sp-heading,.sp-scroll h3{display:flex;align-items:center;gap:6px}
+.sp-heading{justify-content:space-between}
+.sp-scroll h3{font-size:14px;font-weight:850;color:#536d95;min-height:44px}
+.sp-heading button{color:#305da6;min-height:44px;font-weight:850;font-size:14px}
+.sp-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px 2px}
+.sp-grid button{min-width:0;padding:5px 1px;line-height:1.2;text-align:center;color:#253f67;border-radius:14px;align-self:start;content-visibility:auto;contain-intrinsic-block-size:auto 75px}
+.sp-grid button:focus-visible{outline-offset:-2px;background:#edf4ff}
+.sp-grid .sp-art{width:58px;margin:0 auto 3px}
+.sp-grid span{display:block;font-size:13px;letter-spacing:-.2px;font-weight:820;overflow-wrap:anywhere}
+.sp-grid .sp-long{font-size:12px}
+.sp-grid small{display:block;color:#587098;font-size:11px;font-weight:750;margin-top:2px}
+.sp-recent{border-bottom:1px solid var(--line);padding-bottom:12px}
+.sp-recent .sp-grid{grid-template-columns:repeat(4,minmax(0,1fr));background:#f4f7fc;border-radius:16px;padding:4px}
+@media(hover:hover){
+ .sp-grid button:hover{background:#e7f0ff}
+ .sp-specialties button:hover{outline:1px solid var(--accent)}
+}
+@media(max-width:679px){
+ .sp-sheet{width:100%;height:calc(91dvh - env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}
+ .sp-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .sp-grid span{font-size:12px}
+ .sp-grid .sp-long{font-size:11px}
+ .sp-specialties{gap:5px;padding-bottom:11px}
+ .sp-specialties button{font-size:13px}
+ html[lang=en] .sp-specialties button{font-size:12px;min-height:52px;flex-direction:column;gap:2px}
+}
+@media(max-width:360px){
+ .sp-sheet input::placeholder{font-size:13px}
+ .sp-specialties button,html[lang=en] .sp-specialties button{font-size:11px}
+ .sp-grid span{font-size:11px}
+ .sp-grid .sp-long{font-size:10.5px}
+}
