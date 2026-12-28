@@ -538,3 +538,50 @@ test('a full device drops the obsolete cache without losing the validated in-mem
   assert.equal(atob(git.files.get(archive).content),data);
   noBook(reopened);
 });
+
+test('tree sync transfers only changed fieldbook or progress blobs and refreshes after a race',async()=>{
+  const {git,a,b}=await pair(data(['p1']));
+  const downloads=[],uploads=[];
+  const vault=a.w.BoxSyncStorage.vault();
+  const session=()=>{
+    const versions={fieldbook:git.files.get(archive)?.sha??0,progress:git.files.get(progress)?.sha??0};
+    return {versions,async read(resource){
+      const file=git.files.get(resource==='fieldbook'?archive:progress);
+      if(!file)return {version:0};
+      downloads.push(resource);
+      return {version:file.sha,data:atob(file.content)};
+    },async write(resource,version,bytes){
+      assert.equal(resource,'progress');
+      if(git.onWrite)await git.onWrite();
+      if(git.files.get(progress)?.sha!==version)throw Error('conflict');
+      uploads.push(resource);
+      return git.put(progress,bytes);
+    }};
+  };
+  a.w.BoxGithub=Object.assign(()=>assert.fail('unexpected Contents request'),{session});
+  const sync=force=>a.w.PrivateBook.sync(a.vault.value,vault.save,vault,force,session());
+  await sync(true);
+  assert.deepEqual(downloads,[]);
+  git.put(archive,await b.seal('fieldbook',sample(b)));
+  await sync(false);
+  assert.equal(a.w.Ratings.csvRowCount,1);
+  await sync(true);
+  assert.deepEqual(downloads,['fieldbook']);
+  a.edit(data(['p1','p2']));
+  b.edit(data(['p1','p3']));
+  git.onWrite=async()=>{git.onWrite=null;await b.sync.sync()};
+  await sync(false);
+  await sync(true);
+  await b.sync.sync();
+  assert.deepEqual(a.read(),data(['p1','p2','p3']));
+  assert.deepEqual(a.read(),b.read());
+  assert.deepEqual(downloads,['fieldbook','progress']);
+  assert.deepEqual(uploads,['progress']);
+  git.files.delete(archive);
+  await sync(false);
+  assert.equal(a.w.Ratings.csvRowCount,0);
+  assert.equal(a.vault.archive,undefined);
+  git.files.delete(progress);
+  await assert.rejects(sync(true),/missing/);
+  assert.deepEqual(a.read(),data(['p1','p2','p3']));
+});

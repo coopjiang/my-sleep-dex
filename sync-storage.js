@@ -88,9 +88,13 @@ window.BoxSyncStorage = (() => {
       readArchive:()=>access('readonly',s=>s.get('fieldbook')),
       saveArchive:({version,data})=>access('readwrite',s=>s.put({version,data},'fieldbook')),
       clearArchive:()=>access('readwrite',s=>s.delete('fieldbook')),
+      readRatings:()=>access('readonly',s=>s.get('ratings')),
+      saveRatings:({version,data})=>access('readwrite',s=>s.put({version,data},'ratings')),
+      clearRatings:()=>access('readwrite',s=>s.delete('ratings')),
       async clear(){
         await access('readwrite',s=>{
           s.delete('fieldbook');
+          s.delete('ratings');
           return s.delete('link');
         });
       }

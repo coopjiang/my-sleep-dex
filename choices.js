@@ -107,8 +107,7 @@ window.DexChoices=(()=>{
  }
  function open(s){
    if(active||s.disabled||!s.isConnected)return;
-   const area=s.dataset.ivSet,period=s.dataset.bpPeriod;
-   const grid=area==='bonus'||area==='pot'?'numbers':period?'calendar':'';
+   const grid=s.dataset.bpPeriod?'calendar':'';
    const search=s.options.length>=14&&!grid;
    const sheet=document.createElement('dialog');
    sheet.className='ds-sheet';

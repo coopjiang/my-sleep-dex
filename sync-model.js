@@ -15,19 +15,25 @@ window.SyncModel=(()=>{
     revision++;
     return true;
   }
-  async function sync(link,box,force,retry=false){
+  async function sync(link,box,force,session,retry=false){
     const scores=window.BoxPercentiles,wire=window.SyncRatings;
     if(!scores?.runs||!wire||link.provider!=='github'||window.dexPreviewIsolated)return;
     const stable=()=>BoxStore.live===box&&BoxStore.current;
     if(!stable())return;
-    const same=boxVersion===link.version,localRevision=revision;
-    const check=force||retry||!same||Date.now()-checkedAt>=300000;
+    // A cooking, candy or bag edit changes the collective version but cannot
+    // invalidate a score. Only the actual roster's revision determines this.
+    const roster=link.parts?.pokemon?.version??link.version;
+    if(session&&session.versions.box!==roster)throw Error('stale');
+    const same=boxVersion===roster,localRevision=revision;
+    const changed=session?session.versions.ratings!==remote?.sha:Date.now()-checkedAt>=300000;
+    const check=force||retry||!same||changed;
     if(!check&&localRevision===uploaded)return;
 
-    // An ETag-equivalent SHA belongs to the in-memory validated map only.
-    // A fresh browser must actually receive its results, even on a shared Box.
+    // A cold device must still obtain and validate the actual scores, either
+    // from its sealed cache or from the Git blob at the advertised revision.
     let candidate=remote,trim=false;
-    const incoming=check?await wire.read(link,retry||!same?undefined:remote?.sha):null;
+    const incoming=check&&(!session||changed)?
+      await wire.read(link,retry||!same?undefined:remote?.sha,session):null;
     if(!stable())return;
     if(incoming||!same||!remote||force){
       const entries=incoming?.version?await wire.decode(incoming.data,version()):
@@ -35,7 +41,7 @@ window.SyncModel=(()=>{
       // Do not replace a different model generation with an older one.
       if(!entries)throw Error('ratings');
       if(!stable())return;
-      const runs=scores.runs(box.pokemon);
+      const runs=session&&same&&remote?remote.runs:scores.runs(box.pokemon);
       const valid=scores.restore(runs,entries);
       // A rejected live score is corruption, not an orphan to delete.
       for(const id of entries.keys())if(runs.has(id)&&!valid.has(id))throw Error('ratings');
@@ -53,22 +59,31 @@ window.SyncModel=(()=>{
     if(next.size!==candidate.entries.size||trim){
       // The other device may have saved a different build between the two
       // files. Never trim its scores using this device's obsolete Box.
-      if(await BoxGithub({repo:link.repo,token:link.token}).read(link.version))throw Error('stale');
+      const account={repo:link.repo,token:link.token};
+      const latest=session&&await BoxGithub.session(account);
+      if(session?latest?.versions.box!==roster:
+         await BoxGithub(account).read(roster))throw Error('stale');
       if(!stable())return;
+      if(latest&&latest.versions.ratings!==candidate.sha){
+        if(retry)throw Error('stale');
+        return sync(link,box,true,latest,true);
+      }
       try{
-        const sha=await wire.write(link,candidate.sha,next,version());
+        const sha=await wire.write(link,candidate.sha,next,version(),latest);
         candidate={sha,entries:next,runs:candidate.runs};
       }catch(e){
         if(e.message!=='conflict')throw e;
         if(retry)throw Error('stale');
-        return sync(link,box,true,true);
+        const fresh=session&&await BoxGithub.session(account);
+        if(session&&!fresh)throw Error('stale');
+        return sync(link,box,true,fresh,true);
       }
-    }
+    }else if(incoming?.cache)await incoming.cache();
     // Publish the validated map and the two baselines together only after
     // a successful exchange. A failed write must read the winning file again.
     remote=candidate;
     if(check)checkedAt=Date.now();
-    boxVersion=link.version;
+    boxVersion=roster;
     uploaded=localRevision;
   }
   return Object.freeze({sync,clear,computed,get count(){return remote?.entries.size}});

@@ -2,7 +2,10 @@
 // its Box without knowing about the read-only archive or the progress file.
 window.PrivateBook=(()=>{
   'use strict';
-  const files=(c,resource)=>window.BoxGithub({repo:c.repo,token:c.token,resource});
+  const files=(c,resource,session)=>session?{
+    read:version=>session.read(resource,version),
+    write:(version,data)=>session.write(resource,version,data)
+  }:window.BoxGithub({repo:c.repo,token:c.token,resource});
   const scope=(c,resource)=>'my-sleep-dex/'+resource+'/1/github/'+c.repo;
   // GitHub's fieldbook is read-only. The local envelope contains just the
   // rating groups and authenticates both the pairing and the remote revision.
@@ -88,11 +91,12 @@ window.PrivateBook=(()=>{
       await vault.clearArchive().catch(()=>{});
     }
   }
-  async function readBook(link,key,io,vault,force){
-    // An archive rarely changes. Check at startup and periodically, never
-    // resetting rating filters when the encrypted blob is unchanged.
-    if(!force&&checkedAt&&Date.now()-checkedAt<300000)return;
-    const update=await files(link,'fieldbook').read(archiveVersion);
+  async function readBook(link,key,io,vault,force,session){
+    // With a tree already in hand we can detect an updated archive immediately
+    // without touching either the blob or the user's rating filters otherwise.
+    if(session?session.versions.fieldbook===(archiveVersion??0):
+       !force&&checkedAt&&Date.now()-checkedAt<300000)return;
+    const update=await files(link,'fieldbook',session).read(archiveVersion);
     if(update?.version){
       const text=await io.open(key,scope(link,'fieldbook'),update.data);
       if(window.Box.isEditing())throw Error('busy');
@@ -128,11 +132,11 @@ window.PrivateBook=(()=>{
     }
     return result;
   }
-  async function progress(link,key,io,remember,attempt=0){
+  async function progress(link,key,io,remember,session,attempt=0){
     const client=window.DexProgress;
-    const api=files(link,'progress'),context=scope(link,'progress');
+    const api=files(link,'progress',session),context=scope(link,'progress');
     const base=normalize(link.progress?.data??empty()),version=link.progress?.version??0;
-    const incoming=await api.read(version);
+    const incoming=session?.versions.progress===version?null:await api.read(version);
     if(incoming?.version===0&&version)throw Error('missing');
     let remote=base,nextVersion=version;
     if(incoming?.version){
@@ -152,7 +156,10 @@ window.PrivateBook=(()=>{
       catch(e){
         if(e.message!=='conflict')throw e;
         if(attempt)throw Error('stale');
-        return progress(link,key,io,remember,1);
+        // The previous tree predates the winning write.
+        const fresh=session&&await BoxGithub.session({repo:link.repo,token:link.token});
+        if(session&&!fresh)throw Error('stale');
+        return progress(link,key,io,remember,fresh,1);
       }
     }
     // A successful PUT must advance the baseline even if the user has already
@@ -169,11 +176,11 @@ window.PrivateBook=(()=>{
     }
     if(edited)throw Error('busy');
   }
-  async function sync(link,remember,vault,force){
+  async function sync(link,remember,vault,force,session){
     const io=window.BoxSyncStorage;
     const key=await io.importKey(link.secret);
-    await readBook(link,key,io,vault,force);
-    if(window.DexProgress)await progress(link,key,io,remember);
+    await readBook(link,key,io,vault,force,session);
+    if(window.DexProgress)await progress(link,key,io,remember,session);
   }
   return Object.freeze({sync,restore,clear});
 })();

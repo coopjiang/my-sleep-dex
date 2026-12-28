@@ -13,23 +13,30 @@ Turn off **Auto-sync** on the Box sync card to use the last saved copy in this b
 
 ## What syncs
 
-Both storage options sync Pokémon, Candy, Friendship Levels and Bag. The same-origin relay syncs only these four categories. GitHub storage also supports a private fieldbook and progress. The site does not import directly from Pokémon Sleep or RaenonX.
+Both storage options sync Pokémon, Candy, Friendship Levels, Bag ingredients and cooking settings. The relay sends them together. GitHub sync uses separate encrypted files and also supports ratings, a private fieldbook and progress. The site does not import directly from Pokémon Sleep or RaenonX.
 
 | File in the private GitHub repository | Contents | Direction |
 | --- | --- | --- |
-| `box-v1.enc` | Pokémon, Candy, Friendship Levels and Bag in the existing Box format | Both ways |
-| `fieldbook-v1.enc` | Island teams, ratings, ingredient yields and training plans | Read-only in the site |
+| `box-v1.enc` | Pokémon and their saved builds, including any recorded measurements | Both ways |
+| `candy-v2.enc` | Candy counts by family | Both ways |
+| `friendship-v2.enc` | Friendship Levels | Both ways |
+| `inventory-v2.enc` | Bag ingredients | Both ways |
+| `cooking-v2.enc` | Dish levels, Area Bonuses and pot capacity | Both ways |
+| `ratings-v1.enc` | Completed rating comparisons for saved Pokémon | Both ways |
+| `fieldbook-v1.enc` | Historical results and ratings | Read-only in the site |
 | `progress-v1.enc` | Favorites and checked training tasks | Both ways |
 
-The first successful download of a private fieldbook saves its encrypted contents and version in IndexedDB. On later visits the browser uses the current pairing to authenticate, decrypt and validate that copy before checking GitHub. This makes rating filters available during a slow sync or in manual mode. Decrypted ratings stay in memory. If the browser evicts the cache, use **Sync now** to load it again. Revoking GitHub access is detected on the next sync. Disconnect on a device before giving it to someone else.
+Refresh the website on each device before syncing. The first successful sync of an older Box authenticates the original file and publishes all five categories together in one commit. The pairing code stays the same. Old tabs cannot read the new roster. Refresh those tabs to resume syncing. Git history retains the previous encrypted copy.
+
+Each sync checks repository access and reads one directory tree for the file versions. Only changed categories need new ciphertext. A new device downloads the current files. A missing cache or a simultaneous edit can require additional reads. The browser keeps encrypted copies of the fieldbook’s rating groups and synced rating comparisons in IndexedDB. If the browser evicts the cache, use **Sync now** to load it again. Revoking GitHub access is detected on the next sync. Disconnect on a device before giving it to someone else.
 
 Editing the Box or ticking a task leaves the saved fieldbook unchanged. A new Box does not generate a fieldbook. Without one, the Pokédex, local Box editing, local ingredient estimates and Box training suggestions are still available.
 
-Language, filters and undo history stay on each device. The relay also leaves favorites and checked tasks on the device. Downloaded Box backups cover the four Box categories only. Protect your pairing code and keep separate, private backups of the encrypted files.
+Language, filters and undo history stay on each device. The relay also leaves favorites and checked tasks on the device. Downloaded Box backups cover the five Box categories. Protect your pairing code and keep separate, private backups of the encrypted files.
 
-If both devices changed the Box, automatic updates pause. Review the differences and download both copies before choosing one. That choice replaces the other version in full. No merge is attempted. A restored local backup also becomes an edit. An open editor or unsaved Bag can defer an incoming update.
+GitHub sync merges independent changes across categories and treats each dish level, Area Bonus and pot capacity as a separate setting. When edits overlap, sync pauses. Review the differences and download both copies before choosing a version for the conflicting categories and settings. Other changes merge automatically. When the devices have no verified baseline in common, the choice applies to the entire Box. A restored local backup also becomes an edit. An open editor or unsaved Bag can defer an incoming update.
 
-**Disconnect this device** removes the link, credentials and encrypted fieldbook cache from this browser and clears the read-only fieldbook from memory. The local Box, favorites, checked tasks and encrypted cloud files are kept. Other paired devices and copies of the pairing code remain authorized. To change a compromised key, disconnect all devices and create a fresh sync destination from a trusted, backed-up copy. Revoke any affected GitHub tokens separately. Losing all devices and the code makes the encrypted copy unrecoverable.
+**Disconnect this device** removes the link, credentials and encrypted rating caches from this browser and clears the read-only fieldbook from memory. The local Box, favorites, checked tasks and encrypted cloud files are kept. Other paired devices and copies of the pairing code remain authorized. To change a compromised key, disconnect all devices and create a fresh sync destination from a trusted, backed-up copy. Revoke any affected GitHub tokens separately. Losing all devices and the code makes the encrypted copy unrecoverable.
 
 ## Static site with private GitHub storage
 
@@ -37,8 +44,8 @@ The static configuration uses the GitHub REST API directly from the browser. Eac
 
 - Use a dedicated, initialized **private** repository with no collaborators, Pages, workflows, or other applications that need access. Creating it with a README initializes the default branch. Keep the website's own repository separate.
 - Create a fine-grained personal access token per device. Limit repository access to that one repository and grant **Contents → Read and write** plus GitHub's required metadata access. Choose a suitable expiration. Enter it only on the trusted site. The pairing code carries the repository name and a shared encryption key. Each device supplies its own token.
-- Saving the Box or progress updates `box-v1.enc` or `progress-v1.enc` in the private repository. The site never writes `fieldbook-v1.enc`. GitHub retains encrypted history and can see repository and commit metadata, file sizes and timing. Removing the latest file does not erase its history. For an expired token, save the pairing code, disconnect, and pair again with a fresh token.
-- A public, renamed, inaccessible, or read-only destination is rejected. The client checks repository metadata before writes and uses the file SHA for conditional updates.
+- The site never writes `fieldbook-v1.enc`. GitHub retains encrypted history and can see repository and commit metadata, file sizes and timing. Removing the latest file does not erase its history. For an expired token, save the pairing code, disconnect, and pair again with a fresh token.
+- A public, renamed, inaccessible, or read-only destination is rejected. The client checks repository metadata before writes and uses the file SHA for single-file updates. Multiple Box changes publish together through a fast-forward commit based on the verified tree.
 
 ## Same-origin relay
 

@@ -67,7 +67,19 @@ window.BOX_ART={
     "37": "Draco Meteor (Berry Burst)",
     "38": "Ingredient Draw S",
     "39": "Aura Sphere (Dream Shard Magnet S)",
-    "40": "Psystrike (Berry Zone)"
+    "40": "Psystrike (Berry Zone)",
+    "1001": "Metronome",
+    "1002": "Skillful Help S",
+    "1003": "Mimic (Skill Copy)",
+    "1004": "Versatile",
+    "1005": "Moonlight (Charge Energy S)",
+    "1006": "Present (Ingredient Magnet S)",
+    "1007": "Hyper Cutter (Ingredient Draw S)",
+    "1008": "Plus (Ingredient Magnet S)",
+    "1009": "Minus (Cooking Power-Up S)",
+    "1010": "Stockpile (Charge Strength S)",
+    "1011": "Mystical Fire (Cooking Advance S)",
+    "1012": "Nuzzle (Energizing Cheer S)"
   },
   "subSkill": {
     "1": "Sleep EXP Bonus",

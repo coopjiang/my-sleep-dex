@@ -165,7 +165,7 @@ test('GitHub errors never expose response bodies, fetch exceptions or credential
   await assert.rejects(x.client.read(),error('missing'));
 });
 
-test('only the encrypted Box, progress and read-only fieldbook paths are supported',async()=>{
+test('only known encrypted paths are supported and the fieldbook is read-only',async()=>{
   const filename='fieldbook-v1.enc';
   const {calls,create}=mock(metadata(),stored({path:filename}),metadata(),stored({path:'box-v1.enc'}));
   for(const resource of ['','../progress','book','other.enc','__proto__','constructor',{}])
@@ -219,4 +219,145 @@ test('a failed pre-write check after GitHub permission verification cancels the 
   await assert.rejects(client.write(sha,payload,async()=>{throw Error('busy')}),error('busy'));
   assert.equal(calls.length,1);
   assert.equal(calls[0].method,'GET');
+});
+
+const branch = extra=>metadata({default_branch:'main',...extra});
+const root = '1'.repeat(40), head = '2'.repeat(40), updatedRoot = '3'.repeat(40), commit = '4'.repeat(40);
+const item = (path,hash=sha,extra)=>({path,sha:hash,type:'blob',mode:'100644',size:payload.length,...extra});
+const tree = (entries,extra)=>Response.json({sha:root,truncated:false,tree:entries,...extra});
+const ref = hash=>Response.json({object:{type:'commit',sha:hash}});
+const parent = (hash=root)=>Response.json({sha:head,tree:{sha:hash}});
+async function round(...queue){
+  const {create,calls}=mock(...queue);
+  return {client:await create.session({repo,token}),calls};
+}
+
+test('one metadata and one tree request cover all unchanged resources and misses',async()=>{
+  const {client,calls}=await round(branch(),tree([
+    item('box-v1.enc'),item('cooking-v2.enc',next),item('ratings-v1.enc'),item('fieldbook-v1.enc'),
+    {path:'unrelated',type:'tree'}
+  ]),new Response(payload),new Response(payload));
+  assert.equal(client.empty,false);
+  assert.deepEqual(structuredClone(client.versions),{
+    box:sha,inventory:0,candy:0,friendship:0,cooking:next,fieldbook:sha,progress:0,ratings:sha
+  });
+  for(const key of ['box','fieldbook','ratings']) assert.equal(await client.read(key,sha),null);
+  assert.deepEqual(structuredClone(await client.read('progress',0)),{version:0});
+  assert.deepEqual(calls.map(c=>c.url),[api,api+'/git/trees/main']);
+  assert.deepEqual(structuredClone(await client.read('cooking',sha)),{version:next,data:payload});
+  assert.equal(await client.readBase(sha),payload);
+  assert.deepEqual(calls.slice(2).map(c=>c.url),[api+'/git/blobs/'+next,api+'/git/blobs/'+sha]);
+  assert.ok(calls.slice(2).every(c=>c.headers.Accept==='application/vnd.github.raw+json'));
+  await assert.rejects(client.readBase('../unknown'),error('invalid'));
+  await assert.rejects(client.read('constructor'),error('invalid'));
+  await assert.rejects(client.read('box','bad'),error('invalid'));
+  assert.equal(calls.length,4);
+});
+
+test('a partial tree or unsafe entry cannot masquerade as an empty vault',async()=>{
+  const file=item('box-v1.enc');
+  for(const invalid of [
+    tree([],{truncated:true}),tree([],{sha:'../unsafe'}),tree([file,file]),
+    tree([{...file,mode:'120000'}]),tree([{...file,type:'tree'}]),
+    tree([{...file,sha:'not sha'}]),tree([{...file,size:0}])
+  ]) await assert.rejects(round(branch(),invalid),error('invalid'));
+  await assert.rejects(round(branch(),tree([{...file,size:4100001}])),error('tooLarge'));
+  await assert.rejects(round(branch({private:false})),error('private'));
+  await assert.rejects(round(branch({default_branch:'../other'})),error('invalid'));
+  await assert.rejects(round(branch({size:1}),failure(409)),error('missing'));
+  await assert.rejects(round(branch({size:0}),failure(404)),error('missing'));
+  const {client}=await round(branch(),tree([file]),new Response(payload+'A_'));
+  await assert.rejects(client.read('box'),error('invalid'));
+});
+
+test('an empty repository can be bootstrapped with one encrypted file',async()=>{
+  const {client,calls}=await round(branch({size:0}),failure(409),branch(),written());
+  assert.equal(client.empty,true);
+  assert.deepEqual(structuredClone(await client.read('box')),{version:0});
+  await assert.rejects(client.writeMany({box:payload,candy:payload}),error('missing'));
+  assert.equal(await client.write('box',0,payload),next);
+  assert.equal(client.versions.box,next);
+  assert.equal(calls[3].url,contents);
+  assert.equal(JSON.parse(calls[3].body).sha,undefined);
+});
+
+test('a tree may omit blob sizes but the actual encrypted bytes remain bounded',async()=>{
+  const {client}=await round(branch(),tree([item('box-v1.enc',sha,{size:undefined})]),
+    new Response(payload),new Response(payload,{headers:{'Content-Length':'4100001'}}));
+  assert.equal((await client.read('box')).data,payload);
+  await assert.rejects(client.read('box'),error('tooLarge'));
+});
+
+test('a one-file change uses Contents CAS only for that resource',async()=>{
+  const {client,calls}=await round(branch(),tree([item('cooking-v2.enc')]),branch(),written(),branch(),failure(409));
+  for(const invalid of [null,{},[],{fieldbook:payload},{box:payload,'../x':payload},{unknown:payload},{cooking:'!'}])
+    await assert.rejects(client.writeMany(invalid),error('invalid'));
+  await assert.rejects(client.write('cooking',0,payload),error('conflict'));
+  assert.equal(calls.length,2);
+  const versions=await client.writeMany({cooking:payload});
+  assert.equal(versions.cooking,next);
+  assert.equal(await client.read('cooking',next),null);
+  assert.deepEqual(calls.map(c=>c.method),['GET','GET','GET','PUT']);
+  assert.equal(calls[3].url,api+'/contents/cooking-v2.enc');
+  assert.deepEqual(JSON.parse(calls[3].body),{sha,message:'Sync encrypted cooking',content:btoa(payload),branch:'main'});
+  await assert.rejects(client.write('cooking',next,payload),error('conflict'));
+  assert.equal(client.versions.cooking,next);
+});
+
+const changed={box:payload,candy:payload};
+const prepared=()=>[branch(),tree([item('box-v1.enc')]),branch(),ref(head),parent(),
+  tree([item('box-v1.enc',next),item('candy-v2.enc',next)],{sha:updatedRoot}),Response.json({sha:commit})];
+test('a truncated create response requires a full tree pinned to the candidate SHA',async()=>{
+  const partial=()=>[...prepared().slice(0,5),tree([],{sha:updatedRoot,truncated:true})];
+  const entries=['box-v1.enc','candy-v2.enc'].map(path=>item(path,next,{size:undefined}));
+  const {client,calls}=await round(...partial(),tree(entries,{sha:updatedRoot}),Response.json({sha:commit}),ref(commit));
+  await client.writeMany(changed);
+  assert.equal(calls[6].url,api+'/git/trees/'+updatedRoot);
+  assert.equal(client.versions.box,next);
+  for(const bad of [tree(entries),tree(entries,{sha:updatedRoot,truncated:true}),tree([],{sha:updatedRoot})]){
+    const failed=await round(...partial(),bad);
+    await assert.rejects(failed.client.writeMany(changed),error('invalid'));
+    assert.equal(failed.client.versions.box,sha);
+    assert.equal(failed.calls.length,7);
+  }
+});
+
+test('multi-file updates reuse the original tree and advance the branch in one fast-forward',async()=>{
+  const {client,calls}=await round(...prepared(),ref(commit));
+  let checks=0;
+  const versions=await client.writeMany(changed,async()=>{checks++});
+  assert.equal(checks,2);
+  assert.equal(versions.box,next);
+  assert.equal(versions.candy,next);
+  assert.equal(await client.read('candy',next),null);
+  assert.deepEqual(calls.map(c=>[c.method,c.url.slice(api.length)]),[
+    ['GET',''],['GET','/git/trees/main'],['GET',''],['GET','/git/ref/heads/main'],
+    ['GET','/git/commits/'+head],['POST','/git/trees'],['POST','/git/commits'],['PATCH','/git/refs/heads/main']
+  ]);
+  assert.deepEqual(JSON.parse(calls[5].body),{base_tree:root,tree:['box-v1.enc','candy-v2.enc']
+    .map(path=>({path,mode:'100644',type:'blob',content:payload}))});
+  assert.deepEqual(JSON.parse(calls[6].body),{message:'Sync encrypted data',tree:updatedRoot,parents:[head]});
+  assert.deepEqual(JSON.parse(calls[7].body),{sha:commit,force:false});
+  assert.ok(calls.every(c=>!c.body?.includes(token)&&!c.url.includes(token)));
+});
+
+test('concurrent writes, revoked access, local edits or a lost reply never advance a session baseline',async()=>{
+  for(const [responses,code] of [
+    [[branch({private:false})],'private'],[[branch({default_branch:'other'})],'private'],
+    [[branch(),ref(head),parent(updatedRoot)],'conflict'],
+    [[...prepared().slice(2),failure(422)],'conflict'],
+    [[...prepared().slice(2),new Error(token)],'offline'],
+    [[...prepared().slice(2),ref(head)],'invalid']
+  ]){
+    const {client,calls}=await round(branch(),tree([item('box-v1.enc')]),...responses);
+    await assert.rejects(client.writeMany(changed),error(code));
+    assert.equal(calls.length,responses.length+2);
+    assert.equal(client.versions.box,sha);
+    assert.equal(client.versions.candy,0);
+  }
+  const {client,calls}=await round(...prepared());
+  let checks=0;
+  await assert.rejects(client.writeMany(changed,()=>{if(++checks===2)throw Error('busy')}),error('busy'));
+  assert.ok(calls.every(c=>c.method!=='PATCH'));
+  assert.equal(client.versions.box,sha);
 });

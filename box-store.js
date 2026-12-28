@@ -125,6 +125,26 @@ window.BoxStore = (() => {
     }
     return p;
   }
+  // Keep default settings out of the wire format. Existing encrypted snapshots
+  // must still round-trip byte for byte, regardless of edit order.
+  function cookingSettings(value){
+    const source=record(value),out={};
+    check(Object.keys(source).every(k=>['levels','bonuses','pot'].includes(k)));
+    function overrides(key,allowed,min,max){
+      if(!Object.hasOwn(source,key))return;
+      const entries=record(source[key]),map={};
+      for(const k of Object.keys(entries).sort()){
+        check(allowed.has(k));
+        const n=int(entries[k],min,max);
+        if(n!==min)map[k]=n;
+      }
+      if(Object.keys(map).length)out[key]=map;
+    }
+    overrides('levels',new Set(LiveTeams.dishIds),1,LiveTeams.maxDishLevel);
+    overrides('bonuses',new Set(LiveTeams.areas.map(a=>String(a.key))),0,95);
+    if(Object.hasOwn(source,'pot')&&source.pot!==87)out.pot=int(source.pot,1,Number.MAX_SAFE_INTEGER);
+    return Object.keys(out).length?out:undefined;
+  }
   function sanitize(x, base={}) {
     check(record(x).format===format);
     check(validDay(x.date));
@@ -140,6 +160,11 @@ window.BoxStore = (() => {
     });
     out.friendship=mapping(x.friendship??base.friendship??{},species,n=>int(n,0,1e6));
     out.inventory=mapping(x.inventory??base.inventory??{},foodId,n=>int(n,0,1e6));
+    const settings=Object.hasOwn(x,'cooking')?x.cooking:base.cooking;
+    if(settings!==undefined){
+      const cooking=cookingSettings(settings);
+      if(cooking)out.cooking=cooking;
+    }
     return out;
   }
   const empty=()=>sanitize({format,date:today(),pokemon:[]});
@@ -150,10 +175,14 @@ window.BoxStore = (() => {
     try {
       const source=JSON.parse(text.trim());
       const partial=!Object.hasOwn(source,'pokemon');
-      if(partial)check(source.candy?.length||Object.keys(source.friendship||{}).length||Object.keys(source.inventory||{}).length);
+      const hasSection=source.candy?.length||Object.keys(source.friendship||{}).length||
+        Object.keys(source.inventory||{}).length||Object.keys(source.cooking||{}).length;
+      if(partial)check(hasSection);
       const data=sanitize(partial?{...source,pokemon:live.pokemon}:source,live);
-      check(data.pokemon.length>0 || source.candy?.length || Object.keys(source.friendship||{}).length || Object.keys(source.inventory||{}).length);
-      return {data,partial, fields:['pokemon','candy','friendship','inventory'].filter(k=>Object.hasOwn(source,k)), preserved:['candy','friendship','inventory'].filter(k=>source[k]==null&&Object.keys(live[k]).length)};
+      check(data.pokemon.length>0||hasSection);
+      const sections=['candy','friendship','inventory','cooking'];
+      return {data,partial, fields:['pokemon',...sections].filter(k=>Object.hasOwn(source,k)),
+        preserved:sections.filter(k=>source[k]==null&&Object.keys(live[k]||{}).length)};
     }catch{throw Error(badFile)}
   }
   async function fromFile(file) {
@@ -166,14 +195,14 @@ window.BoxStore = (() => {
   }
   async function fromFiles(files) {
     const parts=Array.from(files);
-    if(!parts.length||parts.length>4)throw Error(badFile);
+    if(!parts.length||parts.length>5)throw Error(badFile);
     if(parts.length===1)return fromFile(parts[0]);
     const bundle={format,date:'0000-01-01'};
     for(const file of parts){
       const entry=await fromFile(file);
       for(const k of entry.fields){
         if(Object.hasOwn(bundle,k))throw Error('Choose only one update per category.');
-        bundle[k]=entry.data[k];
+        bundle[k]=entry.data[k]??{};
       }
       if(bundle.date<entry.data.date)bundle.date=entry.data.date;
     }
@@ -193,12 +222,24 @@ window.BoxStore = (() => {
   }
   try{reload()}catch{unavailable=true}
   function subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener)}
-  function replace(next,{remote=false,checkpoint=false}={}) {
-    const data=sanitize(next);
+  function replace(next,options){
+    return commit(sanitize(next),options);
+  }
+  // This edit only replaces cooking inputs. Keep the roster reference and
+  // its cached production profiles while staging a new atomic Box revision.
+  function saveCooking(settings){
+    const cooking=cookingSettings(settings);
+    if(JSON.stringify(live.cooking)===JSON.stringify(cooking))return false;
+    const next={...live,date:today()};
+    if(cooking)next.cooking=cooking;
+    else delete next.cooking;
+    return commit(next);
+  }
+  function commit(data,{remote=false,checkpoint=false}={}) {
     const prev=JSON.stringify(live);
     if(prev===JSON.stringify(data)&&(!remote||raw!==null))return false;
     // Several rating groups can finish for one edit. Keep the user's undo points.
-    const backups=!checkpoint&&(live.pokemon.length||live.candy.length||Object.keys(live.inventory).length||Object.keys(live.friendship).length)
+    const backups=!checkpoint&&(live.pokemon.length||live.candy.length||live.cooking||Object.keys(live.inventory).length||Object.keys(live.friendship).length)
       ?[live,...history].slice(0,3):history;
     if(unavailable)throw Error('Storage unavailable. Allow browser storage before saving.');
     try{
@@ -231,5 +272,5 @@ window.BoxStore = (() => {
   }
   return Object.freeze({get live(){return live},get history(){return history},get unavailable(){return unavailable},
     get generation(){return generation},get saved(){return raw!==null},get current(){return !unavailable&&localStorage.getItem(key)===raw},key,reload,subscribe,sanitize,
-    natures,today,replace,rank,fromFile,fromFiles,parse,helper,skillCap,ribbonAt,empty,dbMessage,badFile});
+    natures,today,replace,saveCooking,rank,fromFile,fromFiles,parse,helper,skillCap,ribbonAt,empty,dbMessage,badFile});
 })();

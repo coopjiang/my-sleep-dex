@@ -210,8 +210,8 @@ window.BoxOutput = (() => {
   }
 
   function simulate(s,a,inventory,lv) {
-    const {effectSkill:sk,two,draw}=s;
-    const {mood,boost,start,frequency,skillRate,follow}=a;
+    const {effectSkill:sk,two}=s;
+    const {mood,boost,start,frequency,skillRate}=a;
     let top=start;
     const heal=heals[sk]?.[lv-1];
     if(heal){
@@ -222,7 +222,13 @@ window.BoxOutput = (() => {
       top+=extra;
     }
     const day=(124000-Math.max(0,172-top)*600*(1/.45-1/.52))/frequency;
-    const night=band(frequency,55800,86400,top), eligible=Math.min(night,inventory);
+    const night=band(frequency,55800,86400,top);
+    return harvest(s,a,inventory,lv,day,night);
+  }
+  function harvest(s,a,inventory,lv,day,night) {
+    const {effectSkill:sk,two,draw}=s;
+    const {skillRate,follow}=a;
+    const eligible=Math.min(night,inventory);
     let procs=day*skillRate+stocked(eligible,skillRate,two);
     if(sk===1012||sk===1002){
       const chances=sk===1012?lv+1:[1,2,2,3,4,5,6][lv-1];
@@ -248,13 +254,16 @@ window.BoxOutput = (() => {
     return slots;
   }
 
-  function score(s,a,foodSlots,out,ingredients) {
+  function score(s,a,foodSlots,out,ingredients,teamHarvest) {
     const {effectSkill,effectSkillLevel,berryValue}=s;
     const {ing,bc,start}=a;
     const average=foodSlots.average*ing+(1-ing)*bc;
     const inventory=Math.ceil(a.carry/average-1e-9);
     // A change in ingredient line only affects timing via the bag limit.
-    if(inventory!==a.inventory){
+    if(teamHarvest){
+      // Teams supply their own day/night counts and use MAX for all outputs.
+      a.full=a.natural=teamHarvest;
+    }else if(inventory!==a.inventory){
       a.inventory=inventory;
       a.full=simulate(s,a,inventory,effectSkillLevel);
       // MAX for power and skills, natural level for ingredients. Simulations
@@ -376,5 +385,41 @@ window.BoxOutput = (() => {
     };
   }
 
-  return Object.freeze({calculate,comparison});
+  // Keep the solo reference curve and its Helping Bonus valuation out of
+  // lineup calculations. The run supplies the resolved form, ribbon and Mew
+  // choice. The projected helper supplies only its own active unlocked traits.
+  function teamProfile(p,run,{raw=false,infinite=false}={}) {
+    const {id,level,ribbon,effectSkill:skill,effectSkillLevel:lv}=run;
+    const s=model(id,level,ribbon||0,skill);
+    const n=natureMods(id,run.nature,p.mint);
+    const active=new Set(p.subSkills.slice(0,run.activeSubSkills));
+    const slots=line(s,p.ingredients,run.knownSlotsOnly);
+    const t=traits(active),speed=1-.07*active.has(6)-.14*active.has(7);
+    const a=frame(s,n,t,run.timesEvolved,run.timesEvolved);
+    if(raw)a.skillRate=a.follow;
+    const inventory=infinite?Infinity:Math.ceil(a.carry/(slots.average*a.ing+(1-a.ing)*a.bc)-1e-9);
+    const frequencies=[];
+    function frequency(stacks) {
+      return frequencies[stacks]??=frame(s,n,{...t,speed:Math.max(.65,speed-.05*stacks)},
+        run.timesEvolved,run.timesEvolved).frequency;
+    }
+    return {
+      skill,type:defaults(id).type,mood:n.mood,bonus:active.has(3),helping:active.has(2),
+      heal:skill===1009?35:heals[skill]?.[lv-1]||0,
+      frequency,
+      // Team night starts at bedtime. Use the same stepped intervals as
+      // solo production, with the team curve's thresholds of 80/60/40/1.
+      nightHelps:(f,bedtime)=>band(f,0,30600,bedtime-1),
+      harvest:(day,night)=>harvest(s,a,inventory,lv,day,night),
+      produce(helps,energy,frequency) {
+        const ingredients={};
+        // The team planner allocates actual dishes separately and only needs
+        // the generic food value to subtract it from total Strength.
+        a.start=energy.wake+energy.net+energy.meals;
+        if(s.specials?.size>=32)s.specials.clear();
+        return score(s,a,slots,{ingredients,energy,frequency},ingredients,helps);
+      }
+    };
+  }
+  return Object.freeze({calculate,comparison,teamProfile});
 })();

@@ -236,26 +236,27 @@ test('sync scope distinguishes GitHub data from relay-only Box sync in both lang
  const t=page({provider:'github',preview:false,connected:true,phase:'synced'});
  t.ui.open();
  const scope=t.find('.sync-scope');
- assert.match(scope.textContent,/box-v1\.enc · Pokémon, Date Met, Candy, Friendship Levels and Bag sync both ways/);
- assert.match(scope.textContent,/ratings-v1\.enc · Ratings for Pokémon in your Box sync both ways/);
- assert.match(scope.textContent,/fieldbook-v1\.enc · Read-only\. The encrypted local cache contains only ratings/);
- assert.match(scope.textContent,/progress-v1\.enc · Favorites sync both ways/);
+ assert.match(scope.textContent,/Only changed categories sync/);
+ assert.match(scope.textContent,/Pokémon and Date Met, Candy, Friendship Levels, Bag and cooking settings are stored separately/);
+ assert.match(scope.textContent,/dish levels, Area Bonuses and pot capacity/);
+ assert.match(scope.textContent,/Box ratings and favorites sync both ways. Historical ratings are read-only/);
+ assert.doesNotMatch(scope.textContent,/\.enc/);
  assert.doesNotMatch(scope.textContent,/training tasks|teams|ingredient yields|plans|notes/i);
  assert.match(scope.textContent,/Language, filters and undo history stay on this device/);
  await t.click('disconnect');
- assert.match(t.find('.sync-confirm').textContent,/remove sync credentials and cached read-only ratings/);
+ assert.match(t.find('.sync-confirm').textContent,/remove sync credentials and encrypted rating caches/);
  assert.match(t.find('.sync-confirm').textContent,/local Box, favorites and all cloud files will be kept/);
  vm.runInContext("lang='zh';localize()",t.ctx);
  assert.match(scope.textContent,/相遇的日子/);
- assert.match(scope.textContent,/双向同步当前 Box 中的宝可梦评分/);
- assert.match(scope.textContent,/只读文件.*仅加密缓存其中的评分/);
- assert.match(scope.textContent,/双向同步收藏/);
+ assert.match(scope.textContent,/料理等级、岛屿加成和锅子容量/);
+ assert.match(scope.textContent,/只同步有变化的类别/);
+ assert.match(scope.textContent,/Box 评分和收藏双向同步。历史评分只读/);
  assert.doesNotMatch(scope.textContent,/配队|食材产量|培养计划|任务|笔记/);
- assert.match(t.find('.sync-confirm').textContent,/移除同步凭证及只读评分缓存/);
+ assert.match(t.find('.sync-confirm').textContent,/移除同步凭证及加密评分缓存/);
  await t.click('cancel');
  t.publish({provider:'relay'});
  assert.doesNotMatch(scope.textContent,/\.enc/);
- assert.match(scope.textContent,/仅同步宝可梦、糖果、友好度等级和背包数据/);
+ assert.match(scope.textContent,/同步宝可梦、糖果、友好度等级、背包、料理等级、岛屿加成和锅子容量/);
  assert.match(scope.textContent,/收藏保留在本机/);
  assert.deepEqual(t.calls,[]);
 });
@@ -287,6 +288,19 @@ test('synced rating count is shown only for paired GitHub devices with a valid c
  assert.ok(row.hidden);
  t.publish({connected:true,provider:'relay'});
  assert.ok(row.hidden);
+});
+
+test('cooking conflicts translate names independently of each device’s levels, bonuses and pot sizes',()=>{
+ const local={details:['Fancy Apple Curry · Lv. 25','Cyan Beach · +70%','Pot Capacity · 74']};
+ const remote={details:['Fancy Apple Curry · Lv. 1','Cyan Beach · +0%','Pot Capacity · 87']};
+ const t=page({connected:true,phase:'conflict',local,remote});
+ t.ui.open();
+ assert.match(t.modal.textContent,/Fancy Apple Curry · Lv\. 25/);
+ vm.runInContext("Object.assign(uiText,{'Fancy Apple Curry':'特选苹果咖喱','Cyan Beach':'天青沙滩','Pot Capacity':'锅子容量'});lang='zh';localize()",t.ctx);
+ assert.deepEqual(t.modal.querySelectorAll('li').filter(el=>!el.hidden).map(el=>el.textContent),[
+   '特选苹果咖喱 · Lv. 25','天青沙滩 · +70%','锅子容量 · 74',
+   '特选苹果咖喱 · Lv. 1','天青沙滩 · +0%','锅子容量 · 87'
+ ]);
 });
 
 test('conflicts show differing details, offer both backups and require a fresh explicit choice',async()=>{
@@ -380,4 +394,20 @@ test('an unsaved Ingredients draft protects the Box even when the user has navig
  assert.equal(ctx.Box.isEditing(),true);
  ctx.IngredientBag.isEditing=()=>false;
  assert.equal(ctx.Box.isEditing(),false);
+});
+
+test('a confirmed category conflict keeps independent changes and labels the scope in both languages',async()=>{
+ const t=page({provider:'github',connected:true,phase:'conflict',mergeConflict:true,
+   local:{details:['Pot Capacity · 68']},remote:{details:['Pot Capacity · 72']}});
+ t.ui.open();
+ assert.equal(t.button('local').textContent,'Use device');
+ assert.equal(t.button('remote').textContent,'Use cloud');
+ assert.match(t.modal.textContent,/Other changes will be merged/);
+ await t.click('remote');
+ assert.equal(t.button('approve').textContent,'Merge changes');
+ vm.runInContext("lang='zh';localize()",t.ctx);
+ assert.match(t.find('.sync-confirm').textContent,/所有冲突都采用云端版本吗/);
+ assert.equal(t.button('approve').textContent,'合并更改');
+ await t.click('approve');
+ assert.deepEqual(t.calls,[['resolve','remote']]);
 });

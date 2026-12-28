@@ -14,10 +14,12 @@ function setup(real=false){
   const load=f=>vm.runInContext(fs.readFileSync(require.resolve('../'+f+'.js'),'utf8'),c,{filename:f+'.js'});
   if(real){
     for(const name of ['dex','yields','img/box-art','production','rating-plan','dex-mew','dex-skill-output',
-      'box-output-data','box-output','box-ranks','box-ui'])load(name);
+      'box-output-data','box-output','box-ranks','box-ui','team-energy'])load(name);
   }else{
     c.Production={defaults:()=>({berry:1})};
     c.BoxRanks={signature:JSON.stringify,select:p=>p};
+    c.BoxOutput={teamProfile:p=>p};
+    c.TeamEnergy={evaluate:profiles=>profiles};
   }
   load('live-teams');
   return {c,box:c.BoxStore.live,teams:c.LiveTeams};
@@ -30,7 +32,7 @@ function checkTeam(team){
   assert.equal(new Set(team.map(m=>m.i)).size,team.length);
   assert.ok(team.filter(m=>m.special).length<=1);
   const stock=new Float64Array(21);
-  for(const r of team)for(const [id,n] of Object.entries(r.run.ingredients))stock[id]+=7*n;
+  for(const r of team)for(const [id,n] of Object.entries(r.production.ingredients))stock[id]+=7*n;
   return stock;
 }
 function checkMeals(plan,pot,unique=false){
@@ -148,6 +150,120 @@ test('Meal allocation can skip a stronger recipe to produce more Strength, or co
   assert.equal(unique.meals.length,2);
   assert.equal(unique.cooking,814+856);
   checkMeals(unique,87,true);
+});
+
+test('Lv. 1 recipe Strength and pot requirements match the RaenonX Recipes tables',()=>{
+  const {teams}=setup();
+  // https://pks.raenonx.cc/en/meal — default recipes without extra ingredients.
+  // Strength:ingredients, in descending Strength order within each category.
+  const tables=[
+    '25539:112 24802:115 20655:101 19061:92 15621:69 13690:77 10945:63 9445:50 9010:55 7950:39 7483:33 5900:32 5702:33 4670:30 4523:35 4162:23 3372:26 3181:22 2150:16 2078:15 1942:15 1910:16 856:7 839:7 814:7 748:7',
+    '26350:121 25356:95 25162:105 20218:100 19293:104 11881:69 11659:57 11393:62 8755:56 8169:35 7675:49 7125:42 5859:33 5225:35 5040:36 3665:23 3113:24 3046:23 2942:23 2845:15 2785:17 2655:23 2114:16 1898:16 1045:8 978:8 855:8',
+    '25484:115 24354:103 20885:102 19846:91 17494:87 13834:77 10925:67 8165:48 7594:55 7125:40 6793:42 6048:36 5547:35 5065:35 4921:35 4734:35 3378:24 3314:22 3263:23 3015:23 1924:15 1924:16 1913:16 1907:14 1748:16 1079:9 855:8 814:7'
+  ];
+  tables.forEach((table,i)=>{
+    const actual=teams.recipes[i+1].map(d=>d.strength+':'+d.size).join(' ');
+    assert.equal(actual,table);
+  });
+});
+
+test('Dish Strength matches the RaenonX recipe catalog across all 70 levels',()=>{
+  const {teams,box}=setup();
+  // Sum of the 81 non-Mixed servings shown in /en/meal under Anything!
+  // at each level. This catches multiplier and per-serving rounding errors.
+  const totals=[
+    648097,661059,674024,686989,699944,706423,719390,732346,751789,764760,
+    771237,784199,797164,803639,816602,829567,842535,849006,861970,874938,
+    887898,907338,920299,939741,952710,972166,985107,1004557,1023997,1043442,
+    1062882,1082324,1101776,1127694,1147130,1173057,1192502,1218419,1244347,1270267,
+    1296194,1322121,1348041,1380443,1406371,1438775,1471185,1503584,1535995,1568396,
+    1607281,1639681,1678572,1717457,1756345,1795227,1834117,1879496,1924852,1963733,
+    2002617,2041508,2080393,2119282,2164648,2197046,2222979,2255378,2281301,2320191
+  ];
+  assert.equal(new Set(teams.dishIds).size,81);
+  assert.equal(teams.maxDishLevel,totals.length);
+  for(const [i,total] of totals.entries()){
+    box.cooking={levels:Object.fromEntries(teams.dishIds.map(id=>[id,i+1]))};
+    const lists=teams.recipes;
+    assert.ok(lists.every(list=>list.every((d,j)=>d.level===i+1&&(!j||d.strength<=list[j-1].strength))));
+    assert.equal(lists.flat().reduce((sum,dish)=>sum+dish.strength,0),total);
+  }
+  const gratin=teams.recipes[1].find(d=>d.name.includes('Gratin'));
+  assert.equal(gratin.strength,88791);
+  assert.equal(teams.dishStrength(gratin,50),60021);
+  assert.equal(teams.dishStrength(gratin,1),24802);
+  for(const invalid of [0,1.5,71,NaN])assert.equal(teams.dishStrength(gratin,invalid),null);
+});
+
+test('changing one recipe reranks teams, menus and training suggestions while reusing unaffected supplies',()=>{
+  // Exercise both exhaustive lineup search and the larger-Box search.
+  for(const size of [6,13]){
+    const {teams,box}=setup();
+    box.pokemon=Array.from({length:4},()=>supplier({},50000));
+    box.pokemon.push(supplier({5:21}),supplier({8:21}));
+    while(box.pokemon.length<size)box.pokemon.push(supplier({},1));
+    const apple=()=>teams.dishPlans(1).find(p=>p.dish.id==='fancyapplecurry');
+    const uses=()=>teams.suggestions().find(r=>r.i===4).uses;
+    const dish=()=>teams.plan(0,1,87,[],{goal:'dish'});
+    const early=apple(),oldUses=uses(),salad=teams.plan(0,2),fixed=teams.plan(0,0);
+    assert.equal(teams.plan(0,1).cooking,814*21);
+    assert.equal(dish().meals[0].dish.id,'simplechowder');
+    assert.equal(teams.variety(1).cooking,748+814);
+    box.cooking={levels:{fancyapplecurry:70}};
+    const boosted=apple();
+    assert.equal(boosted.team,early.team);
+    assert.equal(early.dish.strength,748);
+    assert.equal(boosted.dish.strength,2678);
+    assert.equal(boosted.count,21);
+    assert.equal(teams.plan(0,2),salad);
+    assert.equal(teams.plan(0,0),fixed);
+    for(const result of [teams.plan(0,1),dish()]){
+      assert.equal(result.cooking,2678*21);
+      assert.ok(result.team.some(m=>m.i===4));
+      assert.equal(result.meals[0].dish,boosted.dish);
+    }
+    assert.equal(teams.variety(1).cooking,2678+814);
+    assert.ok(uses()>oldUses);
+    // A synchronized snapshot can restore defaults without replacing the roster.
+    delete box.cooking;
+    assert.equal(dish().cooking,814*21);
+    assert.equal(apple().dish.level,1);
+  }
+});
+
+test('Shared ingredients and all 21 distinct meal slots match integer optimization',()=>{
+  const {box,teams}=setup();
+  box.pokemon=[supplier({3:3,4:2,5:3,8:5,9:7,10:6,11:3,13:6,15:8})];
+  const plan=teams.plan(0,3,39,[],{goal:'dish'});
+  assert.equal(plan.cooking,39204);
+  checkMeals(plan,39);
+  box.pokemon=[supplier(Object.fromEntries(Array.from({length:20},(_,i)=>[i+1,200])))];
+  const variety=teams.variety(3,87);
+  assert.equal(variety.meals.length,21);
+  assert.equal(variety.cooking,185786);
+  checkMeals(variety,87,true);
+});
+
+test('Large pools find complementary pairs and account for Bad Dreams when picking fixed teams',()=>{
+  const {box,teams,c}=setup(true);
+  const sets=[[2,6,3,8,14],[6,12,14,8,2],[8,7,6,1,3],[2,15,7,8,6],
+    [14,15,1,3,6],[12,13,2,6,7],[null,null,null,null,null]];
+  function helpers(mixed){
+    return c.DEX.map(([id],i)=>({...c.Production.defaults(id),id:String(id),level:25+i%40,
+      nature:id==='8001'?'Modest':'Hardy',skillLevel:1,subSkills:sets[mixed?i%sets.length:0],
+      ribbon:0,mint:false,ingredients:c.Production.profile(id).slots.map(s=>s[0][0])}));
+  }
+  // Independent branch and bound, with integer menu optimization for
+  // surviving lineups. A single swap cannot reach the best curry team.
+  box.pokemon=helpers(true);
+  const curry=teams.plan(4,1);
+  assert.equal(Math.round(curry.strength),2140501);
+  assert.equal(curry.cooking,84708);
+  checkMeals(curry,87);
+  box.pokemon=helpers(false);
+  const fixed=teams.plan(6,0);
+  assert.equal(Math.round(fixed.strength),1598429);
+  checkMeals(fixed,87);
 });
 
 test('A full synthetic Box can reuse recipe lineups across views and refresh after changes',t=>{

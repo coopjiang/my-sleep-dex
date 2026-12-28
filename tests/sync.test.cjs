@@ -35,7 +35,7 @@ function database(records){
     return op;
   }};
 }
-const scripts=['dex','yields','production','img/box-art','rating-plan','rating-results','box-store','sync-storage','sync-github','sync']
+const scripts=['dex','yields','production','img/box-art','rating-plan','rating-results','live-teams','box-store','sync-storage','sync-github','sync']
   .map(file=>new vm.Script(readFileSync(join(__dirname,'..',file+'.js'),'utf8'),{filename:file+'.js'}));
 async function device(url, previous={}, transport){
   const {values=new Map(),records=new Map()}=previous;
@@ -498,6 +498,97 @@ async function pairedGitHub(){
 const patchBox=(d,patch)=>d.store.replace({...d.store.live,...patch});
 const clearBag=d=>patchBox(d,{inventory:{}});
 const snapshotOf=d=>structuredClone(d.store.live);
+
+test('cooking settings share the encrypted Box, survive restart and reset to an old-format snapshot',async()=>{
+  const {git,a,b}=await pairedGitHub();
+  const old=snapshotOf(a);
+  assert.ok(!('cooking' in old));
+  a.sync.setAutoSync(false);
+  const count=a.wire.length;
+  const settings={levels:{fancyapplecurry:25},bonuses:{2:85},pot:74};
+  a.store.saveCooking(settings);
+  assert.equal(a.state().phase,'pending');
+  assert.equal(a.timers.size,0);
+  assert.equal(a.wire.length,count);
+  const phone=await device(null,a,git.github);
+  assert.equal(phone.wire.length,0);
+  assert.deepEqual(snapshotOf(phone).cooking,settings);
+  await phone.sync.sync();
+  assert.equal(git.writes,2);
+  const plaintext=/"cooking"|"levels"|fancyapplecurry|"bonuses"|"pot"/;
+  assert.doesNotMatch(atob(git.file.content),plaintext);
+  assert.doesNotMatch(phone.wire.find(r=>r.init.method==='PUT').init.body,plaintext);
+  await b.tick();
+  assert.deepEqual(snapshotOf(b).cooking,settings);
+  b.store.saveCooking({levels:{fancyapplecurry:1},bonuses:{2:0},pot:87});
+  assert.equal(b.state().phase,'pending');
+  await b.tick();
+  await phone.sync.sync();
+  assert.deepEqual(snapshotOf(phone),{...old,date:b.store.live.date});
+  assert.equal(git.writes,3);
+});
+
+test('independent dish levels, per-island bonuses, pot and Pokémon edits merge, including resets',async()=>{
+  const {git,a,b}=await pairedGitHub();
+  a.store.saveCooking({levels:{fancyapplecurry:30},bonuses:{1:50},pot:74});
+  b.edit(35);
+  b.store.saveCooking({levels:{simplechowder:12},bonuses:{2:40},pot:74});
+  await a.tick();await b.tick();await a.tick();
+  assert.equal(b.state().phase,'synced');
+  assert.deepEqual(snapshotOf(a),snapshotOf(b));
+  assert.equal(a.level(),35);
+  assert.deepEqual(snapshotOf(a).cooking,{
+    levels:{fancyapplecurry:30,simplechowder:12},bonuses:{1:50,2:40},pot:74
+  });
+  // Each device restores a different subset. No empty cooking section remains.
+  a.store.saveCooking({levels:{simplechowder:12},bonuses:{1:50}});
+  b.store.saveCooking({levels:{fancyapplecurry:30},bonuses:{2:40},pot:74});
+  await a.tick();await b.tick();await a.tick();
+  assert.deepEqual(snapshotOf(a),snapshotOf(b));
+  assert.ok(!('cooking' in snapshotOf(a)));
+  assert.equal(git.writes,5);
+});
+
+test('competing edits to the same cooking field require an explicit choice, even against a reset',async()=>{
+  for(const [initial,edit,here,there] of [
+    [{levels:{fancyapplecurry:30}},{levels:{fancyapplecurry:45}},'Fancy Apple Curry · Lv. 45','Fancy Apple Curry · Lv. 1'],
+    [{bonuses:{2:30}},{bonuses:{2:47}},'Cyan Beach · +47%','Cyan Beach · +0%'],
+    [{pot:69},{pot:108},'Pot Capacity · 108','Pot Capacity · 87']
+  ]){
+    const {git,a,b}=await pairedGitHub();
+    a.store.saveCooking(initial);await a.tick();await b.tick();
+    a.store.saveCooking({});
+    clearBag(a);
+    b.store.saveCooking(edit);
+    await a.tick();await b.tick();
+    assert.equal(b.state().phase,'conflict');
+    assert.equal(git.writes,3);
+    assert.equal(b.state().local.details[0],here);
+    assert.equal(b.state().remote.details[0],there);
+    assert.deepEqual(snapshotOf(b).cooking,edit);
+    assert.deepEqual(JSON.parse(await b.sync.remoteBackup().text()),snapshotOf(a));
+    await b.sync.resolve('remote');
+    assert.deepEqual(snapshotOf(b),snapshotOf(a));
+  }
+});
+
+test('a recipe edit saved while merging a pot and area bonus is rebased and uploaded on the next sync',async()=>{
+  const {git,a,b}=await pairedGitHub();
+  a.store.saveCooking({pot:69});await a.tick();
+  b.store.saveCooking({bonuses:{2:85}});
+  git.before=(_,init)=>{
+    if(init.method!=='PUT')return;
+    git.before=null;
+    b.store.saveCooking({bonuses:{2:85},levels:{simplechowder:12}});
+  };
+  await b.tick();
+  assert.equal(b.state().phase,'pending');
+  assert.deepEqual(snapshotOf(b).cooking,{pot:69,bonuses:{2:85},levels:{simplechowder:12}});
+  await a.tick();
+  assert.deepEqual(snapshotOf(a).cooking,{pot:69,bonuses:{2:85}});
+  await b.tick();await a.tick();
+  assert.deepEqual(snapshotOf(a),snapshotOf(b));
+});
 
 test('GitHub merges a phone edit with an empty cloud Bag by authenticating the last common blob',async()=>{
   const {git,a,b,base}=await pairedGitHub();

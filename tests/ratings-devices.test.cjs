@@ -74,7 +74,14 @@ async function device(git){
     if(src.startsWith('sync-storage.js'))w.BoxSyncStorage.vault=()=>({
       async save(record){vault.link=structuredClone(record)},
       async load(){return structuredClone(vault.link)},
-      async readArchive(){},async clearArchive(){},async clear(){delete vault.link}
+      async readArchive(){},async clearArchive(){},
+      async readRatings(){return structuredClone(vault.ratings)},
+      async saveRatings(record){
+        if(vault.full)throw Error('storage');
+        vault.ratings=structuredClone(record);
+      },
+      async clearRatings(){delete vault.ratings},
+      async clear(){delete vault.link;delete vault.ratings}
     });
   }
   pool.runInContext(w);
@@ -88,7 +95,7 @@ async function device(git){
     events.DOMContentLoaded();
   });
   sync.setAutoSync(false);
-  return {sync,current,w,
+  return {sync,current,w,vault,
     edit:(...pokemon)=>store.replace({...store.live,pokemon}),
     create:()=>sync.create({repo,token}),join:code=>sync.join({code,token}),
     compute:(lv,final=false)=>scores.ensure(run(lv,final)),
@@ -248,4 +255,125 @@ test('a rating for a comparison outside the saved Box leaves sync idle',async()=
   assert.deepEqual([...b.current().subSkills],helper.subSkills);
   await b.sync.sync();
   assert.deepEqual(git.writes,[box,ratings]);
+});
+
+// Feed A an acknowledged roster and a fresh tree each round. B can continue
+// to change the encrypted ratings while A is checking or writing them.
+async function treePair(){
+  const {git,a,b}=await paired(),downloads=[];
+  const link={...a.vault.link,parts:{pokemon:{version:git.files.get(box).sha}},version:'group'};
+  a.w.fetch=async(url,init)=>{
+    if(url===api)return Response.json({id:15,full_name:repo,private:true,default_branch:'main',permissions:{push:true}});
+    if(url===api+'/git/trees/main')return Response.json({sha:'f'.repeat(40),truncated:false,
+      tree:[...git.files.values()].map(({path,sha,size})=>({path,sha,size,type:'blob',mode:'100644'}))});
+    if(url.startsWith(api+'/git/blobs/')){
+      const file=[...git.files.values()].find(f=>url.endsWith('/'+f.sha));
+      downloads.push(file.path);
+      return new Response(atob(file.content));
+    }
+    if(init.method==='GET')downloads.push(url);
+    return git.fetch(url,init);
+  };
+  const session=()=>a.w.BoxGithub.session(link);
+  const sync=async(force=false,view)=>a.w.SyncModel.sync(link,a.w.BoxStore.live,force,view??await session());
+  return {a,b,git,link,session,sync,downloads};
+}
+
+test('split Box edits check the tree and reuse all unchanged ratings, even for manual sync',async()=>{
+  const {a,git,link,sync,downloads}=await treePair();
+  await sync(true);
+  link.version='bag-only';
+  a.w.BoxStore.replace({...a.w.BoxStore.live,inventory:{1:3}});
+  await sync();
+  await sync(true);
+  link.parts.pokemon.version=git.files.get(box).sha='a'.repeat(40);
+  a.edit({...helper,registeredOn:'2026-01-01'});
+  await sync();
+  assert.deepEqual(downloads,[]);
+  assert.deepEqual(git.writes,[box,ratings]);
+  assert.equal(a.workerCalls(),1);
+  a.edit();
+  link.parts.pokemon.version=git.files.get(box).sha='b'.repeat(40);
+  await sync();
+  assert.deepEqual(downloads,[]);
+  assert.deepEqual(git.writes,[box,ratings,ratings]);
+  assert.equal(a.sync.getState().ratingCount,0);
+});
+
+test('a changed ratings SHA is picked up at once and conflicting uploads read the winner once',async()=>{
+  const {a,b,git,sync,downloads}=await treePair();
+  assert.ok(await b.compute(25));
+  await b.sync.sync();
+  await sync();
+  assert.deepEqual(a.read(25),b.read(25));
+  assert.deepEqual(downloads,[ratings]);
+  assert.ok(await a.compute(10,true));
+  assert.ok(await b.compute(30));
+  git.beforeWrite=async()=>{git.beforeWrite=null;await b.sync.sync()};
+  await sync();
+  await b.sync.sync();
+  assert.deepEqual(downloads,[ratings,ratings]);
+  assert.deepEqual(a.read(30),b.read(30));
+  assert.deepEqual(a.read(10,true),b.read(10,true));
+  assert.equal(a.sync.getState().ratingCount,4);
+  assert.equal(b.sync.getState().ratingCount,4);
+});
+
+test('a split roster change after the initial tree read blocks a stale rating trim',async()=>{
+  const {a,git,link,sync,session,downloads}=await treePair();
+  a.edit();
+  link.parts.pokemon.version=git.files.get(box).sha='b'.repeat(40);
+  const stale=await session();
+  git.files.get(box).sha='c'.repeat(40);
+  await assert.rejects(sync(true,stale),/stale/);
+  assert.equal(a.sync.getState().ratingCount,1);
+  assert.deepEqual(downloads,[]);
+  assert.deepEqual(git.writes,[box,ratings]);
+});
+
+test('a cold ratings cache authenticates the exact Git revision and recovers from damaged local storage',async()=>{
+  const {a,b,git,sync,downloads}=await treePair();
+  const reload=async()=>{
+    a.w.SyncModel.clear();
+    a.w.BoxPercentiles.clear();
+    await sync(true);
+  };
+  await reload();
+  assert.deepEqual(downloads,[ratings]);
+  assert.equal(a.vault.ratings.version,git.files.get(ratings).sha);
+  assert.notEqual(a.vault.ratings.data,atob(git.files.get(ratings).content));
+  const io=a.w.BoxSyncStorage,key=await io.importKey(a.vault.link.secret);
+  await assert.rejects(io.open(key,'my-sleep-dex/ratings/1/github/'+repo,a.vault.ratings.data),/key/);
+  await reload();
+  assert.ok(a.read(10)?.regular);
+  assert.deepEqual(downloads,[ratings]);
+  // A newer remote revision must win over an old cache with a copied label.
+  await b.compute(25);
+  await b.sync.sync();
+  a.vault.ratings.version=git.files.get(ratings).sha;
+  await reload();
+  assert.deepEqual(a.read(25),b.read(25));
+  assert.deepEqual(downloads,[ratings,ratings]);
+  a.vault.ratings.data='damaged';
+  a.vault.full=true;
+  await reload();
+  assert.equal(a.vault.ratings,undefined);
+  assert.deepEqual(a.read(25),b.read(25));
+  assert.deepEqual(downloads,[ratings,ratings,ratings]);
+  assert.deepEqual(git.writes,[box,ratings,ratings]);
+});
+
+test('the writer can use its own sealed ratings after a reload and disconnect clears the cache',async()=>{
+  const {a,git,sync,downloads}=await treePair();
+  await a.compute(25);
+  await sync();
+  assert.equal(a.vault.ratings.version,git.files.get(ratings).sha);
+  a.w.SyncModel.clear();
+  a.w.BoxPercentiles.clear();
+  await sync(true);
+  assert.ok(a.read(25)?.regular);
+  assert.deepEqual(downloads,[]);
+  assert.deepEqual(git.writes,[box,ratings,ratings]);
+  await a.sync.disconnect();
+  assert.equal(a.vault.ratings,undefined);
 });

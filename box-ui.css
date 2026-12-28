@@ -28,8 +28,9 @@ body[data-page=box] #tools{display:block;margin:0;background:white;border-radius
 .cx-filter span{font-size:12px;display:grid;place-items:center;background:var(--blue);color:#fff;width:19px;height:19px;border-radius:50%}
 .cx-rail,.cx-layout{border-radius:12px;background:#edf2fa;gap:2px;padding:4px;min-width:0}
 .cx-rail button{flex:1;border-radius:9px;color:#5d7192;height:36px;padding:0 6px;gap:4px}
+.cx-level-unit{font-size:13px;color:#5d7192;font-weight:810;padding:0 4px 0 7px}
 .cx-level button.cx-extra{flex:0 0 38px}
-.cx-compare-bar .cx-level button.cx-extra:only-child{flex:1 1 auto}
+.cx-rail.cx-level button.cx-extra:only-child{flex:1 1 auto}
 .cx-rail button[aria-pressed=true],.cx-layout button[aria-pressed=true]{background:white;color:#2453a0;box-shadow:0 1px 5px #17346921,0 0 0 1px #345c9c09;font-weight:860}
 .cx-info{width:30px;height:38px}
 .cx-layout{background:#e4ecf8;border-radius:10px;padding:3px}
@@ -463,9 +464,9 @@ body[data-page=box] #tools:has(.cx-compare-bar){margin-bottom:16px}
  grid-template-areas:"level form sort layout";gap:12px;align-items:center;padding:12px 17px;border-top:1px solid #e5edf8}
 .cx-top:has(.cx-tabs){border:0}
 .cx-compare-bar .cx-level{grid-area:level}
-.cx-compare-bar .cx-form{grid-area:form;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-.cx-compare-bar .cx-form button{padding:0 3px;min-width:0;white-space:normal;line-height:1.1;text-align:center;text-wrap:balance}
-.cx-compare-bar .cx-form button[aria-pressed=true]{color:#2453a0;background:white;box-shadow:0 1px 5px #17346921,0 0 0 1px #345c9c09}
+.cx-compare-bar .cx-form{grid-area:form}
+.cx-rail.cx-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.cx-rail.cx-form button{padding:0 3px;min-width:0;white-space:normal;line-height:1.1;text-align:center;text-wrap:balance}
 .cx-compare-bar .cx-layout{grid-area:layout}
 .cx-compare-bar .cx-sort-control{grid-area:sort}
 .cx-custom .cx-extra{background:#d8e5ff;color:var(--blue)}
@@ -635,6 +636,7 @@ html[lang=en] .cx-pick-food{grid-template-columns:repeat(3,minmax(0,1fr))}
 .cx-compare-more .cx-switch b{display:flex;gap:8px;align-items:center}
 .cx-compare-more .cx-fold{border-top:1px solid var(--line)}
 .cx-compare-more .cx-fold summary{color:var(--ink)}
+.cx-comparison+.cx-sheet-foot .cx-neutral:has(svg){display:flex;align-items:center;flex-basis:auto;padding-inline:16px}
 .cx-quick-title{display:flex;align-items:center;gap:8px}
 .cx-quick-title h3{margin:0}
 .cx-quick-title [role=status]{font-size:12px;font-weight:800;color:#355da0;background:#edf3ff;padding:2px 8px;border-radius:14px}

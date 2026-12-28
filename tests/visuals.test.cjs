@@ -63,6 +63,19 @@ test('Dex profiles reference local type, berry, skill and ingredient images',()=
  }
 });
 
+test('Box and Pokédex use the matching local icon for every Main Skill variant',()=>{
+ const {v,Production,BOX_ART}=fixture();
+ for(const [id,name] of Object.entries(Production.skills)){
+   const src=`img/mainSkill/${id}.webp`;
+   assert.ok(BOX_ART.mainSkill[id],name);
+   assert.ok(v.skill(id).includes(`src="${src}"`),name);
+   const raw=read(src);
+   assert.equal(raw.toString('ascii',0,4),'RIFF',src);
+   assert.equal(raw.toString('ascii',8,12),'WEBP',src);
+   assert.equal(raw.readUInt32LE(4)+8,raw.length,src);
+ }
+});
+
 test('gallery preference survives reload, individual previews never write Box or favorites',()=>{
  const storage=new Map([['my-sleep-dex.box.v1','unchanged'],['sleep.fieldbook.v1','unchanged']]);
  const {v,click}=fixture(storage);

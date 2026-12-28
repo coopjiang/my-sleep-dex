@@ -104,23 +104,59 @@ window.SyncRatings=(()=>{
   }
 
   const context=link=>format+'/github/'+link.repo;
-  function api(link){
+  // A cached blob must be bound to the acknowledged Git revision. Changing
+  // just its IndexedDB version label must not make stale ratings authoritative.
+  const cacheScope=(link,version)=>context(link)+'/local/'+version;
+  async function remember(link,key,version,text){
+    const io=window.BoxSyncStorage;
+    try{
+      const vault=io.vault();
+      if(!vault.saveRatings)return;
+      const data=await io.seal(key,cacheScope(link,version),text);
+      await vault.saveRatings({version,data});
+    }catch{/* A full or unavailable cache must not block sync. */}
+  }
+  function api(link,session){
     if(link?.provider!=='github')throw Error('invalid');
+    if(session)return {
+      read:version=>session.read('ratings',version),
+      write:(version,data)=>session.write('ratings',version,data)
+    };
     return window.BoxGithub({repo:link.repo,token:link.token,resource:'ratings'});
   }
-  async function read(link,knownVersion){
-    const file=await api(link).read(knownVersion);
+  async function read(link,knownVersion,session){
+    const client=api(link,session),io=window.BoxSyncStorage;
+    const version=session?.versions.ratings;
+    if(version&&version!==knownVersion){
+      const vault=io.vault();
+      try{
+        const cached=await vault.readRatings?.();
+        if(cached?.version===version){
+          const key=await io.importKey(link.secret);
+          return {version,data:await io.open(key,cacheScope(link,version),cached.data)};
+        }
+      }catch{
+        await vault.clearRatings?.().catch(()=>{});
+      }
+    }
+    const file=await client.read(knownVersion);
     if(!file?.version)return file;
-    const io=window.BoxSyncStorage,key=await io.importKey(link.secret);
-    return {version:file.version,data:await io.open(key,context(link),file.data)};
+    const key=await io.importKey(link.secret);
+    const data=await io.open(key,context(link),file.data);
+    const result={version:file.version,data};
+    // Cache only after the model and live score checks have succeeded.
+    if(session)result.cache=()=>remember(link,key,file.version,data);
+    return result;
   }
-  async function write(link,version,entries,model){
-    const client=api(link);
+  async function write(link,version,entries,model,session){
+    const client=api(link,session);
     const io=window.BoxSyncStorage,key=await io.importKey(link.secret);
     const text=await encode(entries,model);
     const data=await io.seal(key,context(link),text);
     if(data.length>maxEnvelope)throw Error('tooLarge');
-    return client.write(version,data);
+    const sha=await client.write(version,data);
+    if(session)await remember(link,key,sha,text);
+    return sha;
   }
   return Object.freeze({encode,decode,read,write});
 })();

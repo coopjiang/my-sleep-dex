@@ -496,7 +496,7 @@ function transfer(){
  pending=null;
  show('Import / Export',`<p>${localInfo}</p>
  ${window.BoxSyncUI?button('sync','Box sync','','btn sync-entry'):''}
- <label class="file-pick">${icon('upload',26)}<b>Choose a local file</b><small>1–4 × My Sleep Dex JSON · system.db <span>format check only</span></small><input id="bx-file" type="file" multiple accept=".db,.json,application/json" aria-label="Choose a local file"></label>
+ <label class="file-pick">${icon('upload',26)}<b>Choose a local file</b><small>1–5 × My Sleep Dex JSON · system.db <span>format check only</span></small><input id="bx-file" type="file" multiple accept=".db,.json,application/json" aria-label="Choose a local file"></label>
  ${note(warning)}
  <details><summary>Paste JSON</summary><textarea id="bx-json" rows="4" spellcheck="false" autocorrect="off" autocomplete="off" aria-label="Paste JSON"></textarea>${button('preview','Review import','check','btn')}</details>
  <div class="form-actions">${button('export','Download backup','download','btn primary')}</div>
@@ -505,15 +505,15 @@ function transfer(){
  <a href="tools/box-export/README.md" target="_blank">RaenonX · JSON</a> · <a href="tools/box-export.zip" download>Box Export (.zip)</a></details>`,icon('box',32));
 }
 function review(entry){
- const labels={pokemon:'Pokémon Box',candy:'Candy',friendship:'Friendship Level',inventory:'Bag'};
- const sections=entry.fields?.map(k=>labels[k]).join(' · ');
+ const labels={pokemon:'Pokémon Box',candy:'Candy',friendship:'Friendship Level',inventory:'Bag',cooking:'Cooking settings'};
+ const sections=entry.fields?.map(k=>tr(labels[k])).join(' · ');
  pending=entry.data;
  const rec=pending.pokemon.filter(p=>p.stats).length, estimate=store.rank(pending.pokemon,'local').count;
  show('Review import',`<p>${pending.date} · ${list().length} → ${pending.pokemon.length} Pokémon</p>
  ${sections?note(sections):''}<div class="bx-preview">${pending.pokemon.slice(0,6).map(p=>portrait(p,56)).join('')}</div>
  <div class="bx-metrics bg">${meta('RaenonX · Box',rec)}${meta('Local estimate',estimate)}${meta('Shiny',pending.pokemon.filter(p=>p.shiny).length)}
  ${meta('Candy families',pending.candy.length)}${meta('Friendship Level',Object.keys(pending.friendship).length)}${meta('Bag',Object.keys(pending.inventory).length)}</div>
- ${entry.preserved?.length?note('Missing inventory and Friendship Level sections keep their previous values.'):''}
+ ${entry.preserved?.length?note('Sections missing from this backup keep their previous values.'):''}
  ${note(entry.partial?'Only the supplied tracker data will change. Your Pokémon Box is preserved.':'This will replace your current Box. Up to three previous versions are kept in this browser.')}
  ${syncing()?note('Saving this version also updates your other paired devices.'):manualSync()?note('This version will be shared with your other paired devices on the next sync.'):''}
  <div class="form-actions">${button('io','Back')}${button('confirm',syncing()?'Save and sync':'Save to this browser','check','btn primary')}</div>`);

@@ -3,7 +3,7 @@ select[hidden]{display:none!important}
 .ds-trigger{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-weight:800}
 .ds-trigger:disabled{opacity:.55;cursor:default}
 .ds-trigger[aria-expanded=true]{border-color:#749add;color:#2954a3}
-.bxform .ds-trigger,.rv-top .ds-trigger,.bp-picker .ds-trigger,.iv-config .ds-trigger{
+.bxform .ds-trigger,.rv-top .ds-trigger,.bp-picker .ds-trigger{
  padding-right:28px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%2354719d' stroke-width='1.8' fill='none'/%3E%3C/svg%3E");background-size:16px;background-position:right 7px center;background-repeat:no-repeat
 }
 .bp-picker .ds-trigger{display:block;border:1px solid #d9e3f1;border-radius:10px;background-color:#f4f7fc;color:#24416f;font-size:16px;height:42px;padding-left:8px}
@@ -32,9 +32,8 @@ select[hidden]{display:none!important}
 .ds-list [aria-selected=true] i{border-color:#3565bb;color:white;background:#3565bb}
 .ds-list [aria-selected=true] i svg{stroke-width:3px}
 .ds-list.calendar{grid-template-columns:repeat(3,minmax(0,1fr))}
-.ds-list.numbers{grid-template-columns:repeat(5,minmax(0,1fr))}
-.ds-list:is(.numbers,.calendar) button{min-height:44px;justify-content:center;text-align:center;padding:5px 2px;font-size:14px}
-.ds-list:is(.numbers,.calendar) [aria-selected=true]{color:white;border-color:var(--blue);background:var(--blue)}
+.ds-list.calendar button{min-height:44px;justify-content:center;text-align:center;padding:5px 2px;font-size:14px}
+.ds-list.calendar [aria-selected=true]{color:white;border-color:var(--blue);background:var(--blue)}
 .ds-empty{text-align:center;color:var(--quiet);padding:16px 0 20px}
 @media(hover:hover){
  .ds-list button:hover:enabled:not([aria-selected=true]),.ds-close:hover{background:#eaf1fc;border-color:#cdddf8}
@@ -46,6 +45,6 @@ select[hidden]{display:none!important}
 @media(max-width:375px){
  .ds-sheet{padding-inline:12px}
  .ds-list button{font-size:14px}
- .ds-list:is(.numbers,.calendar) button{font-size:13px}
+ .ds-list.calendar button{font-size:13px}
  .bp-month .ds-trigger{font-size:14px}
 }

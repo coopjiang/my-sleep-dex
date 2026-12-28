@@ -113,20 +113,28 @@
      el(data,'dt','',label);nodes[key]=el(data,'dd');
    }
    const samples=el(card,'ul','sync-samples');
-   const rows=Array.from({length:3},()=>el(samples,'li'));
-   button(card,choice,choice==='local'?'Upload this Box':'Use cloud Box');
-   return info=>{
+   const rows=Array.from({length:3},()=>{
+     const row=el(samples,'li');
+     return {row,name:el(row,'span'),detail:el(row,'span')};
+   });
+   const select=button(card,choice);
+   return (info,merge)=>{
+     text(select,merge?(choice==='local'?'Use device':'Use cloud'):(choice==='local'?'Upload this Box':'Use cloud Box'));
      for(const [key,node] of Object.entries(nodes)){
        const n=info?.[key];
        const valid=key==='date'?typeof n==='string'&&/^\d{4}-\d\d-\d\d$/.test(n):Number.isSafeInteger(n)&&n>=0;
        text(node,valid?String(n):'—');
      }
      const details=Array.isArray(info?.details)?info.details:[];
-     rows.forEach((row,i)=>{
+     rows.forEach(({row,name,detail},i)=>{
        const value=typeof details[i]==='string'?details[i]:'';
-       row.hidden=!value;text(row,value);
+       // Keep recipe and area names translatable independently of the number.
+       const sep=value.indexOf(' · ');
+       row.hidden=!value;
+       text(name,sep<0?value:value.slice(0,sep));
+       text(detail,sep<0?'':value.slice(sep));
      });
-     samples.hidden=rows.every(row=>row.hidden);
+     samples.hidden=rows.every(({row})=>row.hidden);
    };
  }
  function downloadRemote(){
@@ -178,8 +186,7 @@
    const updateAuto=autoSwitch(connected);
    const autoHint=el(connected,'small');
    const conflict=el(connected,'div','sync-stack sync-conflict');
-   el(conflict,'strong','','Choose which Box to keep');
-   el(conflict,'p','','Sync paused. Back up both copies before replacing either one. Your backups are unencrypted.');
+   const conflictTitle=el(conflict,'strong'),conflictHint=el(conflict,'p');
    const summaries=el(conflict,'div','sync-summaries');
    const local=summary(summaries,'This device','local'),remote=summary(summaries,'Cloud copy','remote');
    const backups=el(conflict,'div','sync-actions sync-backups');
@@ -211,8 +218,8 @@
    el(scope,'summary','','What syncs');
    const scopeBody=el(scope,'div','sync-stack');
    const boxInfo=el(scopeBody,'small');
-   const ratingInfo=el(scopeBody,'small');
-   const fieldbookInfo=el(scopeBody,'small');
+   const cookingInfo=el(scopeBody,'small');
+   const ratingsInfo=el(scopeBody,'small');
    const progressInfo=el(scopeBody,'small');
    el(scopeBody,'small','','Language, filters and undo history stay on this device.');
    const fields=[repo,key,code,token];
@@ -227,7 +234,7 @@
      if(panel?.root===root)panel=null;
    }
    function onClose(){if(!modal.open||!root.isConnected)dispose()}
-   const revision=s=>JSON.stringify([s.local,s.remote,s.lastSync]);
+   const revision=s=>JSON.stringify([s.local,s.remote,s.lastSync,s.mergeConflict]);
    function update(s=api.getState()){
      if(!alive())return;
      const active=document.activeElement;
@@ -246,16 +253,16 @@
      form.hidden=!ready||s.connected||s.phase==='loading';
      retry.hidden=ready||s.connected||s.phase==='loading';
      intro.hidden=!ready||s.connected;
-     text(intro,github?'Sync your Box, ratings and favorites.':
-       'Sync your Pokémon, Candy, Friendship Levels and Bag across paired devices while the site is open.');
+     text(intro,github?'Sync your Box, cooking settings, ratings and favorites.':
+       'Sync your Box and cooking settings across paired devices.');
      scope.hidden=!ready;
-     text(boxInfo,github?'box-v1.enc · Pokémon, Date Met, Candy, Friendship Levels and Bag sync both ways.':
-       'This service syncs Pokémon, Candy, Friendship Levels and Bag only.');
-     text(ratingInfo,github?'ratings-v1.enc · Ratings for Pokémon in your Box sync both ways.':'');
-     text(fieldbookInfo,github?'fieldbook-v1.enc · Read-only. The encrypted local cache contains only ratings.':'');
-     ratingInfo.hidden=fieldbookInfo.hidden=!github;
-     text(progressInfo,github?'progress-v1.enc · Favorites sync both ways.':
-       'Favorites stay on this device.');
+     text(boxInfo,github?'Only changed categories sync. Pokémon and Date Met, Candy, Friendship Levels, Bag and cooking settings are stored separately.':
+       'This service syncs Pokémon, Candy, Friendship Levels, Bag, dish levels, area bonuses and pot capacity.');
+     text(cookingInfo,github?'Cooking settings include dish levels, Area Bonuses and pot capacity.':'');
+     text(ratingsInfo,github?'Box ratings and favorites sync both ways. Historical ratings are read-only.':'');
+     cookingInfo.hidden=ratingsInfo.hidden=!github;
+     progressInfo.hidden=github;
+     text(progressInfo,github?'':'Favorites stay on this device.');
      connected.hidden=!s.connected;
      create.setAttribute('aria-pressed',String(creating));join.setAttribute('aria-pressed',String(!creating));
      repo.show(github&&creating);
@@ -276,19 +283,24 @@
      ratings.hidden=!s.connected||!github||s.error==='ratings'||!Number.isSafeInteger(s.ratingCount)||s.ratingCount<1;
      text(ratingCount,ratings.hidden?'':s.ratingCount.toLocaleString('en-US'));
      conflict.hidden=!disputed;sync.hidden=disputed;reveal.hidden=disputed;
-     if(disputed){local(s.local);remote(s.remote)}
+     if(disputed){
+       text(conflictTitle,s.mergeConflict?'Resolve conflicting changes':'Choose which Box to keep');
+       text(conflictHint,s.mergeConflict?'Choose which copy to keep for conflicting categories and settings. Other changes will be merged. Backups are unencrypted.':
+         'Sync paused. Back up both copies before replacing either one. Your backups are unencrypted.');
+       local(s.local,s.mergeConflict);remote(s.remote,s.mergeConflict);
+     }
      text(sync,s.phase==='error'?'Try again':'Sync now');
      if(!s.connected||choice&&choice!=='disconnect'&&(!disputed||revision(s)!==reviewed))choice='';
      confirm.hidden=!choice;
      disconnect.hidden=!!choice;
      if(choice){
        text(warning,{
-         local:'Replace the cloud copy with this device’s Box? Other paired devices will also receive this version.',
-         remote:'Replace this device’s Box with the cloud copy? Unsynced local changes will be lost.',
-         disconnect:github?'Disconnect and remove sync credentials and cached read-only ratings? Your local Box, favorites and all cloud files will be kept. Save your pairing code first.':
+         local:s.mergeConflict?'Use this device’s version for all conflicts?':'Replace the cloud copy with this device’s Box? Other paired devices will also receive this version.',
+         remote:s.mergeConflict?'Use the cloud version for all conflicts?':'Replace this device’s Box with the cloud copy? Unsynced local changes will be lost.',
+         disconnect:github?'Disconnect and remove sync credentials and encrypted rating caches? Your local Box, favorites and all cloud files will be kept. Save your pairing code first.':
            'Disconnect and remove sync credentials from this browser? Your local Box and the cloud copy will both be kept. Save your pairing code first.'
        }[choice]);
-       text(approve,{local:'Replace cloud copy',remote:'Replace device Box',disconnect:'Disconnect'}[choice]);
+       text(approve,choice!=='disconnect'&&s.mergeConflict?'Merge changes':{local:'Replace cloud copy',remote:'Replace device Box',disconnect:'Disconnect'}[choice]);
      }
      for(const b of root.querySelectorAll('button[data-sync]')){
        const blocked=(busy&&b.dataset.sync!=='auto'&&b!==backup&&b!==cancel&&b!==copy)||(!!choice&&b!==approve&&b!==cancel&&b!==backup&&b!==download);

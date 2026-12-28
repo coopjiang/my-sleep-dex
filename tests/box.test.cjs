@@ -6,7 +6,7 @@ const vm = require('node:vm');
 global.window = global;
 let saved = null;
 global.localStorage = {getItem(){return saved},setItem(_,s){saved=s}};
-for(const file of ['dex','yields','production','img/box-art','box-store'])require('../'+file+'.js');
+for(const file of ['dex','yields','production','img/box-art','live-teams','box-store'])require('../'+file+'.js');
 const base={format:'my-sleep-dex/1',date:'2000-01-01'};
 const one={id:'1',level:1,nature:'Serious',skillLevel:1,subSkills:[6,7,13,2,3],ingredients:[9,12,9],stats:{yields:{9:7.4}}};
 const file=fields=>new File([JSON.stringify({...base,...fields})],'test.json');
@@ -143,12 +143,47 @@ test('unknown Nature and missing slots retain recorded yields but are excluded f
  assert.deepEqual(Object.keys(Production.estimate(one).yields),['9']);
  assert.deepEqual(Object.keys(Production.estimate(one,30).yields),['9','12']);
 });
+test('cooking edits validate known IDs, share the roster and survive old and partial imports',async()=>{
+ const before=BoxStore.live,old=JSON.stringify(before);
+ const defaults={levels:{simplechowder:1},bonuses:{1:0},pot:87};
+ const settings={levels:{simplechowder:50,fancyapplecurry:70},bonuses:{1:0,10002:20},pot:74};
+ const canonical={levels:{fancyapplecurry:70,simplechowder:50},bonuses:{10002:20},pot:74};
+ let events=0;
+ const unsubscribe=BoxStore.subscribe(()=>events++);
+ assert.equal(BoxStore.saveCooking(defaults),false);
+ assert.equal(BoxStore.saveCooking(settings),true);
+ assert.equal(BoxStore.live.pokemon,before.pokemon);
+ assert.equal(JSON.stringify(before),old);
+ assert.equal(JSON.stringify(BoxStore.live.cooking),JSON.stringify(canonical));
+ assert.deepEqual(JSON.parse(saved).live.cooking,canonical);
+ assert.equal(BoxStore.saveCooking(canonical),false);
+ for(const bad of [null,[],{pot:0},{pot:1.5},{pot:Number.MAX_SAFE_INTEGER+1},{bonuses:{1:96}},{bonuses:{8:10}},
+   {levels:{unknown:10}},{levels:{simplechowder:0}},{levels:{simplechowder:71}},{levels:{simplechowder:'30'}},
+   {favorites:[1,2,3]},JSON.parse('{"levels":{"__proto__":33}}')]){
+   assert.throws(()=>BoxStore.saveCooking(bad));
+ }
+ assert.equal(events,1);
+ const recovered=BoxStore.parse(old);
+ assert.ok(recovered.preserved.includes('cooking'));
+ assert.deepEqual(recovered.data.cooking,canonical);
+ assert.deepEqual(parse({inventory:{2:4}}).cooking,canonical);
+ const bundle=await BoxStore.fromFiles([file({pokemon:[one]}),file({inventory:{3:7}}),file({cooking:settings})]);
+ assert.deepEqual(bundle.data.cooking,canonical);
+ assert.deepEqual(bundle.data.inventory,{3:7});
+ assert.equal(BoxStore.saveCooking(defaults),true);
+ assert.ok(!('cooking' in BoxStore.live));
+ assert.deepEqual(BoxStore.history[0].cooking,canonical);
+ assert.equal(events,2);
+ unsubscribe();
+});
 test('three restore points and concurrent-tab protection',()=>{
  for(let i=1;i<=5;i++)BoxStore.replace(parse({inventory:{1:i}}));
  assert.deepEqual(BoxStore.history.map(x=>x.inventory[1]),[4,3,2]);
  BoxStore.replace(BoxStore.history[0]);
  assert.equal(BoxStore.live.inventory[1],4);
  saved='other tab';
+ assert.throws(()=>BoxStore.saveCooking({pot:70}),/Another tab/);
+ assert.equal(BoxStore.live.cooking,undefined);
  assert.throws(()=>BoxStore.replace(parse({inventory:{1:12}})),/Another tab/);
  assert.equal(BoxStore.live.inventory[1],4);
 });

@@ -2,7 +2,7 @@
 .whole{display:inline-block;position:relative;vertical-align:middle;flex:none;overflow:hidden;aspect-ratio:1}
 .whole>img{position:absolute;left:50%;top:50%;height:auto;max-width:none;margin:0;pointer-events:none}
 .decoration,.dex-sign{object-fit:contain;flex-shrink:0}
-.extra-skill{border-radius:50%}
+
 .glints{flex:none;color:#d98a08}
 .form-toggle,.true-shiny{
  display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;

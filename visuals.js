@@ -5,7 +5,6 @@ const Visual=(()=>{
  const colors=['#b9aca0','#ee8955','#509bdb','#e4b431','#7cbd69','#64c4cf','#df725c','#b989c8','#ce9964','#9299e6','#ec85ae','#a6bc56','#c5a45a','#9684ce','#7288d0','#90838e','#8caab3','#e699bd'];
  const ids={7006:37,7007:38,7045:58,7046:59,7054:194,8001:849,9001:25,9002:25,9004:133,9005:133,9006:363,9007:25,9009:447};
  const dexNumber=id=>{const base=String(id).split('-')[0];return String(ids[base]||base).padStart(4,'0')};
- const extras={1001:'metronome',1002:'helps',1003:'copy',1004:'versatile',1005:'energy',1006:'ingredients',1007:'ingredient_draw',1008:'ingredients',1009:'pot',1010:'stockpile_strength',1011:'cookingadvance',1012:'energy'};
  const formKey='my-sleep-dex.gallery.shiny';
  let galleryShiny=false;
  try{galleryShiny=localStorage.getItem(formKey)==='1'}catch{}
@@ -22,7 +21,7 @@ const Visual=(()=>{
    return src?`<img src="${src}" class="decoration family-candy" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">`:item('candy',size);
  }
  const sign=(k,id,size=24)=>`<img class="dex-sign" width="${size}" height="${size}" src="img/${k}/${id}.webp" title="${BOX_ART[k][id]}" alt="" loading="lazy">`;
- const skill=(id,size=25)=>extras[id]?item('skill-'+extras[id],size,'extra-skill',Production.skills[id]):`<img class="main" width="${size}" height="${size}" src="img/mainSkill/${id}.webp" alt="" title="${Production.skills[id]}" loading="lazy">`;
+ const skill=(id,size=25)=>`<img class="main" width="${size}" height="${size}" src="img/mainSkill/${id}.webp" alt="" title="${Production.skills[id]}" loading="lazy">`;
  const meter=(value,max,cl='')=>`<span aria-hidden="true" class="measure ${cl}" style="--value:${Math.min(100,Math.max(0,100*value/(max||1))).toFixed(2)}%"></span>`;
  const canShine=id=>!!FULL_ART[id]?.[1];
  function full(id,shiny=false,cl='',eager=false,size=0){

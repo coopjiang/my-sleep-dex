@@ -5,28 +5,38 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 
 function fixture(){
- const actions={},opened=[],nodes={};
+ const actions={},opened=[],nodes={},listeners=[],fields={};
+ const sheet={addEventListener(){},open:false,showModal(){this.open=true},close(){this.open=false},
+   querySelectorAll:()=>[],querySelector:sel=>sel==='.cx-sheet-body'?{scrollTop:0}:null};
  const c=vm.createContext({
-   state:{page:'teams'},uiText:{},document:{addEventListener:(k,f)=>actions[k]=f},
-   dialog:{close(){},querySelectorAll:()=>[],querySelector:key=>nodes[key]??={}},
+   state:{page:'teams'},uiText:{},lang:'en',Ratings:{isCompact:()=>false},addEventListener(){},
+   document:{getElementById:()=>sheet,addEventListener(k,f){if(k==='click')listeners.push(f);else actions[k]=f}},
+   dialog:{close(){},querySelectorAll:()=>[],querySelector:key=>key==='.iv-adjustments [aria-invalid="true"]'?
+     Object.values(fields).find(input=>input['aria-invalid']==='true'):nodes[key]??={}},
    result:{querySelector:()=>null},localize(){},show:(name,body)=>{c.panel=body},render:()=>{c.html=c.IslandView.live()},
-   BoxStore:{live:{pokemon:[]}},BoxDetail:{open:(i,opts)=>opened.push([i,opts.originalView])},
-   Visual:{item:String,skill:String,full:String},blank:String,icon:String,bookText:String,fmt:String,
+   BoxStore:{live:{pokemon:[]},saveCooking(settings){this.live.cooking=settings;return true}},
+   BoxDetail:{open:(i,opts)=>opened.push([i,opts.originalView])},
+   Visual:{item:String,skill:String,full:String},blank:String,icon:String,tr:String,bookText:String,fmt:String,
    modes:['Fixed','Curries/Stews','Salads','Desserts/Drinks'],
    islands:[{name:'Archived island',modes:[{strength:999999}]}]
  });
  c.window=c;
  for(const f of ['dex','yields','img/box-art','img/cooking-art','box-encounters','production','rating-plan',
-   'dex-mew','dex-skill-output','box-output-data','box-output','box-ranks','live-teams','island-view']){
+   'dex-mew','dex-skill-output','box-output-data','box-output','box-ranks','box-ui','team-energy','live-teams','island-view']){
    vm.runInContext(fs.readFileSync(require.resolve('../'+f+'.js'),'utf8'),c,{filename:f+'.js'});
  }
  c.monName=id=>Object.fromEntries(c.DEX)[id];
  const build=(id,other={})=>({...c.Production.defaults(id),id:String(id),level:38,nature:'Adamant',skillLevel:1,
    ribbon:0,mint:false,subSkills:[2,null,7,15,12],...other});
- const click=(iv,id,revision)=>actions.click({detail:1,target:{closest:()=>({dataset:{iv,id,revision}})}});
- const change=(key,value)=>actions.change({target:{dataset:{ivSet:key},value}});
- const pick=(key,value)=>actions.change({target:{dataset:{ivPick:key},value}});
- return {c,click,change,pick,opened,build,nodes,box:c.BoxStore.live,plan:c.LiveTeams.plan};
+ const dispatch=(selector,dataset)=>listeners.forEach(fn=>fn({detail:1,target:{closest:key=>key===selector?{dataset}:null}}));
+ const click=(iv,id,revision)=>dispatch('button[data-iv]',{iv,id,revision});
+ const press=(cx,v)=>dispatch('button[data-cx]',{cx,v});
+ const change=(key,value)=>{
+   const input=fields[key]??={dataset:{ivSet:key},setAttribute(k,v){this[k]=v},focus(){}};
+   input.value=value;
+   actions.input({target:input});
+ };
+ return {c,click,change,press,sheet,opened,build,nodes,box:c.BoxStore.live,plan:c.LiveTeams.plan};
 }
 
 test('fixed teams use current original Box levels, island favorites and a single Special Pokémon',()=>{
@@ -46,7 +56,8 @@ test('fixed teams use current original Box levels, island favorites and a single
      assert.equal(m.run,r);
      assert.equal(m.id,helper.id);
      assert.equal(m.level,helper.level);
-     assert.equal(m.direct,r[key]-r.foodStrength);
+     assert.notEqual(m.production,r);
+     assert.equal(m.direct,m.production[key]-m.production.foodStrength);
    }
    assert.equal(p.cooking,0);
    assert.ok(Math.abs(p.berry+p.skill-p.strength)<1e-6);
@@ -82,7 +93,7 @@ test('all three cooking modes debit weekly ingredient stock exactly once and res
  for(const mode of [1,2,3])for(const pot of [21,87]){
    const {team,meals,cooking,strength}=plan(0,mode,pot);
    const stock=new Float64Array(21);
-   for(const row of team)for(const [id,n] of Object.entries(row.run.ingredients))stock[id]+=n*7;
+   for(const row of team)for(const [id,n] of Object.entries(row.production.ingredients))stock[id]+=n*7;
    let count=0,sunday=0,sum=0;
    for(const meal of meals){
      const {dish}=meal;
@@ -150,7 +161,7 @@ test('one island sheet stages bonus, pot and random berries and commits only on 
  click('choose',7);click('berry',5);change('bonus','55');
  click('choose',0);
  assert.match(nodes['.iv-edit'].innerHTML,/3 \/ 3/);
- assert.match(nodes['.iv-edit'].innerHTML,/value="15" selected/);
+ assert.match(nodes['.iv-edit'].innerHTML,/value="15"/);
  assert.equal(c.html,before);
  click('apply');
  assert.match(c.html,/Greengrass Isle/);
@@ -163,14 +174,82 @@ test('one island sheet stages bonus, pot and random berries and commits only on 
  assert.match(c.html,/Pot Capacity<\/span> 33/);
  assert.match(c.html,/Greengrass Isle/);
  click('area');click('choose',1);
- assert.match(nodes['.iv-edit'].innerHTML,/value="35" selected/);
+ assert.match(nodes['.iv-edit'].innerHTML,/value="35"/);
  click('choose',7);
- assert.match(nodes['.iv-edit'].innerHTML,/value="55" selected/);
+ assert.match(nodes['.iv-edit'].innerHTML,/value="55"/);
  assert.match(nodes['.iv-edit'].innerHTML,/1 \/ 3/);
 });
 
-test('projected goals and recipe plans share an independent level, leaving the Box unchanged',()=>{
- const {c,box,build,click,pick}=fixture();
+test('numeric settings accept custom pot sizes and reject empty, fractional and invalid drafts',()=>{
+ const {c,box,build,click,change,nodes}=fixture();
+ box.pokemon=[build(25)];
+ click('mode',1);
+ const before=c.html;
+ click('area');
+ assert.doesNotMatch(c.panel,/<select|<option/);
+ assert.equal((c.panel.match(/inputmode="numeric"/g)||[]).length,2);
+ const blocked=()=>nodes['[data-iv="apply"]'].disabled;
+ for(const n of ['','-1','15.1','1e1','96','NaN']){
+   change('bonus',n);
+   assert.equal(blocked(),true);
+ }
+ click('choose',1);
+ assert.equal(nodes['.iv-edit'],undefined);
+ change('pot','0');
+ change('bonus','95');
+ assert.equal(blocked(),true);
+ assert.equal(nodes['.iv-areas [aria-pressed=true] .iv-bonus'].textContent,'+95%');
+ for(const n of ['','-3','56.7','0','00','1e2','not a number','9007199254740992']){
+   change('pot',n);
+   assert.equal(blocked(),true);
+ }
+ click('apply');
+ assert.equal(c.html,before);
+ change('pot','74');
+ assert.equal(blocked(),false);
+ click('choose',1);
+ assert.match(nodes['.iv-edit'].innerHTML,/value="74"/);
+ change('bonus','0');
+ click('choose',0);
+ click('apply');
+ assert.match(c.html,/Pot Capacity<\/span> 74/);
+ assert.match(c.html,/\+95%/);
+ assert.ok(c.html.includes('<strong>'+Math.round(c.LiveTeams.plan(0,1,74).strength*1.95)+'</strong>'));
+ click('area');
+ change('pot','108');
+ click('apply');
+ assert.match(c.html,/Pot Capacity<\/span> 108/);
+});
+
+test('Teams reads synced dish levels, capacity and area bonuses without overwriting the other settings',()=>{
+ const {c,box,build,click,change}=fixture();
+ box.pokemon=[build(25)];
+ c.render();
+ const dishButtons=()=>c.html.split('class="iv-dishes"')[1].match(/data-iv="dish-level"/g);
+ assert.equal(dishButtons().length,26);
+ box.cooking={levels:{fancyapplecurry:50},pot:25,bonuses:{1:60,2:40}};
+ c.render();
+ assert.match(c.html,/Pot Capacity<\/span> 25/);
+ assert.match(c.html,/\+60%/);
+ assert.match(c.html,/data-id="fancyapplecurry"[^>]*><img[^>]*><span>Lv\. 50<\/span>/);
+ assert.equal(dishButtons().length,26);
+ click('area');
+ click('choose',1);
+ change('pot','74');change('bonus','42');
+ click('apply');
+ assert.equal(box.cooking.levels.fancyapplecurry,50);
+ assert.equal(box.cooking.bonuses[1],60);
+ assert.equal(box.cooking.bonuses[2],42);
+ assert.equal(box.cooking.pot,74);
+ delete box.cooking;
+ c.render();
+ assert.match(c.html,/Pot Capacity<\/span> 87/);
+ assert.match(c.html,/\+0%/);
+ assert.match(c.html,/data-id="fancyapplecurry"[^>]*><img[^>]*><span>Lv\. 1<\/span>/);
+});
+
+test('projected goals and recipes follow the Box shortcut without changing recorded levels',()=>{
+ const {c,box,build,click,press}=fixture();
  box.pokemon=[1,2,3,4,5,6,7,8,9,25].map(id=>build(id));
  const before=JSON.stringify(box);
  c.render();
@@ -178,16 +257,112 @@ test('projected goals and recipe plans share an independent level, leaving the B
  assert.doesNotMatch(c.html,/data-iv="goal"/);
  click('mode','2');
  click('goal','dish');
- pick('level','70');
+ press('level','70');
  click('form','full');
  assert.match(c.html,/Est. Weekly Dish Strength/);
  assert.match(c.html,/Most variety/);
  assert.match(c.html,/Lv\. 70/);
  assert.equal((c.html.match(/class="iv-recipe"/g)||[]).length,c.LiveTeams.recipes[2].length+1);
- pick('category','1');
+ click('category','1');
  assert.match(c.html,/Fancy Apple Curry/);
  assert.match(c.html,/Est. Weekly Dish Strength/);
  click('goal','total');
  assert.match(c.html,/Est. Weekly Strength/);
  assert.equal(JSON.stringify(box),before);
+});
+
+test('Teams and Box share shortcut edits and selection while form toggles remain local',()=>{
+ const {c,box,build,press,click,sheet}=fixture();
+ box.pokemon=[build(25)];
+ const saved=JSON.stringify(box);
+ c.render();
+ const buttons=()=>Array.from(c.html.matchAll(/data-cx="level" data-v="(\d+)"[^>]*>(\d+)<\/button>/g),m=>m[2]);
+ assert.deepEqual(buttons(),['30','50','60','70']);
+ assert.doesNotMatch(c.html,/data-iv-pick="level"|Box Form/);
+ assert.equal((c.html.match(/data-iv="form"/g)||[]).length,2);
+ assert.deepEqual(Array.from(c.html.matchAll(/data-iv="mode"[^>]*><img src="([^"]+)"/g),m=>m[1]),
+   ['img/decor/berry.png','img/meals/fancyapplecurry.webp','img/meals/beanhamsalad.webp','img/meals/luckychantapplepie.webp']);
+ press('level','60');
+ assert.equal(c.BoxUI.comparisonLevel(),60);
+ assert.match(c.html,/Pikachu · Lv\. 60/);
+ click('form','full');
+ assert.match(c.html,/Raichu · Lv\. 60/);
+ click('form','upgraded');
+ assert.match(c.html,/data-id="upgraded" aria-pressed="true"/);
+ assert.match(c.html,/data-id="full" aria-pressed="false"/);
+ click('form','upgraded');
+ assert.match(c.html,/Pikachu · Lv\. 60/);
+ press('compare');
+ assert.doesNotMatch(sheet.innerHTML,/Forms by specialty/);
+ press('level','60');press('level','10');press('close');
+ assert.equal(c.BoxUI.comparisonLevel(),60);
+ press('compare');press('level','60');press('level','10');press('apply');
+ assert.deepEqual(buttons(),['10','30','50','70']);
+ assert.equal(c.BoxUI.comparisonLevel(),'now');
+ assert.match(c.html,/Pikachu · Lv\. 38/);
+ press('level','10');
+ c.state.page='box';
+ c.Ratings.csvRowCount=1;
+ assert.match(c.BoxUI.levelRail(),/data-v="10"[^>]+aria-pressed="true"/);
+ c.state.page='teams';
+ press('level','10');
+ assert.equal(c.BoxUI.comparisonLevel(),'now');
+ assert.equal(JSON.stringify(box),saved);
+});
+
+test('each map portrait shows the resolved Main Skill, unlocked slots and Nature of its projected build',()=>{
+ const {c,box,build,press,click,plan}=fixture();
+ box.pokemon=[build(25,{level:49,subSkills:[6,null,14,8,2]})];
+ const saved=JSON.stringify(box);
+ const crew=()=>c.html.split('class="iv-crew"')[1].split('class="iv-totals"')[0];
+ const subs=()=>Array.from(crew().matchAll(/img\/subSkill\/(\d+)\.webp/g),m=>+m[1]);
+ c.render();
+ assert.match(crew(),/Pikachu · Lv\. 49 · Charge Strength S · MAX Lv\. 7/);
+ assert.match(crew(),/img\/mainSkill\/1\.webp.*<\/i>7<\/span>/);
+ assert.match(crew(),/Lv\. 25 · Empty/);
+ assert.deepEqual(subs(),[6]);
+ assert.match(crew(),/iv-effect-up.*specialty\/speed.*iv-effect-down.*specialty\/ingredient/);
+ press('level','50');
+ assert.deepEqual(subs(),[6,14]);
+ click('form','upgraded');
+ assert.match(crew(),/Raichu · Lv\. 50/);
+ assert.deepEqual(subs(),[7,15]);
+ click('form','upgraded');
+ assert.deepEqual(subs(),[6,14]);
+ assert.equal(JSON.stringify(box),saved);
+ press('level','50');
+ box.pokemon=[build(151,{mewChoice:'best',mint:true})];
+ c.render();
+ const {run}=plan(0,0).team[0];
+ assert.ok(crew().includes('img/mainSkill/'+run.effectSkill+'.webp'));
+ assert.ok(crew().includes('MAX Lv. '+run.effectSkillLevel));
+ assert.match(crew(),/iv-effect-mint/);
+ assert.doesNotMatch(crew(),/iv-effect-up|iv-effect-down/);
+});
+
+test('single recipes rank by feasible weekly Dish Strength and expose individual levels and three category buttons',()=>{
+ const {c,box,build,click}=fixture();
+ box.pokemon=[build(25)];
+ const live=c.LiveTeams;
+ const row=(strength,count,needed,level=1)=>({
+   dish:{...live.recipes[1].find(d=>d.strength===strength),level},count,needed,team:[]
+ });
+ const rows=[row(13690,1,21),row(748,21,21,4),row(24802,3,3),row(814,0,0)];
+ c.LiveTeams={...live,dishPlans:(mode,...args)=>mode===1?rows:live.dishPlans(mode,...args)};
+ c.render();
+ const targets=()=>c.html.split('class="panel iv-targets"')[1];
+ const list=targets().split('class="iv-dishes"')[1];
+ assert.doesNotMatch(targets(),/All islands|data-iv-pick|<select/);
+ assert.match(targets(),/Weekly Dish Strength/);
+ assert.deepEqual(Array.from(targets().matchAll(/data-iv="category" data-id="(\d)"/g),m=>+m[1]),[1,2,3]);
+ assert.doesNotMatch(list,/Most variety/);
+ assert.deepEqual(Array.from(list.matchAll(/class="iv-count"><b>(\d+)<\/b>/g),m=>+m[1]),[74406,15708,13690]);
+ assert.deepEqual(Array.from(list.matchAll(/class="iv-plate">.*?<span>Lv\. (\d+)<\/span>/g),m=>+m[1]),[1,4,1,1]);
+ assert.match(list,/3 \/ 3 <span>Sun\./);
+ assert.match(list,/Larger pot required/);
+ assert.deepEqual(rows.map(r=>r.count),[1,21,3,0]);
+ click('category','2');
+ assert.match(targets(),/Bean Ham Salad/);
+ assert.doesNotMatch(targets(),/Fancy Apple Curry/);
+ assert.match(c.html,/data-iv="mode" data-id="0" aria-pressed="true"/);
 });

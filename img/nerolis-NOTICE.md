@@ -9,10 +9,11 @@ The upstream repository includes the [Apache License 2.0](nerolis-LICENSE.md). P
 
 ## Pokémon illustrations and icons
 
-- [Neroli's Lab Pokémon artwork](https://github.com/nerolis-lab/nerolis-lab/tree/d3753f148c0d40366e332b2ae51fdef855818b96/frontend/public/images/pokemon) provides 503 PNG files in `img/full` and `img/full/shiny`. The local filenames match the fieldbook's form IDs. The extra skill and stat icons in `img/decor` come from [the same revision](https://github.com/nerolis-lab/nerolis-lab/tree/d3753f148c0d40366e332b2ae51fdef855818b96/frontend/public/images). The app uses category icons for some skill variants and displays the full skill name in the profile.
+- [Neroli's Lab Pokémon artwork](https://github.com/nerolis-lab/nerolis-lab/tree/d3753f148c0d40366e332b2ae51fdef855818b96/frontend/public/images/pokemon) provides 503 PNG files in `img/full` and `img/full/shiny`. The local filenames match the fieldbook's form IDs. The extra skill and stat icons in `img/decor` come from [the same revision](https://github.com/nerolis-lab/nerolis-lab/tree/d3753f148c0d40366e332b2ae51fdef855818b96/frontend/public/images).
 - [Serebii Pokémon Sleep](https://www.serebii.net/pokemonsleep/) provides both forms for Frosmoth, Snom, Hisuian Growlithe, Hisuian Arcanine, Halloween Pikachu (Purple), Halloween Eevee (Purple) and Holiday Riolu. The Main Skill Seed and Sub Skill Seed icons come from its [item list](https://www.serebii.net/pokemonsleep/items.shtml).
 - Shiny Mew and Darkrai use [Pokémon HOME images from PokéAPI](https://github.com/PokeAPI/sprites/tree/master/sprites/pokemon/other/home/shiny). Shiny Captain Pikachu uses [Pokémon GO artwork from Serebii](https://www.serebii.net/pokemongo/pokemon/025.shtml). These three previews illustrate alternate colors. Availability and appearance in Pokémon Sleep may differ.
 - The original Box thumbnails, ingredient, berry, type, skill and ribbon icons come from [RaenonX](https://pks.raenonx.cc/en/pokedex).
+- The additional icons in `img/mainSkill/1001.webp` through `1012.webp` come from [RaenonX Main Skill Info](https://pks.raenonx.cc/en/mainskill/info). Their filenames match the local skill IDs. In order, the source icon IDs are 12, 42, 19, 34, 17, 29, 24, 26, 25, 15, 41 and 30.
 - [RaenonX](https://pks.raenonx.cc/en/pokedex) also provides the specialty, inventory and nature icons in `img/specialty`. These use the site's generic berry, mainSkill, ingredient, all3, bag, speed, mood, exp and mint pictograms.
 
 ## Research areas and ranks
@@ -23,6 +24,7 @@ The encounter table uses public facts from the nine [RaenonX maps](https://pks.r
 
 ## Team calculations
 
-The public recipe requirements, base Strength values and island data in
+The public recipe requirements, level multipliers, base Strength values and island data in
 `live-teams.js` were adapted from the [Neroli's Lab game data](https://github.com/nerolis-lab/nerolis-lab/tree/d3753f148c0d40366e332b2ae51fdef855818b96/common/src).
 My Sleep Dex converts the data to local ingredient and berry IDs and runs its own lineup search.
+Each serving uses the displayed Lv. 1 Strength and the selected level multiplier, rounded to a whole number as in [RaenonX Recipes / Dishes](https://pks.raenonx.cc/en/meal).
