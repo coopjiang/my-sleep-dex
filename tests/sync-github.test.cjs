@@ -307,6 +307,25 @@ test('a one-file change uses Contents CAS only for that resource',async()=>{
 const changed={box:payload,candy:payload};
 const prepared=()=>[branch(),tree([item('box-v1.enc')]),branch(),ref(head),parent(),
   tree([item('box-v1.enc',next),item('candy-v2.enc',next)],{sha:updatedRoot}),Response.json({sha:commit})];
+test('a branch listing can identify the commit while base_tree must identify its root tree',async()=>{
+  const listing=tree([item('box-v1.enc')],{sha:head});
+  const {client,calls}=await round(branch(),listing,...prepared().slice(2),ref(commit));
+  await client.writeMany(changed);
+  assert.equal(JSON.parse(calls[5].body).base_tree,root);
+  assert.deepEqual(JSON.parse(calls[6].body).parents,[head]);
+  assert.deepEqual(JSON.parse(calls[7].body),{sha:commit,force:false});
+  assert.equal(client.versions.box,next);
+});
+
+test('a branch listing from an earlier commit blocks publication before creating Git objects',async()=>{
+  const listing=tree([item('box-v1.enc')],{sha:head});
+  const {client,calls}=await round(branch(),listing,branch(),ref(commit),
+    Response.json({sha:commit,tree:{sha:updatedRoot}}));
+  await assert.rejects(client.writeMany(changed),error('conflict'));
+  assert.ok(calls.every(c=>c.method==='GET'));
+  assert.equal(client.versions.box,sha);
+});
+
 test('a truncated create response requires a full tree pinned to the candidate SHA',async()=>{
   const partial=()=>[...prepared().slice(0,5),tree([],{sha:updatedRoot,truncated:true})];
   const entries=['box-v1.enc','candy-v2.enc'].map(path=>item(path,next,{size:undefined}));

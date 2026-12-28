@@ -208,9 +208,13 @@ window.BoxGithub = (() => {
         if (ref?.object?.type!=='commit' || !isSha(head)) throw Error('invalid');
         const parent = await json(await request('/git/commits/'+head));
         if (parent?.sha!==head || !isSha(parent.tree?.sha)) throw Error('invalid');
-        if (parent.tree.sha!==tree.sha) throw Error('conflict');
+        // A branch lookup can return the resolved commit SHA in the tree
+        // response. Match either ID against this head, then use the actual
+        // root tree for base_tree and the commit for the new parent.
+        const baseTree = parent.tree.sha;
+        if (tree.sha!==head && tree.sha!==baseTree) throw Error('conflict');
         if (beforeSend) await beforeSend();
-        const result = await json(await request('/git/trees',undefined,{base_tree:tree.sha,tree:edits},'POST'));
+        const result = await json(await request('/git/trees',undefined,{base_tree:baseTree,tree:edits},'POST'));
         // A create response can be truncated. Only accept the complete,
         // immutable candidate tree before trying to publish its commit.
         if (!isSha(result?.sha)) throw Error('invalid');

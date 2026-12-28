@@ -47,11 +47,15 @@ function repository({empty=false}={}){
     head=commit(tree(head&&current(),entries),head?[head]:[]);
   }
   if(!empty)install({'README.md':'Unrelated file'});
-  const list=sha=>Response.json({sha,truncated:false,tree:Object.entries(trees.get(sha))
+  // A branch lookup can label its tree listing with the HEAD commit SHA.
+  // A write still needs the actual tree object referenced by that commit.
+  const list=(treeSha,sha=treeSha)=>Response.json({sha,truncated:false,tree:Object.entries(trees.get(treeSha))
     .map(([path,sha])=>({path,sha,type:'blob',mode:'100644',size:blobs.get(sha).length}))});
   const ref=()=>Response.json({ref:'refs/heads/main',object:{type:'commit',sha:head}});
   const fail=status=>new Response(null,{status});
   const git={files,install,requests,blobs,
+    get headSha(){return head},
+    get treeSha(){return current()},
     reset(){requests.length=0},
     uploads:()=>requests.filter(r=>r.method==='PUT'||r.method==='POST'&&r.path==='/git/trees')
       .flatMap(r=>r.method==='PUT'?[r.path.slice('/contents/'.length)]:r.data.tree.map(t=>t.path)),
@@ -65,14 +69,17 @@ function repository({empty=false}={}){
       let result;
       if(path==='')return Response.json({id:42,full_name:repo,private:true,permissions:{push:true},
         default_branch:'main',size:head?16:0});
-      if(path==='/git/trees/main')return head?list(current()):fail(409);
+      if(path==='/git/trees/main')return head?list(current(),head):fail(409);
       if(path.startsWith('/git/blobs/')){
         const sha=path.split('/').at(-1);
         return blobs.has(sha)?new Response(blobs.get(sha)):fail(404);
       }
       if(path==='/git/ref/heads/main')return ref();
       if(path.startsWith('/git/commits/'))return Response.json(commits.get(path.split('/').at(-1)));
-      if(path==='/git/trees'&&method==='POST')return list(tree(data.base_tree,data.tree));
+      if(path==='/git/trees'&&method==='POST'){
+        if(!trees.has(data.base_tree))return fail(422);
+        return list(tree(data.base_tree,data.tree));
+      }
       if(path==='/git/commits'&&method==='POST')return Response.json(commits.get(commit(data.tree,data.parents)));
       if(path==='/git/refs/heads/main'&&method==='PATCH'){
         if(data.force!==false||commits.get(data.sha)?.parents[0]!==head)return fail(422);
@@ -165,8 +172,11 @@ test('atomic upgrade preserves the original pairing and pending changes on both 
 
 test('an unchanged legacy snapshot is upgraded once without any explicit edits',async()=>{
   const {git,a,b}=await legacy();
-  const saved=a.snapshot();
+  const saved=a.snapshot(),{headSha,treeSha}=git;
+  assert.notEqual(headSha,treeSha);
   await a.run();
+  assert.equal(git.requests.find(r=>r.path==='/git/trees').data.base_tree,treeSha);
+  assert.deepEqual(git.requests.find(r=>r.path==='/git/commits').data.parents,[headSha]);
   assert.deepEqual(git.uploads().sort(),Object.values(paths).sort());
   assert.deepEqual(a.snapshot(),saved);
   git.reset();
@@ -331,6 +341,23 @@ test('missing or misplaced encrypted parts cannot silently replace local or clou
     assert.deepEqual(git.uploads(),[]);
     assert.deepEqual(a.snapshot(),local);
   }
+});
+
+test('a new HEAD between reading the branch tree and preparing a commit cannot replace competing edits',async()=>{
+  const {git,a,b}=await pair();
+  a.patch({inventory:{},friendship:{1:29}});
+  b.patch({inventory:{1:78}});
+  git.before=async (_,path)=>{
+    if(path!=='/git/ref/heads/main')return;
+    delete git.before;
+    await b.run();
+  };
+  await a.run();
+  assert.equal(a.state().phase,'conflict');
+  assert.deepEqual(git.uploads(),[paths.inventory]);
+  assert.deepEqual(JSON.parse(await a.sync.remoteBackup().text()),b.snapshot());
+  assert.deepEqual(a.snapshot().inventory,{});
+  assert.equal(a.snapshot().friendship[1],29);
 });
 
 test('a competing commit during a multi-file save is retained on retry',async()=>{
