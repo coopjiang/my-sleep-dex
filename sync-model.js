@@ -3,7 +3,6 @@
 window.SyncModel=(()=>{
   'use strict';
   let remote,boxVersion,checkedAt=0,revision=0,uploaded=0;
-  const version=()=>window.BoxRatingCache?.version||'model-2';
   function clear(){
     remote=boxVersion=undefined;
     checkedAt=revision=uploaded=0;
@@ -36,9 +35,10 @@ window.SyncModel=(()=>{
       await wire.read(link,retry||!same?undefined:remote?.sha,session):null;
     if(!stable())return;
     if(incoming||!same||!remote||force){
-      const entries=incoming?.version?await wire.decode(incoming.data,version()):
+      const entries=incoming?.version?await wire.decode(incoming.data,wire.model):
         incoming?new Map():remote?.entries;
       // Do not replace a different model generation with an older one.
+      if(entries===null)throw Error('ratingsModel');
       if(!entries)throw Error('ratings');
       if(!stable())return;
       const runs=session&&same&&remote?remote.runs:scores.runs(box.pokemon);
@@ -69,7 +69,7 @@ window.SyncModel=(()=>{
         return sync(link,box,true,latest,true);
       }
       try{
-        const sha=await wire.write(link,candidate.sha,next,version(),latest);
+        const sha=await wire.write(link,candidate.sha,next,wire.model,latest);
         candidate={sha,entries:next,runs:candidate.runs};
       }catch(e){
         if(e.message!=='conflict')throw e;

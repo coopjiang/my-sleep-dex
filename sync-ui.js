@@ -12,6 +12,7 @@
    storage:'Browser storage is unavailable. Allow site data and check the available space.',
    invalid:'Could not verify the sync data. Check your details and try again.',
    ratings:'Box synced. Could not verify the encrypted ratings. Refresh the page and try again.',
+   ratingsModel:'Box synced. This app cannot read the cloud rating version. Cloud ratings were left unchanged.',
    missing:'Cloud copy not found. Check the pairing code and storage access.',
    exists:'A cloud copy already exists. Connect with its pairing code.',
    stale:'The Box changed during sync. Sync again before choosing a version.',
@@ -280,7 +281,7 @@
      const safeRepo=github&&typeof s.repo==='string'&&/^[\w.-]+\/[\w.-]+$/.test(s.repo)&&!s.repo.includes('github_pat_');
      repoName.hidden=!safeRepo;text(repoName,safeRepo?s.repo:'');
      text(when,stamp(s.lastSync));
-     ratings.hidden=!s.connected||!github||s.error==='ratings'||!Number.isSafeInteger(s.ratingCount)||s.ratingCount<1;
+     ratings.hidden=!s.connected||!github||s.error==='ratings'||s.error==='ratingsModel'||!Number.isSafeInteger(s.ratingCount)||s.ratingCount<1;
      text(ratingCount,ratings.hidden?'':s.ratingCount.toLocaleString('en-US'));
      conflict.hidden=!disputed;sync.hidden=disputed;reveal.hidden=disputed;
      if(disputed){

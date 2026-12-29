@@ -275,6 +275,9 @@ test('synced rating count is shown only for paired GitHub devices with a valid c
  assert.match(t.find('.sync-error').textContent,/Box synced\. Could not verify the encrypted ratings/);
  vm.runInContext("lang='zh';localize()",t.ctx);
  assert.match(t.find('.sync-error').textContent,/Box 已同步。加密评分未通过验证/);
+ t.publish({phase:'error',error:'ratingsModel'});
+ assert.ok(row.hidden);
+ assert.match(t.find('.sync-error').textContent,/不支持云端的评分版本/);
  t.publish({phase:'synced',error:''});
  assert.match(row.textContent,/已同步评分组数/);
  t.publish({ratingCount:45});

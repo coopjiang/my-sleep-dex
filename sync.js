@@ -442,7 +442,7 @@ window.BoxSync = (() => {
         }
       });
     }catch(e){
-      const safe=['ratings','offline','auth','private','key','storage','invalid','missing','exists','stale','tooLarge','unsupported','rate','busy'];
+      const safe=['ratings','ratingsModel','offline','auth','private','key','storage','invalid','missing','exists','stale','tooLarge','unsupported','rate','busy'];
       const code=safe.includes(e?.message)?e.message:'invalid';
       if(code==='busy'&&link){localDeferred=true;status('pending')}
       else {failures++;status('error',code)}

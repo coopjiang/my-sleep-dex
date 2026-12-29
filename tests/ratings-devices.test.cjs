@@ -131,7 +131,7 @@ test('a new pairing restores the registration date and model results without rec
   assert.equal(opened.pokemon[0].registeredOn,helper.registeredOn);
   assert.equal(opened.pokemon[0].ratings,undefined);
   const encoded=await io.open(key,scope('ratings'),atob(git.files.get(ratings).content));
-  const entries=await a.w.SyncRatings.decode(encoded,a.w.BoxRatingCache.version);
+  const entries=await a.w.SyncRatings.decode(encoded,a.w.SyncRatings.model);
   assert.equal(entries.size,1);
   await b.sync.sync();await a.sync.sync();
   assert.deepEqual(git.writes,[box,ratings]);
@@ -143,6 +143,57 @@ test('a new pairing restores the registration date and model results without rec
   assert.deepEqual(git.writes,[box,ratings,box]);
   assert.deepEqual(b.read(10),a.read(10));
   assert.equal(a.workerCalls(),1);
+});
+
+async function uploadModel(a,git,model,modify){
+  const {BoxPercentiles:scores,BoxRanks:ranks,SyncRatings:wire}=a.w;
+  const run=ranks.select(a.current(),10,false,'regular');
+  const row=a.read(10);
+  modify?.(row);
+  await wire.write(a.vault.link,git.files.get(ratings).sha,new Map([[scores.identity(run),row]]),model);
+}
+
+test('released rating archives survive script cache changes without recomputing or uploading unchanged scores',async()=>{
+  const {a,git,link,sync,downloads}=await treePair();
+  const localCache=a.w.BoxRatingCache;
+  a.w.BoxRatingCache={...localCache,version:'v=next-static-build'};
+  for(const tag of ['v=11caa423273a','v=ffba247a00ff','v=804586d9236c']){
+    const score=a.read(10);
+    await uploadModel(a,git,tag);
+    const original=git.files.get(ratings);
+    a.w.SyncModel.clear();
+    a.w.BoxPercentiles.clear();
+    await sync(true);
+    assert.equal(a.w.SyncModel.count,1);
+    assert.deepEqual(a.read(10),score);
+    assert.equal(a.workerCalls(),1);
+    assert.equal(git.files.get(ratings),original);
+    a.w.SyncModel.clear();
+    a.w.BoxPercentiles.clear();
+    await sync(true);
+    assert.deepEqual(a.read(10),score);
+  }
+  assert.deepEqual(downloads,[ratings,ratings,ratings]);
+  await a.compute(25);
+  await sync(true);
+  const file=await a.w.SyncRatings.read(link);
+  const rows=await a.w.SyncRatings.decode(file.data,'v=804586d9236c');
+  assert.equal(rows.size,2);
+});
+
+test('unrecognized models and incompatible scores retain the encrypted file and the synced roster',async()=>{
+  const {git,a,b}=await paired();
+  for(const [tag,edit,code] of [
+    ['v=unrecognized',null,'ratingsModel'],
+    ['v=11caa423273a',row=>{row.regular.pr=-1},'ratings']
+  ]){
+    await uploadModel(a,git,tag,edit);
+    const original=git.files.get(ratings);
+    await assert.rejects(b.sync.sync(),e=>e.message===code);
+    assert.equal(b.sync.getState().error,code);
+    assert.equal(b.current().id,helper.id);
+    assert.equal(git.files.get(ratings),original);
+  }
 });
 
 test('manual mode keeps a new calculation local until Sync now, then merges concurrent scores',async()=>{

@@ -212,6 +212,7 @@ Object.assign(uiText,{
   'Browser storage is unavailable. Allow site data and check the available space.':'浏览器存储不可用，请允许存储网站数据并检查剩余空间。',
   'Could not verify the sync data. Check your details and try again.':'同步数据验证失败，请检查输入内容后重试。',
   'Box synced. Could not verify the encrypted ratings. Refresh the page and try again.':'Box 已同步。加密评分未通过验证，请刷新页面后重试。',
+  'Box synced. This app cannot read the cloud rating version. Cloud ratings were left unchanged.':'Box 已同步。当前应用不支持云端的评分版本，已保留云端评分。',
   'Cloud copy not found. Check the pairing code and storage access.':'未找到云端副本，请检查配对码和存储访问权限。',
   'A cloud copy already exists. Connect with its pairing code.':'云端已有数据，请使用它的配对码连接。',
   'The Box changed during sync. Sync again before choosing a version.':'同步过程中 Box 发生变化，请重新同步后再选择版本。',

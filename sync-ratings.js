@@ -3,6 +3,12 @@
 window.SyncRatings=(()=>{
   'use strict';
   const format='my-sleep-dex/ratings/1';
+  // Keep the last published ID for older paired clients. Only change it when
+  // the solo rating model changes, independently of static asset revisions.
+  const currentModel='v=804586d9236c';
+  // These releases used the cache script's query as their ID. They share
+  // the same solo ratings. BoxPercentiles still verifies each live result.
+  const legacyModels=new Set(['v=11caa423273a','v=ffba247a00ff']);
   // The outer base64url envelope has a 29 byte header + IV + tag. The inner
   // base64 is ASCII because BoxSyncStorage authenticates and seals UTF-8 text.
   const maxEnvelope=4100000,maxPacked=Math.floor((maxEnvelope*3/4-29)/4)*3;
@@ -92,7 +98,7 @@ window.SyncRatings=(()=>{
       const json=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
       const data=JSON.parse(json);
       if(data?.format!==format||!validModel(data.model))throw Error('invalid');
-      if(data.model!==model)return null;
+      if(data.model!==model&&!(model===currentModel&&legacyModels.has(data.model)))return null;
       return collect(data.rows.map(pair=>{
         if(!Array.isArray(pair)||pair.length!==2)throw Error('invalid');
         return [pair[0],unpack(pair[1])];
@@ -158,5 +164,5 @@ window.SyncRatings=(()=>{
     if(session)await remember(link,key,sha,text);
     return sha;
   }
-  return Object.freeze({encode,decode,read,write});
+  return Object.freeze({model:currentModel,encode,decode,read,write});
 })();
