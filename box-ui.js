@@ -24,7 +24,7 @@ function readQuickLevels(){
  }catch{}
  return defaultQuick;
 }
-const resetFilters=()=>({berry:new Set(),ingredient:new Set(),target:'any',status:'any',min:0,bfs:false,swap:false,skills:new Set()});
+const resetFilters=()=>({berry:new Set(),ingredient:new Set(),target:'any',status:'any',min:0,maxPR:null,bfs:false,swap:false,skills:new Set()});
 const defaultCompare=()=>({level:'now',fruit:'max',others:'box',upgraded:false,keepRibbon:false});
 const defaultView=()=>({...defaultCompare(),...resetFilters(),tab:'all',shiny:false,spec:new Set(),metric:'auto',fav:false,sort:'registered',output:'regular',reverse:false});
 const ui={...defaultView(),quickLevels:readQuickLevels(),layout:Ratings.isCompact()?'list':'grid'};
@@ -320,6 +320,7 @@ const paths={
   sort:'M7 4v16m-4-4 4 4 4-4M17 20V4m-4 4 4-4 4 4',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   list:'M3 4h4v4H3zM3 16h4v4H3zM11 6h10M11 18h10',dots:'M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0m7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0m7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
   next:'M9 6l6 6-6 6',lock:'M6 10h12v10H6zM8 10V7a4 4 0 0 1 8 0v3m-4 4v2',
+  pencil:'M4 16 16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4',
   reset:'M3 10a9 9 0 1 1 1 7M3 4v6h6',bond:'M5 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6m13-12a4 4 0 1 0 0 8 4 4 0 1 0 0-8M7 15l8-7'
 };
 const glyph=(id,n=17)=>paths[id]?`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[id]}"/></svg>`:icon(id,n);
@@ -371,7 +372,8 @@ function filterRows(f=ui){
    if(f.ingredient.size&&!p.ingredients.some(id=>f.ingredient.has(String(id))))return false;
    if(f.bfs&&(sub<0||(!(r.run||item.model)?.knownSlotsOnly&&p.subSkills.length!==5)||[10,25,50,70,80][sub]>r.lv))return false;
    if(f.target!=='any'&&item.rule.primary!==f.target)return false;
-   if(f.status==='rated'&&!item.row||f.status==='missing'&&item.row||f.min&&(!item.row||item.row.pr<f.min)||f.swap&&!item.row?.alt)return false;
+   if(f.status==='rated'&&!item.row||f.status==='missing'&&item.row||f.swap&&!item.row?.alt)return false;
+   if((f.min||f.maxPR!=null)&&(!Number.isFinite(item.row?.pr)||item.row.pr<f.min||item.row.pr>(f.maxPR??100)))return false;
    if(!q)return true;
    if(dex)return +dex[1]===+r.dex||+dex[1]===+r.origDex;
    r.search??=searchText(r);
@@ -424,7 +426,7 @@ function tokens(f=ui){
  if(f.target!=='any')z.push(targets()[f.target]);
  if(f.bfs)z.push(t('树果数量 S','Berry Finding S'));
  if(f.skills.size)z.push(t('主技能','Skills')+' × '+f.skills.size);
- if(f.min)z.push('PR ≥ '+f.min);
+ if(f.min||f.maxPR!=null)z.push(BoxFilters.prLabel(f));
  if(f.status!=='any')z.push(f.status==='rated'?t('有评分','Rated'):t('无评分','Unrated'));
  if(f.swap)z.push(t('有换技对照','Swap tested'));
  if(f.shiny)z.push(t('异色','Shiny'));
@@ -441,8 +443,9 @@ function head(count){
 }
 
 const specIcons={Berries:'berry',Skills:'mainSkill',Ingredients:'ingredient',All:'all3'};
+const candyTitle=()=>enc(t('糖果与友好等级','Candy & Friendship Level'));
 function tabsHTML(){
- if(!roster())return `<div class="cx-candy-nav"><button type="button" data-box="tab" data-i="all">${glyph('next',17)} Box</button>${Visual.item('candy',23)}${t('家族糖果','Family Candy')}</div>`;
+ if(!roster())return `<div class="cx-candy-nav"><button type="button" data-box="tab" data-i="all">${glyph('next',17)} Box</button>${Visual.item('candy',23)}<span>${candyTitle()}</span></div>`;
  const labels=specialty();
  return `<div class="cx-tabs" role="group" aria-label="${t('专长','Specialty')}">${btn('all','',t('不限','Any'),!ui.spec.size,'cx-spec',labels.any)}${Object.entries(specIcons).map(([key,src])=>{
     const label=labels[key],active=ui.spec.has(key);
@@ -475,38 +478,91 @@ function formRail(mode){
 // Share the shortcuts and temporary selection between Box and Teams.
 // The form, sorting and dish settings still belong to their own pages.
 const comparisonLevel=()=>ui.level==='now'?'now':Number(ui.level);
-function levelRail(){
+function levelRail(draft){
  const teams=state.page==='teams';
  const level=!teams&&actual()?'now':ui.level;
- const levels=ui.quickLevels.map(x=>btn('level',x,x,level===x,'',toggleLabel('Lv. '+x,level===x)));
- const unit=levels.length?'Lv.':t('快捷等级','Quick levels');
- const label=teams?t('自定义快捷等级','Customize quick levels'):activeMode()==='mixed'?detailMode():t('自定义快捷等级及对比条件','Customize quick levels and comparison settings');
- const customize=btn('compare','',(teams||!levels.length?unit:'')+downMark(),null,'cx-extra',label);
- const prefix=levels.length?'<span class="cx-level-unit" aria-hidden="true">Lv.</span>':'';
- const buttons=levels.join('');
- return `<div class="cx-rail cx-level" role="group" aria-label="${t('对比等级','Compare level')}">${teams?customize+buttons:prefix+buttons+customize}</div>`;
+ const choices=draft?.quickLevels??ui.quickLevels;
+ const levels=choices.map(x=>btn('level',x,x,level===x,'',toggleLabel('Lv. '+x,level===x))).join('');
+ const title=t('快捷等级','Quick levels'),customize=t('自定义快捷等级','Customize quick levels');
+ const rail=`class="cx-rail cx-level" role="group" aria-label="${t('对比等级','Compare level')}"`;
+ if(teams)return `<div ${rail}>${btn('compare','',(levels?'Lv.':title)+downMark(),null,'cx-extra',customize)}${levels}</div>`;
+ const hint=t('长按修改显示的等级','Touch and hold to customize quick levels');
+ const caption=levels?`<span class="cx-level-unit" aria-hidden="true">${t('等级','Level')}</span>`:'';
+ const content=levels||btn('custom-levels','',title,null,'cx-empty-levels',customize);
+ const toggle=draft?`<button type="button" class="cx-level-edit" aria-haspopup="dialog" aria-label="${customize}" aria-expanded="${draft.open}">${glyph('pencil',14)}</button>`:'';
+ const face=draft?`<span class="cx-level-face" inert aria-hidden="true">${content}</span>`:content;
+ return `<div ${rail} data-bq-levels aria-keyshortcuts="F2 Shift+F10" title="${hint}">${caption}${face}${toggle}</div>`;
 }
-function quick(){
- const lv=levelRail(),mode=activeMode(),form=formRail(mode);
+function comparisonControls(filters){
+ const mode=activeMode();
+ return `<div class="cx-compare-bar${mode==='mixed'?' cx-custom':''}">${levelRail()}${formRail(mode)}${filters}</div>`;
+}
+function compactSortTitle(title){
+ if(projecting())return ({
+   'fx-food':t('技能食材','Skill Ing.'),'fx-berries':t('技能树果','Skill Berries'),
+   'fx-heal':t('活力回复','Energy Rec.'),'fx-team':t('队友活力','Team Energy'),
+   'fx-self':t('自身活力','Self Energy'),'fx-tasty':t('大成功率','Tasty %'),
+   'fx-checks':t('技能判定','Skill Checks')
+ })[ui.output]||outputLabel(ui.output,true);
+ return ({
+   pr:'PR',gain:t('偏好增益','Fav. gain'),prgain:t('偏好 PR 增益','Fav. Δ PR'),alt:t('树果 S 增益','BFS gain'),
+   level:t('当前等级','Level'),order:t('原始顺序','Original'),dex:t('图鉴编号','Dex #'),
+   yield:t('导入食材','Imported Ing.'),strength:t('导入能量','Imported Strength')
+ })[ui.sort]||title;
+}
+function sortAndLayout(){
  const title=sortTitle(),desc=t('排序','Sort by')+' · '+title,dir=direction(),icon=projecting()?outputIcon(ui.output):'';
- const compact=projecting()?(ui.output==='regular'?t('总能量','Total Strength'):outputLabel(ui.output,true)):ui.sort==='pr'?'PR':title;
+ const compact=compactSortTitle(title);
  const choice=btn('sort','',`<small>${t('排序','Sort')}</small>${icon}<strong>${enc(title)}</strong>${compact===title?'':'<b>'+enc(compact)+'</b>'}`+downMark(),null,'cx-sort-choice',desc);
  const reverse=btn('reverse','',glyph(dir>0?'up':'down',19),null,'cx-reverse',dir>0?t('当前升序，切换到降序','Ascending, switch to descending'):t('当前降序，切换到升序','Descending, switch to ascending'));
  const layout=`<div class="cx-layout">${btn('layout','grid',glyph('grid',17),ui.layout==='grid','',t('卡片','Cards'))}${btn('layout','list',glyph('list',17),ui.layout==='list','',t('列表','List'))}</div>`;
- return `<div class="cx-compare-bar${mode==='mixed'?' cx-custom':''}">${lv}${form}<div class="cx-sort-control">${choice}${reverse}</div>${layout}</div>`;
+ return `<div class="cx-sort-control">${choice}${reverse}</div>${layout}`;
 }
 function controls(tab){
  ui.tab=tab;
  configure();head(data().length);
  const tags=tokens(),n=tags.length+[ui.berry,ui.ingredient,ui.skills].reduce((count,set)=>count+Math.max(0,set.size-1),0);
  const placeholder=roster()?t('搜索名称或编号','Name or Dex #'):t('搜索宝可梦家族','Search families');
- const query=`<label class="cx-search">${icon('search',18)}<input id="query" type="search" placeholder="${placeholder}" aria-label="${roster()?t('搜索名称、图鉴号、性格、技能或食材','Search by name, Dex number, nature, skill or ingredient'):placeholder}" autocomplete="off"></label>`;
- const shiny=btn('shiny','',glyph('sparkle',17)+`<span>${t('异色','Shiny')}</span><i aria-hidden="true"></i>`,ui.shiny,'cx-shiny',t('仅显示异色宝可梦','Show only Shiny Pokémon'));
+ const query=`<label class="cx-search">${icon('search',18)}<input id="query" type="search" placeholder="${placeholder}" aria-label="${roster()?t('搜索名称、图鉴号、性格、技能或食材','Search by name, Dex number, nature, skill or ingredient'):placeholder}" autocomplete="off">${roster()?`<span aria-hidden="true">${t('搜索','Search')}</span>`:''}</label>`;
+ const search=roster()?`<div class="cx-box-search">${query}<button type="button" class="cx-search-cancel">${t('取消','Cancel')}</button></div>`:query;
+ const addLabel=t('添加宝可梦','Add Pokémon');
+ const add=`<button type="button" data-box="add" class="cx-add" aria-haspopup="dialog" aria-label="${addLabel}" title="${addLabel}">${icon('plus',21)}<span>${addLabel}</span></button>`;
  const filters=btn('filter','',glyph('filter',18)+t('筛选','Filter')+(n?'<span>'+n+'</span>':''),null,'cx-filter'+(n?' has-filters':''),[t('筛选','Filter'),...tags].join(' · '));
  const menu=btn('menu','',glyph('dots',21),null,'cx-icon',t('更多操作','More actions'));
- tools.innerHTML=`<div class="cx-top">${tabsHTML()}<div class="cx-lookup">${query}${roster()?shiny+filters+menu:''}</div></div>${roster()?quick():''}`;
+ const shortcuts=roster()?window.BoxFilters?.bar?.(ui)??'':'';
+ tools.innerHTML=`<div class="cx-top">${tabsHTML()}${roster()?comparisonControls(filters):''}<div class="cx-lookup">${search}${roster()?add+sortAndLayout()+menu:''}</div></div>${shortcuts}`;
  $('#query').value=state.q;
 }
+
+// Keep the same input mounted while its width changes, including during IME input.
+document.addEventListener('focusin',e=>{
+ if(state.page==='box'&&e.target.id==='query')e.target.closest('.cx-box-search')?.classList.add('is-searching');
+});
+function endBoxSearch(group){
+ group.classList.remove('is-searching');
+ // The container query only lays out Cancel in the compact toolbar.
+ if(!group.querySelector('.cx-search-cancel').offsetWidth)return;
+ const input=group.querySelector('input');
+ input.blur();
+ if(input.value||state.q){
+   input.value=state.q='';
+   render();
+ }
+}
+// Wait for click so a swipe does not dismiss search and the user's original
+// target (including a result card) can still handle the same tap.
+document.addEventListener('click',e=>{
+ if(state.page!=='box')return;
+ const group=tools.querySelector('.cx-box-search.is-searching');
+ if(group&&!group.querySelector('.cx-search').contains(e.target))endBoxSearch(group);
+},true);
+document.addEventListener('keydown',e=>{
+ if(state.page!=='box'||e.key!=='Escape'||e.isComposing)return;
+ const group=e.target.closest('.cx-box-search.is-searching');
+ if(!group||!group.querySelector('.cx-search-cancel').offsetWidth)return;
+ e.preventDefault();
+ endBoxSearch(group);
+});
 
 const colors=['#d3c9b5','#ffb58a','#83c1fc','#ffcb54','#92d281','#89ddd5','#faad95','#c89eda','#e5bb86','#b0bcff','#ffa2c7','#bdd662','#d1bb9a','#aaa5e3','#96c0f9','#afb1c5','#a7c5ca','#f5b3d4'];
 const image=(folder,index,title='')=>`<img src="img/${folder}/${index}.webp" width="22" height="22" alt="" loading="lazy" title="${enc(title)}">`;
@@ -557,12 +613,12 @@ function talents(r){
  return `<span class="cx-talents" role="group" aria-label="${t('副技能','Sub Skills')}">${markup||'—'}</span>`;
 }
 function candyInfo(p){
- const rows=BoxStore.live.candy,idx=rows.findIndex(c=>c.family.includes(p.id));
+ const rows=BoxStore.candyRows?.()??BoxStore.live.candy,idx=rows.findIndex(c=>c.family.includes(p.id));
  const quantity=rows[idx]?.count,amount=quantity==null?'—':numVal(Number(quantity),0);
  const icon=Visual.candy?.(p.id,16)??Visual.item('candy',16);
- const label=t('家族糖果','Family Candy')+' · '+amount;
+ const label=candyTitle()+' · '+amount;
  return idx<0?`<span class="cx-candy" aria-label="${label}">${icon} —</span>`:
-   `<button type="button" class="cx-candy" data-box="family" data-i="${idx}" aria-label="${t('查看家族糖果','View Family Candy')+' · '+amount}" title="${label}">${icon}${amount}${glyph('next',11)}</button>`;
+   `<button type="button" class="cx-candy" data-box="family" data-i="${idx}" data-id="${p.id}" aria-label="${label}" title="${label}">${icon}${amount}${glyph('next',11)}</button>`;
 }
 function effectsFor(p){
  const effects=Production.natureEffects(p);
@@ -910,22 +966,86 @@ function sortPanel(){
  return top+`<div class="cx-sheet-body cx-sort-scroll">${sortResults()}</div>`;
 }
 const activeForm=f=>f.upgraded?'upgraded':f.fruit==='evolved'&&f.others==='final'?'full':f.fruit!=='evolved'&&f.others==='box'?'base':'mixed';
-function quickLevelEditor(){
- const count=edit.quickLevels.length;
+function changeQuickLevel(draft,value){
+ if(value==='default'){draft.quickLevels=defaultQuick;return}
+ if(!quickChoices.includes(value))return;
+ const selected=new Set(draft.quickLevels);
+ if(!selected.delete(value))selected.add(value);
+ if(selected.size<=quickLimit)draft.quickLevels=quickChoices.filter(lv=>selected.has(lv));
+}
+function saveQuickLevels(draft){
+ if(draft.quickLevels.join()===ui.quickLevels.join())return false;
+ if(!draft.quickLevels.includes(draft.level))draft.level='now';
+ try{localStorage.setItem(quickKey,JSON.stringify(draft.quickLevels))}catch{}
+ return true;
+}
+function quickLevelEditor(selected=edit.quickLevels,compact=false){
+ const count=selected.length;
  const choices=quickChoices.map(lv=>{
-   const picked=edit.quickLevels.includes(lv);
+   const picked=selected.includes(lv);
    return `<button type="button" data-cx="level" data-v="${lv}" aria-pressed="${picked}" ${!picked&&count===quickLimit?'disabled':''}>${lv}</button>`;
  });
  const title=t('快捷等级','Quick levels'),status=`<span role="status">${count} / ${quickLimit}</span>`;
- const restore=btn('quick-default','',glyph('reset',14)+t('默认','Default'),null,state.page==='teams'?'cx-neutral':'');
+ const resetLabel=t('默认','Default');
+ const restore=btn('quick-default','',glyph('reset',compact?17:14)+(compact?'':'<span>'+resetLabel+'</span>'),null,state.page==='teams'?'cx-neutral':'',resetLabel);
  const group=`<div class="cx-quick-choices" role="group" aria-label="${title}">${choices.join('')}</div>`;
  if(state.page==='teams')return headSheet(`<span class="cx-quick-title">${title}${status}</span>`)+
    `<div class="cx-sheet-body cx-comparison">${group}</div>
     <div class="cx-sheet-foot">${restore}${btn('apply','',t('应用','Apply'),null,'cx-primary')}</div>`;
- return `<div class="cx-quick-title"><h3>${title}</h3>${status}
-   ${restore}
-  </div>
+ const actions=compact?`<button type="button" data-level-action="cancel" aria-label="${t('取消','Cancel')}">${icon('close',17)}</button>
+   <button type="button" data-level-action="done" aria-label="${t('完成','Done')}">${icon('check',18)}</button>`:'';
+ return `<div class="cx-quick-title"><h3>${title}</h3>${status}${restore}${actions}</div>
   ${group}`;
+}
+// Keep the level choices local to this popup until Done. The toolbar editor
+// still owns the final save, together with the PR preset and widget order.
+function editQuickLevels(open){
+ const draft={open:false,quickLevels:ui.quickLevels,level:ui.level};
+ const rail=()=>tools.querySelector('[data-bq-levels]');
+ const paint=()=>{rail().outerHTML=levelRail(draft)};
+ function show(){
+   if(draft.open)return;
+   draft.open=true;
+   const anchor=rail(),pending={quickLevels:draft.quickLevels};
+   const toggle=anchor.querySelector('.cx-level-edit');
+   toggle.setAttribute('aria-expanded','true');
+   const title=t('快捷等级','Quick levels');
+   const html=`<div class="bq-level-body">${quickLevelEditor(pending.quickLevels,true)}</div>`;
+   const popup=BoxFocus.open({anchor,html,label:title,className:'bq-level-picker',onClose(accepted){
+     draft.open=false;
+     if(!anchor.isConnected)return;
+     if(accepted){draft.quickLevels=pending.quickLevels;paint()}
+     else toggle.setAttribute('aria-expanded','false');
+     rail()?.querySelector('.cx-level-edit')?.focus({preventScroll:true});
+   }});
+   popup.dialog.addEventListener('click',e=>{
+     const b=e.target.closest('button');
+     if(!b)return;
+     const {levelAction,cx,v}=b.dataset;
+     if(levelAction)return popup.close(levelAction==='done');
+     if(cx!=='quick-default'&&cx!=='level')return;
+     changeQuickLevel(pending,cx==='level'?v:'default');
+     const root=popup.dialog.querySelector('.bq-level-body');
+     root.innerHTML=quickLevelEditor(pending.quickLevels,true);
+     root.querySelector(`[data-v="${v}"]`)?.focus({preventScroll:true});
+   });
+ }
+ paint();
+ if(open)show();
+ return {
+   click:show,
+   finish(save,focus,patch){
+     const changed=save&&saveQuickLevels(draft);
+     if(changed){
+       ui.quickLevels=draft.quickLevels;
+       ui.level=draft.level;
+     }
+     if(patch)Object.assign(ui,patch);
+     if(changed||patch)refresh();
+     else if(rail())rail().outerHTML=levelRail();
+     if(focus)(rail()?.querySelector('[aria-pressed=true]')||rail()?.querySelector('button'))?.focus({preventScroll:true});
+   }
+ };
 }
 function comparePanel(){
  if(state.page==='teams')return quickLevelEditor();
@@ -942,16 +1062,16 @@ function comparePanel(){
 }
 function explain(){
  const pairs=lang==='zh'?[
- ['专长和异色','可同时选择多个专长，再次点按取消。「全部」（All）是一个独立专长。未选择时显示所有专长。异色开关可与任一专长叠加。'],
+ ['专长和异色','可同时选择多个专长，再次点按取消。「全部」（All）是一个独立专长。未选择时显示所有专长。在「筛选」中开启「仅看异色」，可与任一专长叠加。'],
  ['形态和等级','未选进化路线的个体保留原形态。切换形态不会修改你的 Box。'],
  ['按专长','树果和「全部」看总能量，技能看预计触发次数。食材的前两槽相同看 A，不同看 B。Lv. 30 前默认看 A。'],
- ['等级','快捷栏最多保留四个等级。再次点击选中的等级或形态，即可分别还原。'],
+ ['等级','长按等级栏可选择最多四个快捷等级。再次点击选中的等级或形态，即可分别还原。'],
  ['PR 与产出','左上角在产出排名时显示筛选后的名次，平时显示全国图鉴编号。右上角是该形态和等级下的同种族百分位 PR。产出排名时，PR 和卡片下方的日产出使用同一指标。无可比产出时显示 PR —。'],
  ['搜索与排序','输入 #0025 查全国图鉴号，也可搜进化前后名称。缺失值置底，同分保留原序。']]:
- [['Specialty and Shiny','Choose one or more specialties. Tap a selected specialty again to clear it. All is a specialty. Select Any to include every specialty. Shiny works with every specialty.'],
+ [['Specialty and Shiny','Choose one or more specialties. Tap a selected specialty again to clear it. All is a specialty. Select Any to include every specialty. Choose Shiny only in Filter to combine it with any specialty.'],
  ['Form and level','Unresolved routes keep their Box form. Previewing an evolution never edits your Box.'],
  ['By specialty','Berries and All use total strength. Skills use triggers. Ingredients use A before Lv. 30 or when the first two slots match, and B otherwise.'],
- ['Levels','Choose up to four shortcuts. Tap the selected level or form again to use each Pokémon’s own level or form.'],
+ ['Levels','Touch and hold Level to choose up to four shortcuts. Tap the selected level or form again to use each Pokémon’s own level or form.'],
  ['PR and output','The top left shows the rank within filtered results when sorting by daily output, and the National Dex number otherwise. The top right shows the percentile for this species, form and level. In output rankings, PR uses the same metric as the daily output below. PR — means no comparable output.'],
  ['Search and sort','Search either form by name or use #0025 for the National Dex. Missing values go last and ties keep the original order.']];
  pairs.unshift([t('每日产出排名','Daily output rankings'),assumptions()],
@@ -970,7 +1090,7 @@ function open(which,p){
    edit={tab:'common',mode:'',dir:direction(),query:'',dirPicked:false,rating};
  }
  const first=kind==='effects'?effectPanel(p):kind==='compare'?comparePanel():kind==='sort'?sortPanel():kind==='rules'?explain():
- headSheet(t('Box 操作','Box actions'))+`<div class="cx-sheet-body cx-menu"><button type="button" data-box="tab" data-i="candy">${Visual.item("candy",22)}${t("家族糖果","Family Candy")}</button><button type="button" data-box="add">${icon('plus',20)}${t('添加宝可梦','Add Pokémon')}</button><button type="button" data-box="io">${icon('upload',20)}${t('导入或导出','Import or export')}</button>${Ratings.csvRowCount?btn('csv','',icon('download',20)+t('导出评分档案 CSV','Export rating archive as CSV')):''}${btn('rules','',icon('info',20)+t('评分与排序说明','Ratings and sorting'))}${btn('reset','',glyph('reset',20)+t('还原默认视图','Reset view'))}</div>`;
+ headSheet(t('Box 操作','Box actions'))+`<div class="cx-sheet-body cx-menu"><button type="button" data-box="tab" data-i="candy">${Visual.item('candy',22)}${candyTitle()}</button>${btn('compare','',glyph('filter',20)+t('对比条件','Comparison'))}<button type="button" data-box="io">${icon('upload',20)}${t('导入或导出','Import or export')}</button>${Ratings.csvRowCount?btn('csv','',icon('download',20)+t('导出评分档案 CSV','Export rating archive as CSV')):''}${btn('rules','',icon('info',20)+t('评分与排序说明','Ratings and sorting'))}${btn('reset','',glyph('reset',20)+t('还原默认视图','Reset view'))}</div>`;
  sheet.innerHTML=first;
  if(!sheet.open)sheet.showModal();
  sheet.scrollTop=0;
@@ -1022,14 +1142,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-cx]');if(!b)return;
  const k=b.dataset.cx,v=b.dataset.v;
  if(sheet.open&&kind==='compare'&&k!=='close'&&k!=='apply'){
-   if(k==='level'){
-     if(!quickChoices.includes(v))return;
-     const selected=new Set(edit.quickLevels);
-     if(!selected.delete(v))selected.add(v);
-     if(selected.size>quickLimit)return;
-     edit.quickLevels=quickChoices.filter(lv=>selected.has(lv));
-   }
-   if(k==='quick-default')edit.quickLevels=defaultQuick;
+   if(k==='level'||k==='quick-default')changeQuickLevel(edit,k==='level'?v:'default');
    if(k==='form')setForm(edit,v);
    if(k==='fruit'||k==='others'){edit.upgraded=false;edit[k]=v}
    if(k==='keep-ribbon')edit.keepRibbon=!edit.keepRibbon;
@@ -1037,11 +1150,21 @@ document.addEventListener('click',e=>{
    return paintSheet(k,v);
  }
  switch(k){
+  case 'shortcut':{
+   Object.assign(ui,BoxFilters.change(ui,v));refresh();
+   if(e.detail===0)tools.querySelector(`.bq-bar [data-v="${v}"]`)?.focus({preventScroll:true});
+   return;
+  }
+  case 'pick-filter':
+   return BoxChoicePicker.open({anchor:b.closest('[data-widget]'),tab:v,ui,filterRows,apply:patch=>{
+     Object.assign(ui,patch);refresh();
+     tools.querySelector(`[data-cx=pick-filter][data-v="${v}"]`)?.focus({preventScroll:true});
+   }});
   case 'filter':
    kind='filter';
-   return BoxFilters.open({ui,filterRows,resetFilters,label:metricText(),apply:patch=>{
+   return BoxFilters.open({ui,filterRows,resetFilters,tab:v,apply:patch=>{
     Object.assign(ui,patch);refresh();
-    tools.querySelector('[data-cx=filter]')?.focus({preventScroll:true});
+    tools.querySelector(`[data-cx=filter][data-v="${v}"]`)?.focus({preventScroll:true});
    }});
   case 'sort-tab':edit.tab=v;edit.query='';return paintSheet(k,v);
   case 'sort-sub':edit.mode=v;edit.query='';return paintSheet(k,v);
@@ -1075,15 +1198,12 @@ document.addEventListener('click',e=>{
   case 'close':sheet.close();return;
   case 'all':ui.spec.clear();break;
   case 'spec':if(!ui.spec.delete(v))ui.spec.add(v);break;
-  case 'shiny':ui.shiny=!ui.shiny;break;
   case 'form':setForm(ui,activeMode()===v?'base':v);break;
+  case 'custom-levels':return window.BoxFilters.startLevels();
   case 'level':ui.level=ui.level===v?'now':v;break;
   case 'layout':ui.layout=v;Ratings.setLayout(v==='list'?'compact':'cards');break;
   case 'apply':
-   if(edit.quickLevels!==ui.quickLevels){
-     if(!edit.quickLevels.includes(edit.level))edit.level='now';
-     try{localStorage.setItem(quickKey,JSON.stringify(edit.quickLevels))}catch{}
-   }
+   saveQuickLevels(edit);
    Object.assign(ui,edit);sheet.close();break;
   case 'clear':Object.assign(ui,resetFilters(),{shiny:false,spec:new Set()});state.q='';break;
   case 'reset':
@@ -1097,8 +1217,8 @@ document.addEventListener('click',e=>{
    return;
  }
  refresh();
- if(k==='apply')tools.querySelector('.cx-extra')?.focus({preventScroll:true});
- if(e.isTrusted&&e.detail===0&&['shiny','spec','all','level','form','reverse','layout'].includes(k))tools.querySelector(`[data-cx="${k}"][data-v="${v}"]`)?.focus({preventScroll:true});
+ if(k==='apply')tools.querySelector('[data-bq-levels] button')?.focus({preventScroll:true});
+ if(e.isTrusted&&e.detail===0&&['spec','all','level','form','reverse','layout'].includes(k))tools.querySelector(`[data-cx="${k}"][data-v="${v}"]`)?.focus({preventScroll:true});
 });
 function reset(){
  Object.assign(ui,defaultView());
@@ -1117,5 +1237,5 @@ window.addEventListener('hashchange',()=>{
  if(sheet.open)sheet.close();
  if(window.location?.hash==='#box/outputs'&&!projecting())ui.sort='projection';
 });
-return Object.freeze({comparisonLevel,levelRail,teamTraits,upgradeHelper,ratingLabel,ratingOptions,ratingPreview,selectedRun,toolbar:controls,view:content,updateGrid,reset,invalidate,projectionDetail,ratingDetail,savedScore,ratingScore,detailContext,setMew});
+return Object.freeze({comparisonLevel,levelRail,editQuickLevels,teamTraits,upgradeHelper,ratingLabel,ratingOptions,ratingPreview,selectedRun,toolbar:controls,view:content,updateGrid,reset,invalidate,projectionDetail,ratingDetail,savedScore,ratingScore,detailContext,setMew});
 })();

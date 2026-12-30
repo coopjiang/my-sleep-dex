@@ -39,6 +39,16 @@ window.BoxRanks=(()=>{
     const peak=DexSkillOutput.calculate(run.id,score.peak,run.skillLevel,run.effectSkill)[key.slice(3)];
     return peak>0?{...score,value:value(run,key),peak}:null;
   }
+  // Recorded growth, independent of MAX-level rating projections. A wild
+  // evolved form starts at Lv. 1. Only personal evolutions give a bonus.
+  function skillProgress(p){
+    const cap=BoxStore.skillCap(p.id);
+    const evolved=p.timesEvolved??0,seeds=p.mainSeeds??0;
+    const bonus=p.levelUnknown?0:Production.skillLevelBonus(p,p.level);
+    const total=1+evolved+seeds+bonus,level=Math.min(cap,total);
+    const linked=!p.skillLevelUnknown&&p.skillLevel===level;
+    return {evolved,seeds,bonus,total,cap,level,linked};
+  }
   function naturalHistory(p,id){
     if(p.timesEvolved!=null||p.skillLevelUnknown||p.levelUnknown||!Number.isInteger(p.skillLevel)||!Number.isInteger(p.level))return;
     const observed=p.skillLevelAt??p.level;
@@ -76,12 +86,14 @@ window.BoxRanks=(()=>{
     const key=[target,lv,omitRibbon].join('/');
     if(builds.has(key))return builds.get(key);
     const neutral=p.nature==='Unknown'&&!p.mint;
+    // The neutral placeholder must itself be eligible for Low Key Form.
+    const nature=p.nature==='Unknown'?(target==='8001'?'Serious':'Hardy'):p.nature;
     const limited=Production.specialty(id)==='All'&&(p.ingredients.length<3||p.subSkills.length<5);
     const helper=omitRibbon?{...p,ribbon:0}:p;
     const rows=[];
     for(const mewSkill of target==='151'?variants:[undefined]){
       const r=BoxOutput.calculate(helper,target,lv,{
-        mewSkill,knownSlotsOnly:limited,nature:neutral?'Hardy':p.nature,
+        mewSkill,knownSlotsOnly:limited,nature,
         naturalTimesEvolved:naturalHistory(p,target)
       });
       if(!r)continue;
@@ -138,5 +150,5 @@ window.BoxRanks=(()=>{
     if(reverse)rows.sort((a,b)=>a.score-b.score||a.i-b.i);
     return rows;
   }
-  return Object.freeze({formPatch,scenarios,signature,prepare,choices,select,reuse,value,poolKey,percentile,rank,variants:Object.freeze(variants),levels:Object.freeze(levels)});
+  return Object.freeze({formPatch,skillProgress,scenarios,signature,prepare,choices,select,reuse,value,poolKey,percentile,rank,variants:Object.freeze(variants),levels:Object.freeze(levels)});
 })();

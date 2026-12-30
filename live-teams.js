@@ -151,7 +151,7 @@ window.LiveTeams=(()=>{
     }
     const key=level+'/'+form;
     if(cache.views.has(key))return cache.views.get(key);
-    const data={plans:new Map(),targets:new Map(),items:[]};
+    const data={plans:new Map(),targets:new Map(),servings:new Map(),items:[]};
     const final=form==='full'||form==='upgraded';
     list.forEach((p,i)=>{
       const projected=form==='upgraded'?BoxUI.upgradeHelper(p,level):p;
@@ -419,25 +419,48 @@ window.LiveTeams=(()=>{
     }
     return result;
   }
+  // The same pot limit drives the editor preview and the team optimizer.
+  const mealLimit=(dish,pot)=>dish.size<=pot?21:dish.size<=2*pot?3:0;
   function targets(data,mode,pot){
     const key=mode+'/'+pot,recipes=recipesFor(mode),old=data.targets.get(key);
     if(old?.recipes===recipes)return old.plans;
-    let plans;
-    if(old){
-      // A level edit changes the value of a meal but not its ingredients,
-      // so the team that supplies the most servings is still valid.
-      const byId=new Map(old.plans.map(p=>[p.dish.id,p]));
-      plans=recipes.map(dish=>({...byId.get(dish.id),dish}));
-    }else{
-      if(data.targets.size>=9)data.targets.clear();
-      const entries=lineups(data,data.rows),support=entries?null:supporters(data.rows);
-      plans=recipes.map(dish=>target(data.rows,dish,dish.size<=pot?21:dish.size<=2*pot?3:0,support,entries));
-    }
+    // Changes to the pot can only move a recipe between 0, 3 and 21
+    // available slots. Reuse the same team until that threshold changes.
+    // A dish level edit only changes the Strength of the finished meal.
+    if(data.targets.size>=9)data.targets.clear();
+    const plans=recipes.map(dish=>{
+      const needed=mealLimit(dish,pot),id=dish.id+'/'+needed;
+      let plan=data.servings.get(id);
+      if(!plan){
+        const entries=lineups(data,data.rows);
+        if(!entries&&!data.support)data.support=supporters(data.rows);
+        plan=target(data.rows,dish,needed,data.support,entries);
+        data.servings.set(id,plan);
+      }
+      return plan.dish===dish?plan:{...plan,dish};
+    });
     data.targets.set(key,{recipes,plans});
     return plans;
   }
   function dishPlans(mode,pot=87,options={}){
     return targets(index(BoxStore.live.pokemon,options),mode,pot);
+  }
+  // Stock is this lineup's seven-day production, never the player's Bag.
+  // Count whole ingredients and cap each separately. Percent of required
+  // units is intentionally distinct from the number of complete servings.
+  function recipeCoverage({dish,stock,needed}){
+    if(!dish||!needed||!stock)return null;
+    let required=0,covered=0;
+    const items=dish.required.map(([id,quantity])=>{
+      const target=quantity*needed;
+      const produced=Math.max(0,Math.floor((stock[id]??0)+1e-9));
+      const used=Math.min(target,produced);
+      required+=target;
+      covered+=used;
+      return {id,quantity,produced,target,missing:target-used,percent:Math.floor(100*used/target)};
+    });
+    // Rounding 99.9% up would hide the last missing ingredient.
+    return {items,required,covered,percent:Math.floor(100*covered/required)};
   }
   // One fixed team, 18 weekday meals and three Sunday meals at double pot
   // capacity. No assumed Bag stock, fill ingredients, upgrades or criticals.
@@ -685,5 +708,5 @@ window.LiveTeams=(()=>{
   }
   return Object.freeze({areas,dishIds,maxDishLevel,dishStrength,
     get recipes(){return baseRecipes.map((_,mode)=>recipesFor(mode))},
-    plan,dishPlans,variety,suggestions});
+    plan,dishPlans,mealLimit,recipeCoverage,variety,suggestions});
 })();

@@ -16,6 +16,12 @@ The upstream repository includes the [Apache License 2.0](nerolis-LICENSE.md). P
 - The additional icons in `img/mainSkill/1001.webp` through `1012.webp` come from [RaenonX Main Skill Info](https://pks.raenonx.cc/en/mainskill/info). Their filenames match the local skill IDs. In order, the source icon IDs are 12, 42, 19, 34, 17, 29, 24, 26, 25, 15, 41 and 30.
 - [RaenonX](https://pks.raenonx.cc/en/pokedex) also provides the specialty, inventory and nature icons in `img/specialty`. These use the site's generic berry, mainSkill, ingredient, all3, bag, speed, mood, exp and mint pictograms.
 
+## Befriending Badges
+
+The [RaenonX Pokédex](https://pks.raenonx.cc/en/pokedex) supplies the per-form medal groups and the 258 sleeping profile icons in `img/friendship`. The [Befriending Badge tables](https://pks.raenonx.cc/en/stats/friend-medal) supply the four groups of Friendship Level thresholds and the shared Bronze, Silver and Gold medals. The heart is RaenonX's generic friendship icon. The local form IDs use `-A` for alternate patterns. The badge frame and overlay are rendered by My Sleep Dex.
+
+[Pokémon Sleep version 2.7.0](https://www.pokemonsleep.net/en/news/323537323733313434393837383737333737/) describes the profile reward at Silver and the frame at Gold. [Mythical Pokémon](https://www.pokemonsleep.net/en/news/333832393735353631373931373030393934/) can be befriended only once. Both Mew and Darkrai have a null medal group in the source Pokédex.
+
 ## Research areas and ranks
 
 The Basic, Great, Ultra and Master rank icons in `img/islands/rank-*.png` are unmodified [Neroli’s Lab assets](https://github.com/nerolis-lab/nerolis-lab/tree/d3753f148c0d40366e332b2ae51fdef855818b96/frontend/public/images/misc) from the same revision and license as the island artwork.

@@ -59,10 +59,10 @@ Object.assign(uiText, {
   'Direct gathering only. Energy stays above 80 with immediate collection. Includes personal bonuses. Excludes teammates, events, inventory limits and Main Skill drops.':'只估算直接采集量。假设 活力始终高于 80，产出后立即收取。计入自身加成，忽略队友、活动、持有上限和主技能产出。',
   'Largest gain in one ingredient at Lv. 50. Each Pokémon keeps its current form. Candy cost and losses in other ingredients are not scored.':'按升至 Lv. 50 后单项食材的最大日产量增幅排序。每只宝可梦保持当前形态，评分不考虑糖果消耗或其他食材的减产。',
 
-  'No Candy inventory in this backup.':'这份备份中没有糖果库存记录。',
+  'No Candy or Friendship Levels in this backup.':'这份备份中没有糖果或友好等级记录。',
   'Candy families':'家族糖果',
   'Owned':'持有量',
-  'Friendship Level':'友好度等级',
+  'Friendship Level':'友好等级','Candy & Friendship Level':'糖果与友好等级',
   'Candy & Skill Seeds':'糖果与技能种子','EXP & Skill Seeds':'EXP 与技能种子',
   'Stock is optional. An empty field means unknown. Team simulations keep zero starting ingredients.':'库存可选填，留空表示数量未知。配队模拟仍按零起始食材计算。',
   'Only the supplied slots are shown. Missing slot positions are unknown.':'只显示已有的槽位数据，无法确定缺失槽位的位置。',

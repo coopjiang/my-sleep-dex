@@ -39,7 +39,7 @@
  }
  :where(button:not(:disabled),nav a,summary):active{scale:.975;transition-duration:.07s}
  .cx-card .cx-detail:active{scale:none}
- .cx-switch i:before,.cx-shiny i:before,.lt-team i:before,.sync-auto i:before{transition:transform .15s var(--ease-standard)}
+ .cx-switch i:before,.lt-team i:before,.sync-auto i:before{transition:transform .15s var(--ease-standard)}
  .bd-toast,.bd-controls,.bf-foot,.bp-finish,.box-error{animation:dex-feedback .2s var(--ease-enter)}
  details[open]>:not(summary){animation:dex-feedback .15s var(--ease-standard)}
  nav .move-tab:after{animation:dex-tab .25s var(--ease-standard)}
@@ -52,20 +52,39 @@
  }
 }
 @media(prefers-reduced-motion:reduce){
- .bf-toggle i::before,.cx-switch i:before,.cx-shiny i:before{transition:none}
+ .bf-toggle i::before,.cx-switch i:before{transition:none}
 }
 /* A grip has a full header-sized target. Scrollable content keeps its usual
    touch behavior, including horizontal tab strips and pinch zoom. */
-@media(max-width:799px){
+@media(max-width:705px){
+ dialog{--dex-grab:grab}
+ dialog:active{--dex-grab:grabbing}
  :is(.bf-head,.cx-sheet-head,.bp-grip,.bp-top,.ds-top,.bd-review-head,.bd-discard-info,.bd-child>.modalhead,#modal:has(>.iv-config)>.modalhead){
    touch-action:pan-x pinch-zoom;-webkit-user-select:none;user-select:none
  }
- .ds-top{position:relative}
- :is(.ds-top,.bd-review-head,.bd-discard-info,.bd-child>.modalhead,#modal:has(>.iv-config)>.modalhead)::before{
+ .bf-head,.cx-sheet-head{cursor:var(--dex-grab)}
+ .bf-head{position:relative;padding-top:14px}
+ .bf-chips,.bf-tabs,.bf-head>.bf-search{cursor:auto}
+ :where(.bf-head,.bp-grip,.ds-top,.bd-review-head,.bd-discard-info,.bd-child>.modalhead,#modal:has(>.iv-config)>.modalhead)::before{
    position:absolute;top:6px;left:calc(50% - 20px);width:40px;height:4px;border-radius:5px;background:#d8e1ef
  }
- :is(.bd-review-head,.bd-discard-info)::before{content:""}
+ .bf-head::before{content:"";display:block;margin:0;top:9px}
 }
-@media(max-width:679px){.ds-top::before{content:""}}
-@media(max-width:620px){#modal:has(>.iv-config)>.modalhead::before{content:""}}
-@media(max-width:500px){.bd-child>.modalhead::before{content:""}}
+@media(max-width:679px){
+ .ds-top{position:relative;cursor:var(--dex-grab)}
+ .ds-top::before{content:""}
+}
+@media(max-width:620px){
+ #modal:has(>.iv-config)>.modalhead{cursor:var(--dex-grab)}
+ #modal:has(>.iv-config)>.modalhead::before{content:""}
+}
+@media(max-width:600px){
+ .bp-grip,.bp-top{cursor:var(--dex-grab)}
+ .bp-grip{position:relative;width:100%;height:13px;margin:0;background:none}
+ .bp-grip::before{content:"";top:9px}
+}
+@media(max-width:500px){
+ .bd-review-head,.bd-discard-info,.bd-child>.modalhead{cursor:var(--dex-grab)}
+ .bd-discard-info{position:relative;margin-top:-20px;padding-top:20px}
+ :is(.bd-review-head,.bd-discard-info,.bd-child>.modalhead)::before{content:""}
+}

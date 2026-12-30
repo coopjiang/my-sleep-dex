@@ -4,7 +4,7 @@
 // Form suffixes use the local Dex convention, e.g. 9001-2 becomes 9001-A2.
 window.CandyArt = (() => {
   'use strict';
-  const paths = Object.create(null);
+  const paths = Object.create(null), groups = [];
   for (const family of [
     [1,2,3], [4,5,6], [7,8,9], [10,11,12], [19,20], [23,24],
     [25,9001,'9001-A2',9002,9007,26,172], [27,28], [35,36,173], [37,7006,38,7007],
@@ -25,8 +25,10 @@ window.CandyArt = (() => {
     [848,849,8001], [872,873], [906,907,908], [909,910,911], [912,913,914],
     [921,922,923], [957,958,959], [974,975],
   ]) {
+    groups.push(Object.freeze(family.map(String)));
     const path = 'img/candy/' + family[0] + '.webp';
     for (const id of family) paths[id] = path;
   }
+  window.CandyFamilies = Object.freeze(groups);
   return Object.freeze(paths);
 })();

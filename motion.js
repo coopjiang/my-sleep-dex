@@ -70,6 +70,7 @@ window.DexMotion=(()=>{
  // The full-screen Pokémon editor keeps its own Back and unsaved-draft guard.
  const phone=matchMedia('(max-width:799px), (pointer:coarse)');
  const handles='.bf-head,.cx-sheet-head,.bp-grip,.bp-top,.ds-top,.bd-review-head,.bd-discard-info,.modalhead';
+ const controls='button,input,textarea,select,label,a,summary,[contenteditable],[role=slider],[role=button],.ds-trigger,.bp-finish,.bf-foot,.cx-sheet-foot,.bf-tabs,.bf-chips,.bq-grip';
  let pull;
  function cancelSheet(sheet){
    if(!sheet.open)return;
@@ -80,9 +81,10 @@ window.DexMotion=(()=>{
  }
  function release(close=false){
    if(!pull)return;
-   const {sheet,y,height,locked}=pull;
+   const {sheet,y,height,locked,capture,id}=pull;
    pull=null;
-   sheet.removeEventListener('touchmove',slide);
+   if(!capture)sheet.removeEventListener('touchmove',slide);
+   else if(capture.hasPointerCapture(id))capture.releasePointerCapture(id);
    if(!locked)return;
    sheet.style.removeProperty('transform');
    if(!sheet.open||!y)return;
@@ -101,48 +103,89 @@ window.DexMotion=(()=>{
      if(sheet.open)sheet.classList.remove('dex-slid');
    };
  }
- function slide(e){
-   if(!pull)return;
-   const p=pull,finger=e.touches[0];
-   if(e.touches.length!==1||!p.sheet.open||!e.cancelable)return release();
-   const y=finger.clientY-p.startY,x=Math.abs(finger.clientX-p.startX);
+ function drag(point){
+   const p=pull;
+   if(!p.sheet.open)return release();
+   const y=point.clientY-p.startY,x=Math.abs(point.clientX-p.startX);
    if(!p.locked){
      if(Math.max(Math.abs(y),x)<7)return;
      if(y<=x*1.25)return release();
      p.locked=true;
    }
-   e.preventDefault();
    p.y=Math.min(p.height,Math.max(0,y));
    p.sheet.style.transform=`translate3d(0,${p.y}px,0)`;
  }
- document.addEventListener('touchstart',e=>{
-   if(pull)release();
-   if(!phone.matches||e.touches.length!==1)return;
+ function finish(time){
+   if(!pull)return;
+   const {y,time:start,height}=pull;
+   const threshold=Math.min(110,Math.max(52,height*.18));
+   release(y>=threshold||y>=42&&y>(time-start)*.65);
+ }
+ function begin(e,{clientX:x,clientY:y},id){
+   if(!phone.matches||pull)return;
    const target=e.target,sheet=target.closest('dialog[open]');
-   if(!sheet||target.closest('input,textarea,select,label,a,[contenteditable],[role=slider],.ds-trigger,.bp-finish,.bf-foot,.cx-sheet-foot'))return;
+   if(!sheet||target.closest(controls))return;
    const style=getComputedStyle(sheet);
    if(style.borderBottomLeftRadius!=='0px'||style.borderTopLeftRadius==='0px')return;
-   const {clientX:x,clientY:y}=e.touches[0],rect=sheet.getBoundingClientRect();
-   // Leave screen-edge navigation, backdrop taps and mid-scroll gestures to Safari.
-   if(x<24||x>innerWidth-24||y<rect.top||y>rect.bottom)return;
-   if(!target.closest(handles)&&y>rect.top+18){
+   const rect=sheet.getBoundingClientRect(),header=target.closest(handles);
+   if(x<24||x>innerWidth-24||x<rect.left||x>rect.right||y<rect.top||y>rect.bottom)return;
+   if(!header&&y>rect.top+24){
+     // Only touch can pull from the top of a list. Mouse drags in the
+     // body remain available for selection and scrolling.
+     if(id!=null)return;
      for(let node=target;node;node=node.parentElement){
        if(node.scrollTop>1)return;
        if(node===sheet)break;
      }
    }
+   const capture=id!=null?(header||target):null;
+   if(capture){
+     capture.setPointerCapture(id);
+     if(e.cancelable)e.preventDefault();
+   }else sheet.addEventListener('touchmove',slide,{passive:false});
    running.get(sheet)?.cancel();
-   pull={sheet,startX:x,startY:y,time:e.timeStamp,height:rect.height,y:0};
-   // Only a candidate sheet needs a non-passive move listener. The page
-   // and any gesture starting partway down a list keep native scrolling.
-   sheet.addEventListener('touchmove',slide,{passive:false});
+   pull={sheet,capture,id,startX:x,startY:y,time:e.timeStamp,height:rect.height,y:0};
+ }
+ // Capture on the actual header so leaving the small grip, or crossing a
+ // button while dragging, neither interrupts the gesture nor clicks it.
+ document.addEventListener('pointerdown',e=>{
+   if(!e.isPrimary&&e.pointerType==='touch')return release();
+   if(e.isPrimary&&e.button===0&&!e.ctrlKey)begin(e,e,e.pointerId);
+ },true);
+ document.addEventListener('pointermove',e=>{
+   if(pull&&pull.id===e.pointerId)drag(e);
+ },true);
+ document.addEventListener('pointerup',e=>{
+   if(!pull||pull.id!==e.pointerId)return;
+   drag(e);
+   finish(e.timeStamp);
+ },true);
+ for(const type of ['pointercancel','lostpointercapture']){
+   document.addEventListener(type,e=>{
+     if(!pull||pull.id!==e.pointerId)return;
+     // Moving implicit touch capture from a title or image to its header
+     // can also emit lostpointercapture on that child.
+     if(type==='lostpointercapture'&&e.target!==pull.capture&&pull.capture.hasPointerCapture(pull.id))return;
+     release();
+   },true);
+ }
+ // Keep touch-only browsers and scrollable lists working. Modern phones
+ // also emit Touch Events for a captured pointer; never run both paths.
+ function slide(e){
+   if(!pull||pull.capture)return;
+   if(e.touches.length!==1||!e.cancelable)return release();
+   drag(e.touches[0]);
+   if(pull?.locked)e.preventDefault();
+ }
+ document.addEventListener('touchstart',e=>{
+   if(e.touches.length!==1)return release();
+   begin(e,e.touches[0]);
  },{passive:true,capture:true});
  document.addEventListener('touchend',e=>{
-   if(!pull)return;
-   const {y,time,height,locked}=pull;
-   if(locked&&e.cancelable)e.preventDefault();
-   const threshold=Math.min(110,Math.max(52,height*.18));
-   release(!e.touches.length&&(y>=threshold||y>=42&&y>(e.timeStamp-time)*.65));
+   if(!pull||pull.capture)return;
+   if(pull.locked&&e.cancelable)e.preventDefault();
+   if(e.touches.length)release();
+   else finish(e.timeStamp);
  },{capture:true,passive:false});
  document.addEventListener('touchcancel',()=>release(),{capture:true,passive:true});
  document.addEventListener('close',e=>{

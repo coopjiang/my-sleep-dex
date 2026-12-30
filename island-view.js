@@ -26,11 +26,19 @@ window.IslandView = (() => {
     'Weekly Dish Strength':'每周料理能量','meals':'份','Sun.':'周日','Different recipes':'不同料理','Most variety':'多种料理配队',
     'Dish level':'料理等级','Base Strength per meal':'每份基础能量','Increase level':'升一级','Decrease level':'降一级',
     'Dish or ingredient':'料理或食材','Sunday only':'仅限周日','Larger pot required':'需扩大锅容量',
-    'Weekly ingredients':'每周食材','Produced / needed':'产出 / 需求','Shortfall':'缺口',
+    'Coverage':'覆盖率','Produced / needed':'产出 / 需求','Shortfall':'缺口',
+    'Ingredient coverage':'食材覆盖率','Pot required':'每餐锅容量','Sunday pot':'周日锅容量',
+    'Decrease capacity':'减小锅容量','Increase capacity':'增大锅容量','Default':'默认',
+    'Recipe preview':'料理试算','Fits on weekdays':'平日可容纳','Sunday only · 3 meals':'仅限周日 · 3 餐',
+    'Full week · 21 meals':'全周 · 21 餐','No starting ingredients':'起始食材为 0',
+    'Surplus ingredients cannot fill a shortage of another ingredient.':'一种食材的余量不能填补其他食材的缺口。',
+    'Sort recipes':'料理排序','Most meals':'可做餐数','Lowest coverage':'覆盖率从低到高',
+    'Largest pot first':'所需锅容量从大到小',
     'No matching recipes':'没有匹配的食谱','Apply':'应用','Cancel':'取消','Fixed Berries':'固定树果'
   });
 
   for(const row of window.LiveTeams?.recipes.flat()||[])uiText[row.name]=row.zh;
+  const defaultPot=87;
 
   // Projections and weekly berry selections stay local to this view. Read
   // saved cooking inputs on every render, including after a remote update.
@@ -52,7 +60,8 @@ window.IslandView = (() => {
   }
   const favorites={};
   const settings=()=>BoxStore.live.cooking||{};
-  const capacity=()=>settings().pot??87;
+  const capacity=()=>settings().pot??defaultPot;
+  const projection=()=>({level:BoxUI.comparisonLevel(),form,goal});
   const isLive=()=>!!(window.LiveTeams&&window.BoxRanks&&window.BoxStore?.live?.pokemon?.length);
   const suggestions=()=>isLive()?LiveTeams.suggestions(capacity(),favorites):[];
   const action=(key,body,attr='')=>`<button type="button" data-iv="${key}" ${attr}>${body}</button>`;
@@ -133,11 +142,12 @@ window.IslandView = (() => {
       return false;
     }
   }
+  const validPot=n=>Number.isSafeInteger(n)&&n>0;
   function editNumber(input){
     if(!draft||state.page!=='teams')return;
     const percent=input.dataset.ivSet==='bonus';
     const raw=input.value.trim(),n=Number(raw);
-    const valid=/^[0-9]+$/.test(raw)&&Number.isSafeInteger(n)&&(percent?n<=95:n>0);
+    const valid=/^[0-9]+$/.test(raw)&&(percent?n<=95:validPot(n));
     input.setAttribute('aria-invalid',String(!valid));
     dialog.querySelector('[data-iv="apply"]').disabled=!!invalidField();
     if(percent){
@@ -270,7 +280,11 @@ window.IslandView = (() => {
     dialog.close();
     if(!changed)return;
 
-    // A level can reorder the whole list. Restore open rows by dish ID, not rank.
+    refreshRecipes(`${source} [data-iv="dish-level"][data-id="${dish.id}"]`,top,
+      source==='.iv-recipes'?'.iv-top strong':'[data-dish="0"] summary');
+  }
+  // Levels, capacity and sorting can move a recipe. Restore it by dish ID.
+  function refreshRecipes(selector,top,fallback='[data-iv="pot"]'){
     const search=result.querySelector('[data-iv-search]').value;
     const expanded=new Set(Array.from(result.querySelectorAll('.iv-recipe[open]'),
       row=>plans[row.dataset.dish].dish?.id||'variety'));
@@ -289,13 +303,88 @@ window.IslandView = (() => {
       expandRow(row);
     }
     if(expanded.size)localize();
-    const target=result.querySelector(`${source} [data-iv="dish-level"][data-id="${dish.id}"]`)||
-      result.querySelector(source==='.iv-recipes'?'.iv-top strong':'[data-dish="0"] summary');
+    const target=result.querySelector(selector)||result.querySelector(fallback);
     if(target){
       target.focus({preventScroll:true});
       window.scrollBy(0,target.getBoundingClientRect().top-top);
       target.classList.add('iv-updated');
     }
+  }
+  let potEdit;
+  function openPot(button){
+    const dish=button.dataset.id;
+    const selected=dish&&plans.find(p=>p.dish?.id===dish)?.dish;
+    potEdit={top:button.getBoundingClientRect().top,
+      selector:selected?`[data-iv="pot"][data-id="${dish}"]`:'[data-iv="pot"]'};
+    const recipes=LiveTeams.recipes[category].filter(d=>d.size>defaultPot||d===selected).sort((a,b)=>a.size-b.size);
+    const preset=(n,body)=>action('pot-preset',body+'<strong>'+n+'</strong>'+icon('check',16),
+      `data-id="${n}" aria-pressed="false"`);
+    show('Pot Capacity',`<div class="iv-config iv-pot-editor">
+      <div class="iv-level-body">
+        <div class="iv-stepper">
+          ${action('pot-down','−','aria-label="Decrease capacity"')}
+          <label class="iv-number">${Visual.item('pot',25)}
+            <input type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" pattern="[0-9]*"
+              aria-label="Pot Capacity" aria-describedby="iv-pot-error" required data-iv-pot value="${selected?.size??capacity()}"></label>
+          ${action('pot-up',icon('plus',20),'aria-label="Increase capacity"')}
+        </div>
+        <div class="iv-pot-preview" aria-live="polite">
+          <span><span>Fits on weekdays</span><b data-pot-daily></b></span>
+          <span><span>Sunday pot</span><b data-pot-sun></b></span>
+        </div>
+        <div class="iv-error" id="iv-pot-error" role="alert"></div>
+        <div class="iv-presets">
+          ${preset(defaultPot,Visual.item('pot',32)+'<span>Default</span>')}
+          <h3><span>Recipe preview</span><span>${modes[category]}</span></h3>
+          ${recipes.map(d=>preset(d.size,`${img(art.meals[d.name],34)}<span>${bookText(d.name)}
+            <span class="iv-estimate" data-pot-result="${d.id}"></span></span>`)).join('')}
+        </div>
+      </div>
+      <div class="iv-actions">${action('cancel','Cancel')}${action('save-pot','Apply')}</div>
+    </div>`);
+    updatePot(dialog.querySelector('[data-iv-pot]'));
+  }
+  function updatePot(input){
+    const raw=input.value.trim(),n=Number(raw);
+    const valid=/^[0-9]+$/.test(raw)&&validPot(n);
+    input.setAttribute('aria-invalid',String(!valid));
+    dialog.querySelector('[data-iv="save-pot"]').disabled=!valid;
+    dialog.querySelector('[data-iv="pot-down"]').disabled=!valid||n===1;
+    dialog.querySelector('[data-iv="pot-up"]').disabled=!valid||!validPot(n+1);
+    dialog.querySelector('.iv-error').textContent=valid?'':tr('Positive integer');
+    for(const option of dialog.querySelectorAll('[data-iv="pot-preset"]')){
+      option.setAttribute('aria-pressed',String(valid&&+option.dataset.id===n));
+    }
+    // Preview only the single-dish lineups. Applying also updates mixed menus.
+    const dishes=LiveTeams.recipes[category];
+    const daily=dishes.filter(d=>LiveTeams.mealLimit(d,n)===21).length;
+    dialog.querySelector('[data-pot-daily]').textContent=valid?daily+' / '+dishes.length:'—';
+    dialog.querySelector('[data-pot-sun]').textContent=valid?fmt(n*2):'—';
+    const previews=dialog.querySelectorAll('[data-pot-result]');
+    if(previews.length){
+      const rows=valid?LiveTeams.dishPlans(category,n,projection()):[];
+      for(const slot of previews){
+        const row=rows.find(r=>r.dish.id===slot.dataset.potResult);
+        if(!row?.needed){
+          slot.textContent=valid?tr('Larger pot required'):'—';
+          continue;
+        }
+        const {count,needed}=row,{percent}=LiveTeams.recipeCoverage(row);
+        slot.classList.toggle('iv-short',percent<100);
+        slot.innerHTML=`<span>${count} / ${needed} ${tr(needed===3?'Sun.':'meals')}</span>${meter(percent)}<b>${percent}%</b>`;
+      }
+    }
+    return valid?n:null;
+  }
+  function applyPot(){
+    const pot=updatePot(dialog.querySelector('[data-iv-pot]'));
+    if(!pot||!potEdit)return;
+    const changed=pot!==capacity();
+    if(changed&&!saveSettings({pot}))return;
+    const {selector,top}=potEdit;
+    potEdit=undefined;
+    dialog.close();
+    if(changed)refreshRecipes(selector,top);
   }
   function cooking(meals){
     if(!meals.length)return '<p class="iv-none">No complete recipes</p>';
@@ -306,6 +395,21 @@ window.IslandView = (() => {
   }
   // Weekly output uses feasible meals, never the nominal pot limit.
   const dishTotal=plan=>plan.dish?plan.dish.strength*plan.count:plan.cooking;
+  const meter=p=>`<span class="iv-meter" aria-hidden="true"><span style="width:${p}%"></span></span>`;
+  function potBadge(dish){
+    return action('pot',Visual.item('pot',16)+dish.size,
+      `data-id="${dish.id}" class="iv-need" title="Pot required" aria-label="${tr('Pot required')} ${dish.size}" aria-haspopup="dialog"`);
+  }
+  function coverageStrip({coverage,dish}){
+    if(!coverage)return '';
+    const {items,percent}=coverage;
+    const foods=items.map(({id,missing,percent:p})=>
+      `<span class="iv-unit${missing?' iv-short':''}" title="${tr(YIELDS[id-1].name)} · ${p}%">${img('img/food/'+id+'.webp',20,YIELDS[id-1].name)}</span>`).join('');
+    return `<span class="iv-strip">${potBadge(dish)}
+      <span class="iv-cover${percent<100?' iv-short':''}"><span class="iv-units">${foods}</span>
+        <span class="iv-cover-label">Coverage</span>${meter(percent)}<b>${percent}%</b>
+      </span></span>`;
+  }
   function recipeRow(plan,key){
     const {dish,team,count,needed}=plan;
     const title=dish?dish.name:'Most variety';
@@ -315,46 +419,64 @@ window.IslandView = (() => {
     const portraits=team.map(m=>img('img/dex/'+m.id+'.webp',29,monName(m.id))).join('');
     const identity=`<span class="iv-dish-title"><b>${bookText(title)}</b><span>${portraits}</span></span>`;
     const artIcon=dish?levelButton(dish):`<span class="iv-plate">${img(modeArt[category],44)}</span>`;
-    if(dish&&!needed)return `<div class="iv-dish iv-too-big" data-dish="${key}">${artIcon}${identity}<small>Larger pot required</small></div>`;
+    if(dish&&!needed)return `<div class="iv-dish iv-too-big" data-dish="${key}">${artIcon}${identity}<small>Larger pot required</small>${potBadge(dish)}</div>`;
     return `<details class="iv-recipe" data-dish="${key}">
       <summary class="iv-dish">${artIcon}${identity}
-        <span class="iv-count"><b>${amount(dishTotal(plan))}</b><small>${servings} <span>${label}</span></small></span>${icon('down',16)}</summary>
+        <span class="iv-count"><b>${amount(dishTotal(plan))}</b><small${needed===3?' class="iv-sunday"':''}>${servings} <span>${label}</span></small></span>
+        ${coverageStrip(plan)}${icon('down',16)}</summary>
       <div class="iv-breakdown"></div></details>`;
   }
   // The variety summary is separate from single-recipe rankings. These
   // suggestions are independent of the island's favorites and area bonus.
-  let plans;
+  let plans,order='strength',orderTop;
+  const sorts={strength:'Weekly Dish Strength',size:'Largest pot first',count:'Most meals',coverage:'Lowest coverage'};
+  function compareRecipes(a,b){
+    const first=order==='size'?b.dish.size-a.dish.size:order==='count'?b.count-a.count:
+      order==='coverage'?(a.coverage?.percent??101)-(b.coverage?.percent??101):0;
+    return first||dishTotal(b)-dishTotal(a)||Number(!!b.needed)-Number(!!a.needed)||b.count-a.count||b.dish.strength-a.dish.strength;
+  }
+  function sortOptions(button){
+    orderTop=button.getBoundingClientRect().top;
+    show('Sort recipes',`<div class="iv-config iv-sort"><div class="iv-presets">${Object.entries(sorts).map(([id,label])=>
+      action('order',`<span>${label}</span>${icon('check',16)}`,`data-id="${id}" aria-pressed="${id===order}"`)).join('')}</div></div>`);
+  }
   function recipeTeams(options){
     const pot=capacity();
-    const dishes=[...LiveTeams.dishPlans(category,pot,options)].sort((a,b)=>
-      dishTotal(b)-dishTotal(a)||Number(!!b.needed)-Number(!!a.needed)||b.count-a.count||b.dish.strength-a.dish.strength);
+    const dishes=LiveTeams.dishPlans(category,pot,options)
+      .map(plan=>({...plan,coverage:LiveTeams.recipeCoverage(plan)})).sort(compareRecipes);
     plans=[LiveTeams.variety(category,pot,options),...dishes];
     return `<section class="panel iv-targets">
-      <div class="iv-rec-head"><h2>Recipe teams</h2><span class="iv-info">${Visual.item('pot',19)}<span>Pot Capacity</span> ${pot}</span></div>
+      <div class="iv-rec-head"><h2>Recipe teams</h2>${action('pot',Visual.item('pot',19)+'<span>Pot Capacity</span> '+pot+icon('down',15),'class="iv-info" aria-haspopup="dialog"')}</div>
       ${dishTabs('category',category)}
       ${recipeRow(plans[0],0)}
       <div class="iv-rec-tools">
         <label class="iv-search">${icon('search',18)}<input type="search" autocomplete="off" data-iv-search placeholder="Dish or ingredient" aria-label="Dish or ingredient"></label>
-        <span class="iv-weekly">${Visual.item('strength',17)}<span>Weekly Dish Strength</span><span aria-hidden="true">↓</span></span>
+        ${action('sort',`${order==='strength'?Visual.item('strength',17):''}<span>${sorts[order]}</span>${icon('down',15)}`,
+          'class="iv-weekly" aria-haspopup="dialog" title="Sort recipes"')}
       </div>
       <div class="iv-dishes">${dishes.map((plan,i)=>recipeRow(plan,i+1)).join('')}</div>
       <p class="iv-none" hidden>No matching recipes</p>
     </section>`;
   }
   function expand(plan,key){
-    const {team,dish,stock,needed}=plan;
+    const {team,dish,coverage,needed}=plan;
     const members=team.map(({i,id,level})=>action('helper',img('img/dex/'+id+'.webp',52,monName(id))+'<b>Lv. '+level+'</b>',
       `data-id="${i}" data-line="${key}" data-revision="${revision}" aria-haspopup="dialog"`)).join('');
     const heading=`<div class="iv-team-links">${members}</div>`;
     if(!dish)return heading+`<div class="iv-menu">${plan.meals.map(({dish:d})=>`<div>${levelButton(d)}<span>${bookText(d.name)}</span></div>`).join('')||'<span>No complete recipes</span>'}</div>`;
-    const supplies=dish.required.map(([id,quantity])=>{
-      const target=quantity*needed,produced=Math.floor(stock[id]);
-      return `<div>${img('img/food/'+id+'.webp',25,YIELDS[id-1].name)}<b>×${quantity}</b><span>${produced} / ${target}</span>
-       ${produced<target?`<strong>−${target-produced}</strong>`:icon('check',18)}</div>`;
-    }).join('');
+    if(!coverage)return heading;
+    const supplies=coverage.items.map(({id,quantity,produced,target,missing,percent})=>
+      `<div class="iv-food${missing?' iv-short':''}">${img('img/food/'+id+'.webp',28)}
+        <span class="iv-food-name"><span>${YIELDS[id-1].name}</span> ×${quantity}</span>
+        <span class="iv-ratio" title="Produced / needed">${produced} / ${target}</span>
+        <b>${percent}%</b>${meter(percent)}
+        ${missing?`<strong title="Shortfall">−${missing}</strong>`:icon('check',15)}</div>`).join('');
     return heading+`<div class="iv-supply">
-      <div><span>Weekly ingredients</span><span>Produced / needed</span><span>Shortfall</span></div>
-      ${supplies}</div>`;
+      <div class="iv-supply-head" title="Surplus ingredients cannot fill a shortage of another ingredient.">
+        <span>Ingredient coverage</span><b>${fmt(coverage.covered)} / ${fmt(coverage.required)}</b>
+        <strong${coverage.percent<100?' class="iv-short"':''}>${coverage.percent}%</strong></div>
+      ${supplies}
+      <div class="iv-supply-note"><span>${needed===3?'Sunday only · 3 meals':'Full week · 21 meals'}</span><span>No starting ingredients</span></div></div>`;
   }
   function expandRow(row){
     const slot=row.querySelector('.iv-breakdown');
@@ -380,12 +502,13 @@ window.IslandView = (() => {
   }
   document.addEventListener('input',e=>{
     if(e.target.dataset?.ivSet)return editNumber(e.target);
+    if(e.target.hasAttribute?.('data-iv-pot'))return updatePot(e.target);
     if(e.target.hasAttribute?.('data-iv-level'))return updateLevel(e.target);
     if(e.target.hasAttribute?.('data-iv-search'))filterRecipes(e.target);
   });
   function live(){
     if(!isLive())return blank('No eligible Pokémon');
-    const options={level:BoxUI.comparisonLevel(),form,goal},a=area(),plan=LiveTeams.plan(current,mode,capacity(),selected(),options);
+    const options=projection(),a=area(),plan=LiveTeams.plan(current,mode,capacity(),selected(),options);
     const dishFirst=mode&&goal==='dish';
     revision++;
     displayed.clear();remember(plan.team,'island');
@@ -439,10 +562,25 @@ window.IslandView = (() => {
         return updateLevel(input);
       }
       case 'save-level':return applyLevel();
+      case 'pot':
+        event.preventDefault();
+        return openPot(button);
+      case 'pot-up':case 'pot-down':case 'pot-preset':{
+        const input=dialog.querySelector('[data-iv-pot]');
+        input.value=String(iv==='pot-preset'?+id:+input.value+(iv==='pot-up'?1:-1));
+        return updatePot(input);
+      }
+      case 'save-pot':return applyPot();
+      case 'sort':return sortOptions(button);
+      case 'order':
+        dialog.close();
+        if(order===id)return;
+        order=id;
+        return refreshRecipes('[data-iv="sort"]',orderTop);
       case 'area':return openPicker();
       case 'choose':return choose(+id);
       case 'berry':return toggleBerry(+id);
-      case 'cancel':draft=levelEdit=undefined;dialog.close();return;
+      case 'cancel':draft=levelEdit=potEdit=undefined;dialog.close();return;
       case 'apply':
         if(!draft||!validSettings())return;
         if(!saveSettings({bonuses:draft.bonuses,pot:draft.pot}))return;
@@ -467,11 +605,16 @@ window.IslandView = (() => {
     }
   });
   document.addEventListener('focusin',event=>{
-    if(event.target.dataset?.ivSet)event.target.select();
+    if(event.target.dataset?.ivSet||event.target.hasAttribute?.('data-iv-pot'))event.target.select();
   });
   document.addEventListener('keydown',event=>{
     const key=event.target.dataset?.ivSet;
     if(event.key!=='Enter'||event.isComposing)return;
+    if(event.target.hasAttribute?.('data-iv-pot')){
+      event.preventDefault();
+      if(!event.repeat)applyPot();
+      return;
+    }
     if(event.target.hasAttribute?.('data-iv-level')){
       event.preventDefault();
       if(!event.repeat)applyLevel();

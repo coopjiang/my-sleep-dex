@@ -22,27 +22,27 @@ window.BoxPickers=(()=>{
  const subName=id=>id?t(BoxNames.sub(id),BOX_ART.subSkill[id]):t('未记录','Empty');
  const foodName=id=>t(DexPickers.foodLabel(id,'zh'),YIELDS[id-1].name);
  const blank=value=>value??'—';
+ const rarity=id=>[1,2,3,4,5,8,18].includes(id)?'gold':[7,10,11,13,15,19].includes(id)?'blue':'grey';
  function subIcon(id){
    if(!id)return svg('plus',19);
-   const tone=[1,2,3,4,5,8,18].includes(id)?'gold':[7,10,11,13,15,19].includes(id)?'blue':'grey';
-   return `<i class="bp-symbol bp-${tone}" aria-hidden="true" style="--bp-icon:url(img/subSkill/${id}.webp)"></i>`;
- }
- function railSlot(index,active,changed,locked,label,value,desc,empty=false){
-   return `<button type="button" data-bp="slot" data-value="${index}" ${selected(index===active)} ${locked?'disabled':''}
-    class="bp-slot${changed?' bp-changed':''}${empty?' bp-empty':''}" aria-label="${label} · ${desc}"><b>${label}</b><span>${value}</span></button>`;
+   return `<i class="bp-symbol bp-${rarity(id)}" aria-hidden="true" style="--bp-icon:url(img/subSkill/${id}.webp)"></i>`;
  }
  const live=(label,value)=>`<div class="bp-live" role="status"><b>${label}</b><span>${value}</span></div>`;
  const diff=(a,b)=>a===b?b:`<del>${a}</del>${svg('arrow',15)}${b}`;
 
  function skills({draft,data,slot}){
    const list=data.subSkills;
-   const rail=levels.map((lv,i)=>railSlot(i,slot,(draft.subSkills[i]??null)!==(list[i]??null),false,
-     'Lv. '+lv,subIcon(list[i]),subName(list[i]),list[i]==null)).join('');
+   const rail=levels.map((lv,i)=>{
+     const id=list[i],changed=(draft.subSkills[i]??null)!==(id??null);
+     return `<button type="button" data-bp="slot" data-value="${i}" ${selected(i===slot)}
+       class="bp-slot bp-${id?rarity(id):'empty'}${changed?' bp-changed':''}" aria-label="Lv. ${lv} · ${subName(id)}">
+       <b>Lv. ${lv}</b><span>${subIcon(id)}</span></button>`;
+   }).join('');
    function choice(k,short){
      const index=list.indexOf(k),on=index===slot,used=index>=0&&!on;
      const label=subName(k);
      return `<button type="button" data-bp="sub" data-value="${k}" ${selected(on)}
-       class="bp-option${used?' bp-used':''}" aria-label="${label} · Lv. ${levels[used?index:slot]}">
+       class="bp-option bp-${rarity(k)}${used?' bp-used':''}" aria-label="${label} · Lv. ${levels[used?index:slot]}">
        ${subIcon(k)}<span>${short?label.slice(-1):label}</span>${on?check(true):used?'<small>Lv.'+levels[index]+'</small>':''}</button>`;
    }
    const group=(title,ids,short=false)=>`<div class="bp-group"><b>${title}</b><div class="bp-choices${short?' bp-trio':''}">${ids.map(k=>choice(k,short)).join('')}</div></div>`;
@@ -52,39 +52,73 @@ window.BoxPickers=(()=>{
      ${group(t('主技能','Main Skill'),[14,15,11,18])}
      ${group(t('持有上限提升','Inventory Up'),[9,10,19],true)}`;
  }
- function foods({draft,data,slot,slots}){
-   const list=data.ingredients;
-   const rail=foodLevels.map((v,i)=>{
-     const id=list[i],qty=slots[i].find(([k])=>k===id)?.[1];
-     const fixed=slots[i].length===1&&!!qty;
-     return railSlot(i,slot,id!==draft.ingredients[i],fixed||i>list.length,
-       'Lv. '+v,id?image('food',id,25)+' ×'+blank(qty):svg('plus',20),
-       id?foodName(id)+' ×'+blank(qty):t('未记录','Empty'));
+ // Box records allow an unknown suffix. A gap can exist only in the open picker.
+ const foodGap=list=>list.findIndex(id=>id==null);
+ // Remove only the requested slot. Keep later picks at their own levels
+ // and trim any newly unknown suffix to match the Box record format.
+ function toggleFood(slots,ingredients,slot,id){
+   const options=slots?.[slot];
+   if(!options?.some(([k,n])=>k===id&&n>0))return;
+   if(slot===0&&options.length===1&&ingredients[slot]===id)return;
+   const list=ingredients.slice();
+   while(list.length<slot)list.push(null);
+   list[slot]=list[slot]===id?null:id;
+   while(list.length&&list.at(-1)==null)list.pop();
+   return list;
+ }
+ const foodHint=gap=>gap<0?'':t('请补选 Lv. '+foodLevels[gap]+' 的食材','Choose an ingredient for Lv. '+foodLevels[gap]);
+ function foods({draft,data,slots,inline=false}){
+   const list=data.ingredients,gap=foodGap(list);
+   const action=inline?'data-bd="pick-food"':'data-bp="food"';
+   const groups=slots.map((options,i)=>{
+     const lv='Lv. '+foodLevels[i],cols=Math.min(3,options.length);
+     const changed=(list[i]??null)!==(draft.ingredients[i]??null);
+     const items=options.map(([id,n])=>{
+       const on=id===list[i],fixed=i===0&&options.length===1&&on;
+       const label=bookText(foodName(id)+' ×'+n);
+       return `<button type="button" class="bp-food" ${action} data-slot="${i}" data-value="${id}"
+         ${selected(on)} ${fixed?'disabled':''} aria-label="${lv} · ${label}" title="${label}">
+         ${image('food',id,32)}<span>×${n}</span>${inline||on?check(true):''}</button>`;
+     }).join('');
+     const heading=inline?'':`<b class="bp-food-level${changed?' bp-changed':''}${gap===i?' bp-missing':''}">${lv}</b>`;
+     return `<div class="bp-food-group" role="group" aria-label="${lv}" style="--cols:${cols}">
+       ${heading}
+       <div class="bp-food-grid">${items}</div></div>`;
    }).join('');
-   const items=slots[slot].map(([id,n])=>{
-     const on=id===list[slot];
-     return `<button type="button" class="bp-item" data-bp="food" data-value="${id}" ${selected(on)}>
-       ${image('food',id,31)}<b>${foodName(id)}</b><span>×${n}</span>${check(on)}</button>`;
-   });
-   return `<div class="bp-anchor"><div class="bp-rail bp-foods">${rail}</div></div>
-     <div class="bp-items" role="group" aria-label="Lv. ${foodLevels[slot]}">${items.join('')}</div>`;
+   return `<div class="bp-foods${slots.some(opts=>opts.length>3)?' bp-many':''}">${groups}</div>
+     <div class="bp-food-hint" role="status">${foodHint(gap)}</div>`;
+ }
+ function inlineFoods(draft,ingredients=draft.ingredients){
+   return foods({draft,data:{ingredients},slots:Production.profile(draft.id).slots,inline:true});
+ }
+ function updateInlineFoods(host,list){
+   for(const choice of host.querySelectorAll('[data-bd="pick-food"]')){
+     const selected=list[choice.dataset.slot]===+choice.dataset.value;
+     if(choice.getAttribute('aria-pressed')!==String(selected)){
+       choice.setAttribute('aria-pressed',String(selected));
+       choice.disabled=selected&&+choice.dataset.slot===0&&choice.parentElement.childElementCount===1;
+     }
+   }
+   host.querySelector('.bd-inline-foods .bp-food-hint').textContent=foodHint(foodGap(list));
  }
 
  const dateId=(year,month,day)=>[String(year).padStart(4,'0'),String(month).padStart(2,'0'),String(day).padStart(2,'0')].join('-');
+ const monthLength=(year,month)=>[0,31,year%4===0&&(year%100!==0||year%400===0)?29:28,31,30,31,30,31,31,30,31,30,31][month];
+ const monthNames='January February March April May June July August September October November December'.split(' ');
+ const shortMonth=n=>t(n+' 月',monthNames[n-1].slice(0,3));
  function calendar({draft,data,year,month}){
    // Use civil date strings for both storage and selection. Do not convert a
    // UTC midnight to a local date, which can move Date Met back by one day.
    const firstDay=new Date(dateId(year,month,1)).getUTCDay();
-   const daysInMonth=[0,31,year%4===0&&(year%100!==0||year%400===0)?29:28,31,30,31,30,31,31,30,31,30,31][month];
+   const daysInMonth=monthLength(year,month);
    const today=BoxStore.today(),currentYear=Number(today.slice(0,4));
    const firstYear=Math.max(1,Math.min(year,2023)),lastYear=Math.min(9999,Math.max(year,currentYear));
    const options=(start,count,sel,format)=>Array.from({length:count},(_,i)=>
      `<option value="${start+i}" ${sel===start+i?'selected':''}>${format(start+i)}</option>`).join('');
-   const names='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
    const header=`<div class="bp-month">
      <button type="button" data-bp="prev" aria-label="${t('上个月','Previous month')}" ${year===1&&month===1?'disabled':''}>${svg('previous',19)}</button>
      <select aria-label="${t('年份','Year')}" data-bp-period="year">${options(firstYear,lastYear-firstYear+1,year,v=>t(v+' 年',v))}</select>
-     <select aria-label="${t('月份','Month')}" data-bp-period="month">${options(1,12,month,v=>t(v+' 月',names[v-1]))}</select>
+     <select aria-label="${t('月份','Month')}" data-bp-period="month">${options(1,12,month,shortMonth)}</select>
      <button type="button" data-bp="next" aria-label="${t('下个月','Next month')}" ${year===9999&&month===12?'disabled':''}>${svg('next',19)}</button></div>`;
    const weekdays=t([...('日一二三四五六')],'Sun Mon Tue Wed Thu Fri Sat'.split(' ')).map(d=>`<span>${d}</span>`).join('');
    const buttons=Array.from({length:daysInMonth},(_,i)=>{
@@ -98,8 +132,137 @@ window.BoxPickers=(()=>{
        <button type="button" data-bp="today">${t('今天','Today')}</button></div>`;
  }
 
+ // The date button edits the adjacent text input. Navigation only moves the
+ // calendar cursor, so a backdrop tap, Escape or Back leaves the draft alone.
+ function openCalendar({host,anchor,input}){
+   if(!host||!anchor||!input||active())return;
+   const modal=document.createElement('dialog'),today=BoxStore.today(),viewport=window.visualViewport;
+   modal.className='bp-calendar';
+   modal.setAttribute('aria-label',t(...titles.registeredOn));
+   const chosen=BoxStore.validDay(input.value)&&input.value>='0001-01-01'?input.value:'';
+   let [year,month,day]=(chosen||today).split('-').map(Number),mode='day';
+   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+   function position(){
+     if(!modal.open)return;
+     const rect=anchor.getBoundingClientRect();
+     const left=(viewport?.offsetLeft||0)+10,top=(viewport?.offsetTop||0)+10;
+     const w=(viewport?.width||innerWidth)-20,h=(viewport?.height||innerHeight)-20;
+     modal.style.maxWidth=w+'px';
+     modal.style.maxHeight=h+'px';
+     const height=modal.offsetHeight,width=modal.offsetWidth;
+     const above=rect.bottom+8+height>top+h&&rect.top-top>top+h-rect.bottom;
+     modal.style.left=clamp(rect.right-width,left,left+w-width)+'px';
+     modal.style.top=clamp(above?rect.top-height-8:rect.bottom+8,top,top+h-height)+'px';
+     modal.dataset.side=above?'above':'below';
+   }
+   function draw(focus){
+     const days=mode==='day',years=mode==='year',firstYear=year-year%12;
+     const title=days?t(year+' 年 '+month+' 月',monthNames[month-1]+' '+year):years?
+       Math.max(1,firstYear)+' – '+Math.min(9999,firstYear+11):t(year+' 年',year);
+     function arrow(prev){
+       const edge=prev?year===1&&(!days||month===1):year===9999&&(!days||month===12);
+       const disabled=years?(prev?firstYear===0:firstYear+12>9999):edge;
+       const label=days?(prev?t('上个月','Previous month'):t('下个月','Next month')):
+         years?(prev?t('前 12 年','Previous 12 years'):t('后 12 年','Next 12 years')):(prev?t('上一年','Previous year'):t('下一年','Next year'));
+       return `<button type="button" data-cal="${prev?'previous':'next'}" aria-label="${label}" ${disabled?'disabled':''}>${svg(prev?'previous':'next',18)}</button>`;
+     }
+     const option=(value,label,current,extra='')=>`<button type="button" data-cal="${mode}" data-value="${value}" tabindex="${current?0:-1}"
+       ${selected(days?value===chosen:current)} ${extra}>${label}</button>`;
+     let grid='';
+     if(days){
+       const weekdays=t([...'一二三四五六日'],'Mo Tu We Th Fr Sa Su'.split(' '));
+       grid=weekdays.map(name=>`<span>${name}</span>`).join('');
+       const first=new Date(dateId(year,month,1)),offset=(first.getUTCDay()+6)%7;
+       for(let i=0;i<42;i++){
+         const date=new Date(first);
+         date.setUTCDate(1+i-offset);
+         const id=date.toISOString().slice(0,10),outside=date.getUTCMonth()+1!==month;
+         grid+=date.getUTCFullYear()<1||date.getUTCFullYear()>9999?'<i></i>':
+           option(id,date.getUTCDate(),!outside&&date.getUTCDate()===day,
+             `aria-label="${id}" ${outside?'class="bp-adjacent"':''} ${id===today?'aria-current="date"':''}`);
+       }
+     }else for(let i=0;i<12;i++){
+       const n=years?firstYear+i:i+1;
+       grid+=n<1||n>9999?'<i></i>':option(n,years?n:shortMonth(n),n===(years?year:month));
+     }
+     modal.innerHTML=`<div class="bp-cal-head">${arrow(true)}
+       <button type="button" data-cal="period" aria-live="polite">${title}${svg('next',14)}</button>${arrow(false)}</div>
+       <div class="bp-cal-grid${days?'':' bp-period-grid'}">${grid}</div>
+       <div class="bp-cal-actions"><button type="button" data-cal="clear">${t('清除','Clear')}</button>
+         <button type="button" data-cal="today">${t('今天','Today')}</button></div>`;
+     const cursor=modal.querySelector('[tabindex="0"]');
+     if(!modal.open){cursor.autofocus=true;return}
+     position();
+     const control=focus&&modal.querySelector(`[data-cal="${focus}"]:enabled`);
+     (control||cursor).focus({preventScroll:true});
+   }
+   function step(n){
+     const index=clamp((year-1)*12+month-1+n,0,9999*12-1);
+     year=Math.floor(index/12)+1;
+     month=index%12+1;
+     day=Math.min(day,monthLength(year,month));
+   }
+   modal.addEventListener('click',e=>{
+     e.stopPropagation();
+     if(e.target===modal){
+       const r=modal.getBoundingClientRect();
+       if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close();
+       return;
+     }
+     const button=e.target.closest('[data-cal]');
+     if(!button||button.disabled)return;
+     const {cal,value}=button.dataset;
+     if(['day','today','clear'].includes(cal)){
+       modal.close();
+       input.value=cal==='today'?BoxStore.today():value||'';
+       input.dispatchEvent(new Event('input',{bubbles:true}));
+       return;
+     }
+     if(cal==='period')mode={day:'month',month:'year',year:'day'}[mode];
+     else if(cal==='month'||cal==='year'){
+       step(cal==='month'?+value-month:(+value-year)*12);
+       mode=cal==='month'?'day':'month';
+     }else step((cal==='previous'?-1:1)*({day:1,month:12,year:144})[mode]);
+     draw(cal==='next'||cal==='previous'?cal:null);
+   });
+   modal.addEventListener('keydown',e=>{
+     if(e.target.dataset.cal!==mode||e.ctrlKey||e.metaKey||e.altKey)return;
+     const stride=mode==='day'?7:3;
+     const delta={ArrowLeft:-1,ArrowRight:1,ArrowDown:stride,ArrowUp:-stride}[e.key];
+     if(e.key==='PageDown'||e.key==='PageUp')step((e.key==='PageDown'?1:-1)*(mode==='year'?144:mode==='month'||e.shiftKey?12:1));
+     else if(delta&&mode==='day'){
+       const date=new Date(dateId(year,month,day));
+       date.setUTCDate(day+delta);
+       if(date.getUTCFullYear()>0&&date.getUTCFullYear()<10000){
+         year=date.getUTCFullYear();
+         month=date.getUTCMonth()+1;
+         day=date.getUTCDate();
+       }
+     }else if(delta)step(mode==='month'?delta:delta*12);
+     else return;
+     e.preventDefault();
+     draw();
+   });
+   modal.addEventListener('close',()=>{
+     window.removeEventListener('resize',position);
+     viewport?.removeEventListener('resize',position);
+     viewport?.removeEventListener('scroll',position);
+     anchor.setAttribute('aria-expanded','false');
+     modal.remove();
+   },{once:true});
+   draw();
+   host.append(modal);
+   anchor.setAttribute('aria-expanded','true');
+   modal.showModal();
+   position();
+   window.addEventListener('resize',position);
+   viewport?.addEventListener('resize',position);
+   viewport?.addEventListener('scroll',position);
+ }
+
  function nature({data}){
    const axes=['speed','mood','ingredient','mainSkill','exp'];
+   const short=t(['速度','活力','食材','主技能','EXP'],['Speed','Energy','Ingredient','Skill','EXP']);
    const full=t(['帮手速度','活力回复量','食材发现率','主技能发动几率','EXP获得量'],
      ['Speed of help','Energy recovery','Ingredient finding','Main skill chance','EXP gains']);
    const name=n=>t(BoxNames.nature(n),n);
@@ -107,7 +270,7 @@ window.BoxPickers=(()=>{
      effects?t('没有性格带来的特色','This nature has no effect'):t('未知','Unknown');
    const axis=(i,up)=>`<span title="${full[i]}" class="${up?'bp-rise':'bp-fall'}">
      <img src="img/specialty/${axes[i]}.webp" width="20" height="20" alt="${full[i]}">
-     <i class="${up?'bp-up':'bp-down'}">${up?'▲':'▼'}</i></span>`;
+     <i class="${up?'bp-up':'bp-down'}">${up?'▲▲':'▼▼'}</i><b aria-hidden="true">${short[i]}</b></span>`;
    const header=axes.map((_,i)=>axis(i,false)).join('');
    const neutral=['Hardy','Docile','Bashful','Quirky','Serious'];
    const restricted=['849','8001'].includes(data.id);
@@ -153,7 +316,7 @@ window.BoxPickers=(()=>{
      <button type="button" data-bp="more" aria-label="${t('升一级','Level up')}" ${data.level>=100?'disabled':''}>${svg('plus',20)}</button>
      </div><div class="bp-presets">${[1,10,25,30,50,60,70,80].map(n=>
        `<button type="button" data-bp="level" data-value="${n}" ${selected(n===value)}>Lv. ${n}</button>`).join('')}</div>
-       <label class="bp-setting">${t('经验值','EXP')}${numeric('exp',data.exp,0,1e8)}</label>${evolved}`;
+       <label class="bp-setting">${t('距升级还需经验','EXP to go')}${numeric('exp',data.exp,0,1e8)}</label>${evolved}`;
  }
  function skillLevel(data,inline=false){
    const cap=BoxStore.skillCap(data.id),level=data.skillLevel;
@@ -163,7 +326,26 @@ window.BoxPickers=(()=>{
      <output aria-live="polite" aria-atomic="true">Lv. <b>${data.skillLevelUnknown?'—':level}</b><small> / ${cap}</small></output>
      <button type="button" data-bp="skill-more" aria-label="${t('升一级','Level up')}" ${level>=cap?'disabled':''}>${svg('plus',22)}</button>
    </div>`;
-   return inline?`<div class="bp-setting">${label}${step}</div>`:step;
+   return (inline?`<div class="bp-setting">${label}${step}</div>`:step)+
+     `<div class="bp-growth">${skillBreakdown(data)}</div>`;
+ }
+ function skillBreakdown(data){
+   const {level,bonus,evolved,seeds,cap,linked}=BoxRanks.skillProgress(data);
+   const row=(name,value)=>`<span>${name}<b>${value}</b></span>`;
+   const unknown=data.levelUnknown||data.mainSeeds==null||(data.timesEvolved==null&&RatingPlan.maxPast(data.id)>0);
+   return `<div class="bp-growth-parts">${row(t('基础','Base'),1)}
+     ${row(t('进化','Evolutions'),'+'+evolved)}
+     ${row(t('已解锁副技能','Sub Skills'),'+'+bonus)}
+     ${row(t('主技能种子','Seeds'),'+'+seeds)}</div>
+     <div class="bp-growth-result"><span>${linked?t('自动计算','Auto'):t('手动记录','Manual')}</span>
+       <button type="button" data-bp="skill-auto" ${linked?'disabled':''}>${linked?'':t('使用计算值 ','Use calculated ')}Lv. ${level}${level===cap?' MAX':''}</button></div>
+     ${unknown?`<small>${t('未记录的加成按 0 试算。','Unrecorded bonuses count as 0 in this estimate.')}</small>`:''}`;
+ }
+ function seedPreview(data,seeds){
+   const {linked}=BoxRanks.skillProgress(data);
+   const {level,cap}=BoxRanks.skillProgress({...data,mainSeeds:seeds});
+   const label=linked?t('主技能等级','Main Skill level'):t('计算等级 · 保留手动值','Calculated · keeping manual level');
+   return `<span>${label}</span><b>Lv. ${level}${level===cap?' MAX':''}</b>`;
  }
  function skillName(k){return t(DexPickers.skillAlias(String(k)),Production.skills[k])||Production.skills[k]}
  function mainSkill({data}){
@@ -186,7 +368,8 @@ window.BoxPickers=(()=>{
    return ['mainSeeds','subSeeds'].map((key,i)=>
      `<label class="bp-setting bp-seed"><span>${Visual.item(i?'subskillseed':'mainskillseed',24)}
        ${i?t('副技能种子','Sub Skill Seeds'):t('主技能种子','Main Skill Seeds')}</span>
-       ${numeric(key,data[key],0,1e8)}</label>`).join('');
+       ${numeric(key,data[key],0,1e8)}</label>`).join('')+
+     `<div class="bp-live bp-seed-result" role="status">${seedPreview(data,data.mainSeeds)}</div>`;
  }
 
  function ratings(s){
@@ -222,7 +405,7 @@ window.BoxPickers=(()=>{
  }
 
  const views={ratingKey:ratings,ingredients:foods,subSkills:skills,registeredOn:calendar,nature,level,mainSkill,ribbon:ribbons,seeds};
- const active=()=>!!document.querySelector('dialog.bp-picker[open]');
+ const active=()=>!!document.querySelector('dialog.bp-picker[open],dialog.bp-calendar[open]');
  function open({field,slot=0,i,draft,onApply,original=false,host=document.querySelector('#modal .bd-detail')}){
    if(!host||active()||!Object.hasOwn(views,field))return;
    const s={draft,field,i,original};
@@ -245,7 +428,7 @@ window.BoxPickers=(()=>{
      s.data={...draft};
      if(Array.isArray(draft[field]))s.data[field]=draft[field].slice();
      s.manualRibbon=draft.ribbon;
-     s.slot=field==='ingredients'?Math.min(slot,draft.ingredients.length):field==='subSkills'?slot:0;
+     s.slot=field==='subSkills'&&!(i===-1&&!draft.subSkills.some(Boolean))?slot:0;
      period(draft.registeredOn||BoxStore.today());
    }
    let stopRatings,previousRatings;
@@ -262,6 +445,7 @@ window.BoxPickers=(()=>{
    function draw(focus){
      const scroll=body.scrollTop;
      const html=views[field](s);
+     if(field==='ingredients')modal.querySelector('[data-bp="done"]').disabled=foodGap(s.data.ingredients)>=0;
      if(field==='ratingKey'){
        if(s.pending)stopRatings??=window.BoxPercentiles?.subscribe(refreshRatings);
        else unsubscribe();
@@ -293,6 +477,7 @@ window.BoxPickers=(()=>{
      return true;
    }
    function apply(){
+     if(field==='ingredients'&&foodGap(s.data.ingredients)>=0)return;
      if(field==='ribbon'&&!sleepTime({validate:true}))return;
      for(const control of body.querySelectorAll('[data-bp-key]')){
        if(!control.reportValidity())return;
@@ -349,12 +534,18 @@ window.BoxPickers=(()=>{
            // positions so a jump from Lv. 10 to Lv. 80 has no array holes.
            while(subs.length<i)subs.push(null);
            subs[i]=n;
+           if(i<levels.length-1)s.slot=i+1;
          }
+         if(s.slot!==i)return draw(`[data-bp="slot"][data-value="${s.slot}"]`);
          break;
        }
-       case 'food':
-         if(s.slots[i].some(([id,count])=>id===n&&count>0))d.ingredients[i]=n;
-         break;
+       case 'food':{
+         const index=Number(btn.dataset.slot);
+         const list=toggleFood(s.slots,d.ingredients,index,n);
+         if(!list)return;
+         d.ingredients=list;
+         return draw(`[data-bp="food"][data-slot="${index}"][data-value="${n}"]`);
+       }
        case 'nature':d.nature=v;break;
        case 'mint':d.mint=!d.mint;break;
        case 'day':d.registeredOn=v;break;
@@ -370,6 +561,10 @@ window.BoxPickers=(()=>{
          levelButtons(Number(input.value));
          return;
        }
+       case 'skill-auto':
+         d.skillLevel=BoxRanks.skillProgress(d).level;
+         d.skillLevelUnknown=undefined;
+         return draw('.bp-skill-step output');
        case 'skill-less':case 'skill-more':{
          const cap=BoxStore.skillCap(d.id);
          if(d.skillLevelUnknown){
@@ -380,6 +575,8 @@ window.BoxPickers=(()=>{
          body.querySelector('.bp-skill-step output b').textContent=d.skillLevel;
          body.querySelector('[data-bp="skill-less"]').disabled=d.skillLevel<=1;
          body.querySelector('[data-bp="skill-more"]').disabled=d.skillLevel>=cap;
+         const details=body.querySelector('.bp-growth');
+         if(details)details.innerHTML=skillBreakdown(d);
          return;
        }
        case 'mew':d.mewChoice=v==='best'?v:n;break;
@@ -395,6 +592,11 @@ window.BoxPickers=(()=>{
    modal.addEventListener('input',e=>{
      if(e.target.dataset.bpTime)sleepTime();
      if(e.target.dataset.bpKey==='level')levelButtons(e.target.valueAsNumber||0);
+     if(e.target.dataset.bpKey==='mainSeeds'){
+       const result=body.querySelector('.bp-seed-result');
+       result.hidden=!e.target.validity.valid;
+       if(!result.hidden)result.innerHTML=seedPreview(s.data,Number(e.target.value));
+     }
    });
    modal.addEventListener('change',e=>{
      const periodKey=e.target.dataset.bpPeriod;
@@ -406,5 +608,5 @@ window.BoxPickers=(()=>{
    modal.showModal();
    if(field==='seeds')body.querySelector(slot===1?'[data-bp-key="subSeeds"]':'[data-bp-key="mainSeeds"]')?.select();
  }
- return Object.freeze({open,active});
+ return Object.freeze({open,active,openCalendar,inlineFoods,updateInlineFoods,toggleFood});
 })();

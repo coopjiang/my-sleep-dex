@@ -559,8 +559,57 @@ function roster(localStorage){
  const onButton=events.click.at(-1),press=(cx,v='')=>onButton({target:{closest:()=>({dataset:{cx,v}})}});
  ctx.toolbar();
  const metric=value=>{press('sort');press('sort-sub','pr');press('rate-by',value)};
- return {ctx,groups,sheet,press,metric,view,ids:()=>Array.from(view().matchAll(/class="cx-card" data-i="(\d+)"/g),m=>+m[1])};
+ const toggleShiny=()=>{press('filter');sheet.filter('shiny');sheet.filter('apply')};
+ return {ctx,groups,sheet,press,metric,view,toggleShiny,ids:()=>Array.from(view().matchAll(/class="cx-card" data-i="(\d+)"/g),m=>+m[1])};
 }
+test('Box separates preview and Filter from search, Add, sort, layout and More in both languages',()=>{
+ const actions=row=>Array.from(row.matchAll(/(?:data-cx|data-box|id)="([^"]+)"/g),m=>m[1]);
+ for(const [lang,label,cancel] of [['en','Add Pokémon','Cancel'],['zh','添加宝可梦','取消']]){
+   const {ctx,press,sheet}=roster();
+   vm.runInContext("lang='"+lang+"'",ctx);
+   for(const empty of [false,true]){
+     if(empty)ctx.BoxStore.live.pokemon=[];
+     ctx.toolbar();
+     const html=ctx.tools.innerHTML;
+     const previewAt=html.indexOf('cx-compare-bar'),lookupAt=html.indexOf('cx-lookup');
+     assert.ok(previewAt>=0&&lookupAt>previewAt);
+     const shortcutsAt=html.indexOf('class="bq-bar"');
+     assert.ok(shortcutsAt>lookupAt);
+     const preview=html.slice(previewAt,lookupAt),lookup=html.slice(lookupAt,shortcutsAt);
+     assert.ok(preview.includes('class="cx-level-unit" aria-hidden="true">'+(lang==='en'?'Level':'等级')+'</span>'));
+     assert.match(html.slice(shortcutsAt),/data-cx="shortcut"/);
+     assert.doesNotMatch(html,/data-cx="edit-quick"|bq-customize/);
+     assert.match(preview,/cx-level.*cx-form.*data-v="full".*data-v="upgraded"/s);
+     assert.deepEqual(actions(preview),['level','level','level','level','form','form','filter']);
+     assert.match(preview,/data-bq-levels aria-keyshortcuts="F2 Shift\+F10"/);
+     assert.doesNotMatch(preview,/cx-extra|cx-down/);
+     assert.match(lookup,/cx-sort-control.*cx-layout/s);
+     assert.deepEqual(actions(lookup),['query','add','sort','reverse','layout','layout','menu']);
+     assert.ok(lookup.includes('aria-label="'+label+'"'));
+     const cancelButtons=Array.from(lookup.matchAll(/<button\b[^>]*class="cx-search-cancel"[^>]*>([^<]*)<\/button>/g),m=>m[1].trim());
+     assert.deepEqual(cancelButtons,[cancel]);
+     assert.equal((html.match(/data-box="add"/g)||[]).length,1);
+     assert.doesNotMatch(html,/data-cx="shiny"|cx-shiny/);
+     press('menu');
+     assert.doesNotMatch(sheet.innerHTML,/data-box="add"/);
+     assert.match(sheet.innerHTML,/data-cx="compare"/);
+     press('close');
+     ctx.BoxUI.toolbar('candy');
+     assert.match(ctx.tools.innerHTML,/cx-candy-nav.*cx-lookup.*id="query"/s);
+     assert.doesNotMatch(ctx.tools.innerHTML,/cx-compare-bar|cx-sort-control|cx-layout|cx-search-cancel|data-box="add"|data-cx=/);
+   }
+ }
+});
+test('Box actions and the Candy page name both Candy and Friendship Level in each language',()=>{
+ for(const [lang,label] of [['en','Candy &amp; Friendship Level'],['zh','糖果与友好等级']]){
+   const {ctx,sheet,press}=roster();
+   vm.runInContext("lang='"+lang+"'",ctx);
+   press('menu');
+   assert.ok(sheet.innerHTML.includes('data-i="candy">'+label+'</button>'));
+   ctx.BoxUI.toolbar('candy');
+   assert.ok(ctx.tools.innerHTML.includes('<span>'+label+'</span>'));
+ }
+});
 function comparisonRoster(){
  const r=roster();
  r.press('level','50');
@@ -568,8 +617,19 @@ function comparisonRoster(){
  r.press('order','pr');
  return r;
 }
+test('the Box uses both inclusive PR bounds and excludes helpers with no rating',()=>{
+ for(const [min,max,expected] of [[21,43,[2,3]],[0,0,[1]],[100,100,[0]],[0,100,[0,1,2,3]]]){
+   const storage={getItem:k=>k==='my-sleep-dex.box.quick-filters'?JSON.stringify({items:['pr'],pr:{min,max}}):null};
+   const {press,ids}=roster(storage);
+   press('level','50');press('form','full');
+   press('shortcut','pr');
+   assert.deepEqual(ids(),expected);
+   press('shortcut','pr');
+   assert.deepEqual(ids(),[0,1,2,3,4]);
+ }
+});
 test('Box opens and resets to actual forms, saved levels and newest registrations, with or without an archive',()=>{
- const {ctx,press,ids,sheet}=roster();
+ const {ctx,press,ids,sheet,toggleShiny}=roster();
  const initial=()=>{
    assert.doesNotMatch(ctx.tools.innerHTML,/data-cx="(?:form|level)"[^>]*(?:data-v="(?:base|now)"|aria-pressed="true")/);
    assert.match(ctx.tools.innerHTML,/Sort by · Date Met/);
@@ -583,7 +643,7 @@ test('Box opens and resets to actual forms, saved levels and newest registration
  assert.match(sheet.innerHTML,/Newest first/);
  assert.match(sheet.innerHTML,/data-cx="order" data-v="registered"[^>]*aria-pressed="true"/);
  press('close');
- press('level','70');press('form','full');press('order','dex');press('shiny');press('reverse');
+ press('level','70');press('form','full');press('order','dex');toggleShiny();press('reverse');
  press('reset');
  initial();
  ctx.applyPrivateRatings(null);
@@ -591,6 +651,41 @@ test('Box opens and resets to actual forms, saved levels and newest registration
  initial();
 });
 const quickLevels=html=>Array.from(html.matchAll(/data-cx="level" data-v="(\w+)"/g),m=>m[1]);
+test('long-press level edits preview the rail only until the Box editor commits',()=>{
+ const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
+ const {ctx,press}=roster(storage);
+ press('level','50');
+ const rail={isConnected:true,querySelector:()=>({setAttribute(){},focus(){}})};
+ ctx.tools.querySelector=s=>s==='[data-bq-levels]'?rail:null;
+ let dispatch;
+ const contents={querySelector:()=>null};
+ ctx.BoxFocus={open({anchor,html,onClose}){
+   assert.equal(anchor,rail);
+   assert.match(html,/Quick levels/);
+   return {dialog:{addEventListener(k,fn){dispatch=fn},querySelector:()=>contents},close:onClose};
+ }};
+ const pick=v=>dispatch({target:{closest:()=>({dataset:{cx:'level',v}})}});
+ const close=levelAction=>dispatch({target:{closest:()=>({dataset:{levelAction}})}});
+ const before=JSON.stringify(ctx.BoxStore.live);
+ const cancelled=ctx.BoxUI.editQuickLevels(true);
+ pick('10');pick('50');pick('25');
+ assert.deepEqual(quickLevels(rail.outerHTML),['30','50','60','70']);
+ close('done');
+ assert.deepEqual(quickLevels(rail.outerHTML),['25','30','60','70']);
+ assert.equal(ctx.BoxUI.comparisonLevel(),50);
+ cancelled.finish(false,false);
+ assert.equal(values.size,0);
+ assert.deepEqual(quickLevels(rail.outerHTML),['30','50','60','70']);
+ const draft=ctx.BoxUI.editQuickLevels(false);
+ assert.match(rail.outerHTML,/aria-expanded="false"/);
+ draft.click();pick('60');close('cancel');
+ assert.deepEqual(quickLevels(rail.outerHTML),['30','50','60','70']);
+ draft.click();pick('50');pick('80');close('done');
+ draft.finish(true,false);
+ assert.equal(ctx.BoxUI.comparisonLevel(),'now');
+ assert.deepEqual(quickLevels(roster(storage).ctx.tools.innerHTML),['30','60','70','80']);
+ assert.equal(JSON.stringify(ctx.BoxStore.live),before);
+});
 test('Quick levels allow four of seven numbers, persist on Apply and clear a removed active level',()=>{
  const values=new Map(),storage={getItem:key=>values.get(key)??null,setItem:(k,v)=>values.set(k,v)};
  const {ctx,press,sheet}=roster(storage);
@@ -653,19 +748,29 @@ test('Registration dates sort newest first with missing days last, breaking ties
  assert.deepEqual(ids(),[2,0]);
 });
 test('Specialties and Shiny combine independently and no personal number appears on cards',()=>{
- const {ctx,press,view,ids}=roster();
+ const {ctx,press,view,ids,sheet,toggleShiny}=roster();
  assert.equal((ctx.tools.innerHTML.match(/data-cx="spec"/g)||[]).length,4);
  assert.equal((ctx.tools.innerHTML.match(/img\/specialty\//g)||[]).length,4);
  assert.doesNotMatch(view(),/Nº|Box \d+/);
- assert.match(view(),/class="cx-candy"[^>]*>42/);
+ assert.match(view(),/class="cx-candy" data-box="family" data-i="0" data-id="25"[^>]*>42/);
  assert.match(view(),/class="cx-talents".*class="cx-nature"/);
  press('spec','Skills');
  assert.deepEqual(ids(),[0,2]);
- press('shiny');
+ press('filter');
+ assert.match(sheet.filterBody(),/data-bf="shiny"[^>]*aria-pressed="false"/);
+ sheet.filter('shiny');
+ sheet.filter('cancel');
+ assert.deepEqual(ids(),[0,2]);
+ toggleShiny();
+ assert.equal(ctx.tools.innerHTML.includes('Filter · Shiny'),true);
  assert.deepEqual(ids(),[0]);
  press('spec','Ingredients');
  assert.deepEqual(ids(),[0]);
- press('shiny');
+ press('filter');
+ assert.match(sheet.filterBody(),/data-bf="shiny"[^>]*aria-pressed="true"/);
+ sheet.filter('clear');
+ sheet.filter('apply');
+ assert.doesNotMatch(ctx.tools.innerHTML,/Filter · Shiny/);
  assert.deepEqual(ids(),[0,1,2]);
  press('spec','All');
  assert.deepEqual(ids(),[0,1,2,4]);
@@ -749,7 +854,7 @@ test('Combined berry selector, projected Dex order and archive lock',()=>{
 });
 
 test('Box cards separate filtered output rank from measured PR in both layouts',()=>{
- const {ctx,view,press,groups}=comparisonRoster();
+ const {ctx,view,press,groups,toggleShiny}=comparisonRoster();
  ctx.DEX=DEX;
  for(const file of ['rating-plan','dex-mew','dex-skill-output','dex-pickers','box-output-data','box-output','box-ranks']){
   vm.runInContext(read(file+'.js'),ctx);
@@ -779,9 +884,9 @@ test('Box cards separate filtered output rank from measured PR in both layouts',
   assert.match(ranked.get(4),/class="cx-unrated">PR —</);
   assert.match(ranked.get(0),/class="cx-rank".*<svg/);
  }
- press('shiny');
+ toggleShiny();
  assert.match(cards().get(0),/data-rank="1">#1<\/span>.*PR —/);
- press('shiny');
+ toggleShiny();
  press('level','70');
  assert.match(cards().get(0),/PR —/);
  assert.match(cards().get(1),/PR —/);
@@ -893,7 +998,7 @@ test('form and level shortcuts independently toggle back to the saved helper wit
    const options=Array.from(controls.matchAll(/data-cx="form" data-v="(\w+)"[^>]*aria-pressed="(true|false)"/g));
    assert.deepEqual(options.map(m=>m[1]),['full','upgraded']);
    assert.deepEqual(options.filter(m=>m[2]==='true').map(m=>m[1]),mode==='base'?[]:[mode]);
-   assert.equal((controls.match(/data-cx="compare"/g)||[]).length,1);
+   assert.match(controls,/data-bq-levels/);
  }
  active('base');
  assert.equal(detail().id,'8');

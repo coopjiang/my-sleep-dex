@@ -23,8 +23,9 @@ function sheet(field,{id='196',slot=0,i,lang='zh',...overrides}={}){
     level:54,skillLevel:1,ribbon:0,ingredients:[...c.Production.defaults(id).ingredients],...overrides};
   const before=JSON.stringify(draft);
   c.BoxPickers.open({field,slot,i,draft,onApply:patch=>changes.push(structuredClone(patch))});
-  function click(action,n){
-    const target={dataset:{bp:action,value:n==null?undefined:String(n)},disabled:action==='done'&&done.disabled};
+  function click(action,n,column){
+    const target={dataset:{bp:action,value:n==null?undefined:String(n),slot:column==null?undefined:String(column)},
+      disabled:action==='done'&&done.disabled};
     events.click({target:{closest:()=>target},stopPropagation(){}});
     assert.equal(JSON.stringify(draft),before);
   }
@@ -96,28 +97,128 @@ test('late PRs update a scrolled rating picker without dropping selection or foc
   assert.deepEqual(s.changes,[{ratingKey:'skill'}]);
 });
 
-test('all 260 forms show only the IDs and quantities from their exact slot',()=>{
+test('all 260 forms display three simultaneous groups with the correct food icons and quantities',()=>{
   for(const [id] of c.DEX){
     const slots=c.Production.profile(id).slots;
+    const {html}=sheet('ingredients',{id});
+    assert.deepEqual(Array.from(html.matchAll(/role="group" aria-label="Lv\. (\d+)"/g),m=>+m[1]),[1,30,60]);
+    assert.equal((html.match(/aria-pressed="true"/g)||[]).length,3);
+    assert.equal(html.includes('bp-many'),slots.some(choices=>choices.length>3));
+    const buttons=Array.from(html.matchAll(/data-bp="food" data-slot="(\d)" data-value="(\d+)"[^>]*>[^]*?img\/food\/(\d+).webp[^>]*><span>×(\d+)<\/span>/g));
+    assert.equal(buttons.length,slots.flat().length);
     for(const [slot,options] of slots.entries()){
-      const {html}=sheet('ingredients',{id,slot});
-      const shown=Array.from(html.matchAll(/data-bp="food" data-value="(\d+)"[^>]*>[^]*?<span>×(\d+)<\/span>/g),
-        m=>[+m[1],+m[2]]);
+      const shown=buttons.filter(m=>+m[1]===slot).map(m=>{
+        assert.equal(m[2],m[3]);
+        return [+m[2],+m[4]];
+      });
       assert.deepEqual(shown,structuredClone(options),id+' slot '+slot);
     }
   }
   assert.deepEqual(structuredClone(c.Production.profile('196').slots),[[[8,1]],[[8,2],[13,1]],[[8,4],[13,2],[7,3]]]);
   assert.deepEqual(structuredClone(c.Production.profile('181').slots[2]),[[6,4],[3,4]]);
 });
+test('inline ingredient choices mirror all three slots without a sheet or duplicate headings',()=>{
+  c.lang='en';
+  for(const [id] of c.DEX){
+    const slots=c.Production.profile(id).slots;
+    const ingredients=slots.map(options=>options[0][0]);
+    const html=c.BoxPickers.inlineFoods({id,ingredients});
+    assert.doesNotMatch(html,/data-bp=|bp-food-level|<dialog/);
+    assert.deepEqual(Array.from(html.matchAll(/role="group" aria-label="Lv\. (\d+)" style="--cols:(\d+)"/g),m=>[+m[1],+m[2]]),
+      [1,30,60].map((lv,i)=>[lv,Math.min(3,slots[i].length)]));
+    const choices=Array.from(html.matchAll(/data-bd="pick-food" data-slot="(\d)" data-value="(\d+)"\s+aria-pressed="(true|false)" (disabled)?[^>]*>\s*<img src="img\/food\/(\d+).webp"[^>]*><span>×(\d+)<\/span>/g),
+      m=>[+m[1],+m[2],m[3]==='true',!!m[4],+m[5],+m[6]]);
+    assert.deepEqual(choices,structuredClone(slots.flatMap((options,i)=>options.map(([k,n])=>
+      [i,k,k===ingredients[i],options.length===1,k,n]))),id);
+  }
+  const draft={id:'151',ingredients:[]};
+  const open=c.BoxPickers.inlineFoods(draft,[7,null,14]);
+  assert.match(open,/Choose an ingredient for Lv\. 30/);
+  assert.equal((open.match(/aria-pressed="true"/g)||[]).length,2);
+  assert.deepEqual(draft.ingredients,[]);
+});
+test('inline food changes only update changed controls, keeping the fixed slot and clearing the gap hint',()=>{
+  c.lang='en';
+  const updates=[],hint={};
+  function button(slot,value,choices=2){
+    return {dataset:{slot,value},parentElement:{childElementCount:choices},pressed:'false',
+      getAttribute(){return this.pressed},
+      setAttribute(key,v){assert.equal(key,'aria-pressed');this.pressed=v;updates.push([slot,value,v])}};
+  }
+  const buttons=[button(0,8,1),button(1,8),button(1,13),button(2,7,3)];
+  const host={querySelectorAll:()=>buttons,querySelector:()=>hint};
+  c.BoxPickers.updateInlineFoods(host,[8,null,7]);
+  assert.equal(buttons[0].disabled,true);
+  assert.equal(buttons[3].disabled,false);
+  assert.match(hint.textContent,/Lv\. 30/);
+  c.BoxPickers.updateInlineFoods(host,[8,13,7]);
+  assert.equal(hint.textContent,'');
+  updates.length=0;
+  c.BoxPickers.updateInlineFoods(host,[8,8,7]);
+  assert.deepEqual(updates,[[1,8,'true'],[1,13,'false']]);
+  updates.length=0;
+  c.BoxPickers.updateInlineFoods(host,[8,8,7]);
+  assert.deepEqual(updates,[]);
+});
 test('invalid choices are ignored and incomplete records gain only explicit food choices',()=>{
   const s=sheet('ingredients',{slot:1,ingredients:[8,13,7]});
-  s.click('food',7);
+  s.click('food',7,1);
+  s.click('food',8,3);
+  s.click('food',8);
   s.click('done');
   assert.equal(s.changes.length,0);
   const mew=sheet('ingredients',{id:'151',slot:1,ingredients:[3]});
-  assert.match(mew.html,/data-bp="slot" data-value="2" aria-pressed="false" disabled/);
-  mew.click('food',6);mew.click('done');
+  assert.equal((mew.html.match(/aria-pressed="true"/g)||[]).length,1);
+  mew.click('food',6,1);mew.click('done');
   assert.deepEqual(mew.changes,[{ingredients:[3,6]}]);
+});
+test('Mew and Darkrai accept any tap order but never save skipped ingredients',()=>{
+  for(const [id,picks] of [['151',[7,7,14]],['491',[7,7,7]]]){
+    const s=sheet('ingredients',{id,lang:'en',ingredients:[]});
+    assert.equal(s.done.disabled,false);
+    s.click('food',picks[2],2);
+    assert.equal(s.done.disabled,true);
+    assert.match(s.html,/Choose an ingredient for Lv\. 1</);
+    s.click('done');
+    assert.deepEqual(s.changes,[]);
+    s.click('food',7,0);
+    assert.match(s.html,/Choose an ingredient for Lv\. 30</);
+    s.click('food',7,1);
+    assert.equal(s.done.disabled,false);
+    assert.equal((s.html.match(/aria-pressed="true"/g)||[]).length,3);
+    s.click('done');
+    assert.deepEqual(s.changes,[{ingredients:picks}]);
+  }
+});
+test('identical ingredients in different columns retain focus, reset together and discard safely',()=>{
+  const s=sheet('ingredients',{id:'151',ingredients:[3,6,19]});
+  let focused;
+  for(const i of [2,0,1]){
+    s.steps[`[data-bp="food"][data-slot="${i}"][data-value="7"]`]={focus(){focused=i}};
+    s.click('food',7,i);
+    assert.equal(focused,i);
+  }
+  assert.equal((s.html.match(/bp-changed/g)||[]).length,3);
+  s.click('reset');
+  assert.doesNotMatch(s.html,/bp-changed/);
+  s.click('done');
+  assert.deepEqual(s.changes,[]);
+  const discard=sheet('ingredients',{id:'491'});
+  discard.click('food',8,1);discard.click('food',9,2);
+  discard.click('discard');
+  assert.deepEqual(discard.changes,[]);
+});
+test('a blank Add starts at Lv. 10 and advances through the five rarity-colored slots',()=>{
+ const s=sheet('subSkills',{i:-1,slot:4,subSkills:[null,null,null,null,null]});
+ const ids=[8,6,11,18,9],colors=['gold','grey','blue','gold','grey'];
+ for(const [i,k] of ids.entries()){
+   assert.ok(s.html.includes(`data-bp="slot" data-value="${i}" aria-pressed="true"`));
+   s.click('sub',k);
+   assert.ok(s.html.includes(`bp-slot bp-${colors[i]} bp-changed`));
+ }
+ assert.match(s.html,/data-bp="slot" data-value="4" aria-pressed="true"/);
+ s.click('done');
+ assert.deepEqual(s.changes,[{subSkills:ids}]);
 });
 test('tapping an occupied skill navigates to its level without changing either slot',()=>{
   const s=sheet('subSkills',{slot:2});
@@ -165,7 +266,7 @@ test('clear multiple slots and reselect in any order without losing the incoming
   s.click('done');
   assert.deepEqual(s.changes,[{subSkills:[15,8,7,11,9]}]);
   const m=sheet('subSkills',{id:'151',slot:2,subSkills:[8,15]});
-  m.click('sub',7);m.click('sub',7);
+  m.click('sub',7);m.click('slot',2);m.click('sub',7);
   assert.equal(m.done.disabled,false);
   m.click('done');
   assert.equal(m.changes.length,0);
@@ -221,6 +322,72 @@ test('calendar preserves civil dates, leap years and January rollover',()=>{
   s.click('day','2023-12-31');s.click('done');
   assert.deepEqual(s.changes,[{registeredOn:'2023-12-31'}]);
 });
+function calendarPopup(value,lang='en'){
+  const events={},changes=[],cursor={focus(){}};
+  const anchor={setAttribute(k,v){this[k]=v},getBoundingClientRect:()=>({top:580,bottom:620,right:358})};
+  const input={value,dispatchEvent(e){changes.push([e.type,e.bubbles,this.value])}};
+  const dialog={style:{},dataset:{},offsetWidth:328,offsetHeight:376,
+    setAttribute(k,v){this[k]=v},addEventListener(k,fn){events[k]=fn},
+    querySelector(q){if(q==='[tabindex="0"]'){assert.match(this.innerHTML,/tabindex="0"/);return cursor}},
+    showModal(){this.open=true},close(){this.open=false;events.close()},remove(){},
+    getBoundingClientRect:()=>({top:196,bottom:572,left:30,right:358})};
+  Object.assign(c,{lang,Event,innerWidth:390,innerHeight:740,addEventListener(){},removeEventListener(){},
+    document:{querySelector:q=>q.includes('bp-calendar')&&dialog.open?dialog:null,createElement:()=>dialog}});
+  c.BoxPickers.openCalendar({host:{append(){}},anchor,input});
+  return {dialog,anchor,changes,get html(){return dialog.innerHTML},
+    click(cal,value){events.click({target:{closest:()=>({dataset:{cal,value}})},stopPropagation(){}})},
+    backdrop(){events.click({target:dialog,clientX:10,clientY:30,stopPropagation(){}})},
+    key(key,cal='day'){events.keydown({key,target:{dataset:{cal}},preventDefault(){}})}};
+}
+test('Date Met popover anchors above a low field, starts on Monday and discards navigation on outside click',()=>{
+  const s=calendarPopup('2024-02-29');
+  assert.ok(c.BoxPickers.active());
+  assert.equal(s.anchor['aria-expanded'],'true');
+  assert.equal(s.dialog.dataset.side,'above');
+  assert.equal(s.dialog.style.top,'196px');
+  assert.equal(s.dialog.style.left,'30px');
+  assert.match(s.html,/February 2024[^]*<span>Mo<\/span>[^]*<span>Su<\/span>[^]*data-value="2024-01-29"/);
+  assert.match(s.html,/data-value="2024-02-29" tabindex="0"\s+aria-pressed="true"/);
+  assert.equal((s.html.match(/data-cal="day"/g)||[]).length,42);
+  assert.doesNotMatch(s.html,/<select/);
+  s.key('ArrowRight');
+  assert.match(s.html,/March 2024[^]*data-value="2024-03-01" tabindex="0"/);
+  s.key('PageUp');s.click('previous');s.click('previous');
+  assert.match(s.html,/December 2023/);
+  s.backdrop();
+  assert.deepEqual(s.changes,[]);
+  assert.equal(c.BoxPickers.active(),false);
+  assert.equal(s.anchor['aria-expanded'],'false');
+});
+test('month and year jumps in Date Met stay local until a day, Today or Clear is chosen',()=>{
+  const s=calendarPopup('2024-02-29','zh');
+  s.click('period');s.click('period');
+  assert.match(s.html,/data-cal="year" data-value="2023"/);
+  s.click('year','2023');s.click('month','2');
+  assert.match(s.html,/2023 年 2 月[^]*data-value="2023-02-28" tabindex="0"/);
+  assert.doesNotMatch(s.html,/2023-02-29/);
+  assert.deepEqual(s.changes,[]);
+  s.click('day','2023-02-24');
+  assert.deepEqual(s.changes,[['input',true,'2023-02-24']]);
+  assert.equal(s.dialog.open,false);
+  const clear=calendarPopup('2023-02-24');
+  clear.click('clear');
+  assert.deepEqual(clear.changes,[['input',true,'']]);
+  const today=calendarPopup('2024-02-31');
+  assert.ok(today.html.includes(`data-value="${c.BoxStore.today()}" tabindex="0"`));
+  today.click('today');
+  assert.deepEqual(today.changes,[['input',true,c.BoxStore.today()]]);
+});
+test('Date Met keyboard navigation respects both civil-date limits',()=>{
+  for(const [date,key,control] of [['0001-01-01','ArrowLeft','previous'],['9999-12-31','ArrowRight','next']]){
+    const s=calendarPopup(date);
+    s.key(key);
+    assert.ok(s.html.includes(`data-value="${date}" tabindex="0"`));
+    assert.match(s.html,new RegExp(`data-cal="${control}"[^>]+disabled`));
+    s.dialog.close();
+    assert.deepEqual(s.changes,[]);
+  }
+});
 test('Mew can select auto or a specific effect without editing its recorded main skill',()=>{
   for(const value of ['best',13]){
     const s=sheet('mainSkill',{id:'151',lang:'en'});
@@ -235,6 +402,8 @@ test('nature choices follow the actual form regardless of recorded Mint',()=>{
     const buttons=s.html.match(/<button [^>]+data-bp="nature"[^>]*>/g);
     assert.equal(buttons.length,25);
     assert.equal(buttons.filter(b=>!b.includes('disabled')).length,count);
+    assert.equal((s.html.match(/class="bp-rise"[^>]*>[^]*?<i class="bp-up">▲▲/g)||[]).length,5);
+    assert.equal((s.html.match(/class="bp-fall"[^>]*>[^]*?<i class="bp-down">▼▼/g)||[]).length,5);
   }
 });
 
@@ -251,6 +420,23 @@ test('native skill controls have the correct cap and disabled buttons across the
     high.click('skill-more');high.click('done');
     assert.equal(low.changes.length+high.changes.length,0);
   }
+});
+test('skill calculation respects all five thresholds and an explicit return to automatic',()=>{
+ for(const [i,threshold] of [10,25,50,70,80].entries()){
+   for(const k of [11,18]){
+     const subSkills=Array(5).fill(null);
+     subSkills[i]=k;
+     const p={id:'282',level:threshold,subSkills,timesEvolved:1,mainSeeds:1,subSeeds:3};
+     assert.equal(c.BoxRanks.skillProgress({...p,level:threshold-1}).level,3);
+     assert.equal(c.BoxRanks.skillProgress(p).level,k===11?4:5);
+   }
+ }
+ const s=sheet('mainSkill',{lang:'en',id:'282',level:50,subSkills:[11,18],timesEvolved:2,skillLevel:4,mainSeeds:2});
+ assert.match(s.html,/Use calculated Lv\. 6 MAX/);
+ s.click('skill-auto');
+ assert.match(s.html,/data-bp="skill-auto" disabled/);
+ s.click('done');
+ assert.deepEqual(s.changes,[{skillLevel:6}]);
 });
 test('skill buttons step by one, respect the draft and still allow Reset or Discard',()=>{
   const s=sheet('mainSkill',{skillLevel:2});
@@ -351,16 +537,19 @@ test('manual ribbons never invent hours, and only a conflicting choice removes a
   assert.deepEqual(zero.changes,[{sleepMinutes:0}]);
 });
 
-test('ingredient picker uses the active slot and exact portions without instruction bars',()=>{
+test('ingredient picker keeps names accessible and edits both future levels in one sheet',()=>{
   for(const lang of ['en','zh']){
     const s=sheet('ingredients',{lang,slot:1,level:15,ingredients:[8,8,7]});
-    assert.match(s.html,/data-bp="slot" data-value="0" aria-pressed="false" disabled/);
-    assert.match(s.html,/data-bp="slot" data-value="1" aria-pressed="true"/);
-    assert.match(s.html,/role="group" aria-label="Lv. 30"/);
-    s.click('food',13);
+    assert.match(s.html,/data-slot="0" data-value="8"\s+aria-pressed="true" disabled/);
+    assert.doesNotMatch(s.html,/data-bp="slot"/);
+    const label=c.DexPickers.foodLabel(13,lang);
+    assert.ok(s.html.includes(`aria-label="Lv. 30 · ${label} ×1"`));
+    assert.ok(!s.html.replace(/<[^>]*>/g,'').includes(label));
+    s.click('food',13,1);
+    s.click('food',8,2);
     assert.doesNotMatch(s.frame+s.html,/bp-note|bp-live|Fixed|Editing|Previous|per help|Tap Update|Locked|固定|正在修改|原配置|未解锁|每次帮忙|回到详情/);
     s.click('done');
-    assert.deepEqual(s.changes,[{ingredients:[8,13,7]}]);
+    assert.deepEqual(s.changes,[{ingredients:[8,13,8]}]);
   }
 });
 
@@ -373,4 +562,8 @@ test('nature picker uses the game’s stat names in both languages',()=>{
  const zh=sheet('nature',{lang:'zh'});
  assert.match(zh.html,/alt="主技能发动几率"/);
  assert.match(zh.html,/alt="食材发现率"/);
+ for(const [view,labels] of [[en,['Speed','Energy','Ingredient','Skill','EXP']],[zh,['速度','活力','食材','主技能','EXP']]]){
+   const captions=Array.from(view.html.matchAll(/<b aria-hidden="true">([^<]+)<\/b>/g),m=>m[1]);
+   assert.deepEqual(captions,[...labels,...labels]);
+ }
 });

@@ -2,13 +2,13 @@ window.Box=(()=>{
 'use strict';
 const store=BoxStore, art=BOX_ART, skills=Production.skills;
 const get=()=>store.live, list=()=>get().pokemon;
-let tab='all', order=null, filter=0, minimum=0, pending=null;
+let tab='all', friendFilter='all', order=null, filter=0, minimum=0, pending=null;
 const boxSorts={level:'Level ↓',dex:'National Dex ↑',name:'A–Z',order:'Box order',strength:'Strength ↓',yield:'Daily yield ↓'};
 function boxOrder(){
   if(order&&(Object.hasOwn(boxSorts,order)||Object.hasOwn(Ratings.sorts(),order)))return order;
   return Ratings.preview()&&list().some(p=>Ratings.entry(p).record)?'pr':'level';
 }
-const tabsBox={all:'All',shiny:'Shiny',candy:'Candy',bag:'Bag'};
+const tabsBox={all:'All',shiny:'Shiny',candy:'Candy & Friendship Level',bag:'Bag'};
 const palette=['#b6b8a8','#f49b6d','#70b3e4','#f1c549','#82be70','#6dcfd3','#e38a74','#be89cc','#ddb36c','#a5a1ee','#f589ad','#aec55b','#c4ab71','#9684c8','#8091e0','#a39b99','#9bbac1','#e59ac8'];
 const unlocks=[10,25,50,70,80], steps=[1,30,60];
 const special='Only the supplied slots are shown. Missing slot positions are unknown.';
@@ -41,7 +41,7 @@ const boxNumber=i=>String(i+1).padStart(3,'0');
 const identity=i=>`Nº ${boxNumber(i)}`;
 const meta=(label,value,artwork=Visual.statSymbol(label))=>`<div><small>${artwork}<span>${label}</span></small><b>${value??'—'}</b></div>`;
 const note=s=>`<p class="box-note">${s}</p>`;
-function reset(){filter=0;order=null;tab='all';Ratings.reset();window.BoxUI?.reset()}
+function reset(){filter=0;order=null;tab='all';friendFilter='all';Ratings.reset();window.BoxUI?.reset()}
 function boxToolbar(){
   const have=list().length>0;
   if(state.page==='box'){
@@ -78,9 +78,9 @@ function card({p,i,item}){
     <span class="talents">${p.subSkills.map((s,j)=>`<span class="${sub&&unlocks[j]>lv?'off':''}">${s===null?'—':artPic('subSkill',s,21)}</span>`).join('')}</span>${Ratings.ratingCard(p,item)}</button>`;
 }
 function view(){
-  if(tab==='candy')return candyList();
+  if(tab==='candy')return BoxFriendship.view(friendFilter);
   if(tab==='bag')return inventory();
-  if(!list().length)return `<section class="panel empty">${Visual.full(25,false,"empty-art")}<h2>Your Box is ready</h2>${note('Import a My Sleep Dex backup or add your first Pokémon.')}${button('io','Import / Export','upload','btn primary')}${button('add','Add Pokémon','plus')}</section>`;
+  if(!list().length)return `<section class="panel empty">${Visual.full(25,false,"empty-art")}<h2>Your Box is ready</h2>${note('Import a My Sleep Dex backup or add your first Pokémon.')}${button('io','Import / Export','upload','btn primary')}${window.BoxUI?'':button('add','Add Pokémon','plus')}</section>`;
   if(window.BoxUI)return BoxUI.view();
   const total=p=>Object.values(p.stats?.yields||{}).reduce((a,b)=>a+b,0);
   const rows=list().map((helper,i)=>{
@@ -110,21 +110,12 @@ function view(){
   return Ratings.controls()+caption+(rows.length?
     `<div class="${compact?'pr-grid':'box-grid'}">${rows.map(r=>compact?Ratings.tile(r,sort):card(r)).join('')}</div>`:blank('No matching Pokémon'));
 }
-function candyList(){
- const rows=get().candy.map((c,i)=>({c,i})).filter(({c})=>matches(...c.family.map(id=>names[id]))).sort((a,b)=>(b.c.count??-1)-(a.c.count??-1));
- if(!get().candy.length)return note('No Candy inventory in this backup.');
- return `<div class="box-caption"><span>${rows.length} <span>Candy families</span></span><span>Friendship Level</span></div><div class="bag-grid candy-grid">${rows.map(({c,i})=>`<button ${action('family',i)}>${pic(c.family[0])}<span><b>${monName(c.family[0])} Candy</b><small>${c.family.map(id=>`<span title="${names[id]}">${pic(id)}${get().friendship[id]??'–'}</span>`).join('')}</small></span><strong>${Visual.candy(c.family[0],22)}${c.count==null?'—':fmt(c.count)}</strong>${c.count==null?'':Visual.meter(c.count,rows[0].c.count,'candy-measure')}</button>`).join('')}</div>`;
-}
 function inventory(){
  const quantities=Object.values(get().inventory);
  return `<div class="box-caption"><span><span>Ingredient Inventory</span> · <span id="stock-count">${quantities.length}</span> / ${food.length}</span><strong>Σ ${quantities.length?fmt(quantities.reduce((s,x)=>s+x,0)):'—'}</strong></div>`+note('Stock is optional. An empty field means unknown. Team simulations keep zero starting ingredients.')+
  `<form id="bag-form"><div class="bag-grid">${food.map(f=>`<label ${!matches(f.name)?'hidden':''}>${ing(f.id)}<b>${f.name}</b>${Visual.meter(get().inventory[f.id]||0,Math.max(1,...quantities),'mint-measure')}<input type="number" min="0" max="1000000" inputmode="numeric" placeholder="—" name="${f.id}" value="${get().inventory[f.id]??''}"></label>`).join('')}</div><div class="form-actions">${button('save-bag','Save changes','check','btn primary')}</div></form>`;
 }
 const helperName=id=>lang==='zh'&&window.BoxNames?.mon(id)||monName(id);
-function familyDetail(i){
- const c=get().candy[i];
- show(helperName(c.family[0])+(lang==='zh'?'的糖果':' Candy'),`<form id="family-form" class="bxform"><label><span class="owned-label">${Visual.candy(c.family[0],22)}<span>Owned</span></span><input type="number" name="candies" inputmode="numeric" min="0" max="10000000" value="${c.count??''}" placeholder="—"></label><h3>Friendship Level</h3>${c.family.map(id=>`<label class="friend-row">${Visual.full(id,false,'family-art')}<span>${helperName(id)}</span><input type="number" name="friend-${id}" inputmode="numeric" min="0" max="1000000" value="${get().friendship[id]??''}" placeholder="—"></label>`).join('')}<div class="form-actions">${button('save-family','Save changes','check','btn primary',i)}</div></form>`,pic(c.family[0]));
-}
 function yieldRows(s,local=false){
  if(!s)return '';
  const peak=Math.max(1,...Object.values(s.yields));
@@ -162,9 +153,9 @@ function records(i,secondary=false){
  ${st?`<details class="box-fold"><summary>${Visual.item('strength',21)}<span>Imported Box stats</span> · <span>Per day</span></summary>${panel||history?note('These values retain the original Box settings. Compare builds using the ratings above.'):''}${yieldRows(st)}<div class="bx-metrics">${vals.filter(v=>v[1]!=null).map(v=>meta(...v)).join('')}</div></details>`:''}
  ${e?`<details class="box-fold"><summary>${Visual.item('ingredient',21)}<span>Ingredient gathering</span></summary>${yieldRows(e,true)}${Visual.levelChart(p)}${note(notes)}</details>`:''}
  <details class="box-fold"><summary>${Visual.candy(p.id,21)}<span>Candy &amp; Skill Seeds</span></summary>
- <div class="bx-metrics bg">${meta('Candy',familyStat(p.id,'candy'),Visual.candy(p.id,16))}${meta('Friendship Level',familyStat(p.id,'friendship'))}${meta('EXP',p.exp)}${meta('Main Skill Seed',p.mainSeeds)}${meta('Sub Skill Seed',p.subSeeds)}</div>
+ <div class="bx-metrics bg">${meta('Candy',familyStat(p.id,'candy'),Visual.candy(p.id,16))}${meta('Friendship Level',familyStat(p.id,'friendship'))}${meta('EXP to go',p.exp)}${meta('Main Skill Seed',p.mainSeeds)}${meta('Sub Skill Seed',p.subSeeds)}</div>
  ${note('A dash means no value was supplied. Main Skill level does not reveal how many Skill Seeds were used.')}</details>
- <div class="form-actions">${family(p.id)?button('family','Candy','','btn',get().candy.indexOf(family(p.id))):''}<button class="btn" data-action="pokemon" data-id="${p.id}" data-shiny="${p.shiny}">Pokédex</button>${button('edit','Edit','','btn primary',i)}</div>`);
+ <div class="form-actions">${family(p.id)?button('family',tabsBox.candy,'','btn',get().candy.indexOf(family(p.id))):''}<button class="btn" data-action="pokemon" data-id="${p.id}" data-shiny="${p.shiny}">Pokédex</button>${button('edit','Edit','','btn primary',i)}</div>`);
 }
 function related(id){
  const helpers=list().map((p,i)=>({p,i})).filter(v=>v.p.id===id);
@@ -301,7 +292,7 @@ function saveMessage(zh,en){return new Error(lang==='zh'?zh:en)}
 function newHelper(id){
  const native=Production.defaults(id),first=Production.profile(id).slots[0];
  return {id:String(id),...native,ingredients:first.length===1?[first[0][0]]:[],
-   level:1,levelUnknown:true,skillLevel:1,skillLevelUnknown:true,
+   level:1,skillLevel:1,timesEvolved:0,mainSeeds:0,subSeeds:0,registeredOn:store.today(),
    subSkills:Array(5).fill(null),nature:'Unknown',shiny:false,mint:false,ribbon:0};
 }
 function stageHelper(old,draft){
@@ -360,17 +351,42 @@ function previewHelper(index,draft){
     staged.skillLevel===original.skillLevel)return original;
  return staged;
 }
-async function saveDetail(index,original,draft,onProgress=()=>{}){
+// Family inventory is shared across helpers. Keep it outside the rated build
+// and stage it before the first async step so a retry cannot save half an edit.
+function stageFamily(id,{row,count,friendship}){
+ const invalid=()=>saveMessage('请核对家族糖果数量和友好等级。','Check the family Candy count and Friendship Levels.');
+ if(!row.family.includes(id)||count===undefined||!friendship||typeof friendship!=='object'||Array.isArray(friendship))throw invalid();
+ const levels={...get().friendship};
+ for(const [key,value] of Object.entries(friendship)){
+   if(!row.family.includes(key))throw invalid();
+   if(value===null)delete levels[key];
+   else levels[key]=value;
+ }
+ const updated={...row,count};
+ // Reuse the storage limits without validating or rating the roster twice.
+ try{store.sanitize({format:get().format,date:get().date,pokemon:[],candy:[updated],friendship:levels})}
+ catch{throw invalid()}
+ // Only materialize the one edited family. Existing rows retain their order
+ // and first species (the sync key), even if the backup lacked some forms.
+ const candy=get().candy.slice();
+ const i=candy.includes(row)?candy.indexOf(row):store.candyRows().indexOf(row);
+ if(i<0)throw invalid();
+ candy[Math.min(i,candy.length)]=updated;
+ return {candy,friendship:levels};
+}
+async function saveDetail(index,original,draft,onProgress=()=>{},familyEdit){
  if(savingDetail)throw saveMessage('正在保存，请稍候。','An update is already in progress.');
  savingDetail=true;
  try{
    const previous=list(),adding=index===-1;
-   const stale=()=>previous!==list()||(!adding&&list()[index]!==original)||!store.current;
+   const stale=()=>previous!==list()||(!adding&&list()[index]!==original)||!store.current||
+     (familyEdit!==undefined&&!get().candy.includes(familyEdit?.row)&&!store.candyRows().includes(familyEdit?.row));
    const conflict=()=>saveMessage('Box 已在别处更新，请重新打开后再试。','Box changed elsewhere. Reopen it before updating.');
    if(stale())throw conflict();
    let next;
    try{next=stageHelper(original,draft)}
    catch{throw saveMessage('配置不符合该形态的规则，请核对食材、技能及日期。','Check the ingredient slots, skills and date for this form.')}
+   const familyPatch=familyEdit===undefined?undefined:stageFamily(next.id,familyEdit);
    // A current-level change only selects the new live projection. No fixed
    // rating sweep or animation is started for cosmetic or metadata edits.
    const inputs=['id','nature','skillLevelUnknown','mint','ingredients','subSkills','timesEvolved','ribbon','skillLevel','mainSeeds'];
@@ -407,11 +423,11 @@ async function saveDetail(index,original,draft,onProgress=()=>{}){
        done++;
      }
    }
-   if(stale())throw conflict();
    onProgress({stage:'save',done,total});
+   if(stale())throw conflict();
    const pokemon=previous.slice(),i=adding?pokemon.length:index;
    pokemon[i]=next;
-   try{store.replace({...get(),date:store.today(),pokemon})}
+   try{store.replace({...get(),...familyPatch,date:store.today(),pokemon})}
    catch{throw saveMessage('保存失败。请检查浏览器存储空间，或查看其他页面是否已修改 Box。','Could not save. Check browser storage or changes made in another tab.')}
    list().forEach((current,j)=>BoxRanks.reuse(j===i&&rate?next:previous[j],current));
    onProgress({stage:'refresh',done:++done,total});
@@ -445,7 +461,7 @@ function editor(idx,id,draftDate){
  <div class="pair">${['shiny','mint'].map(k=>`<label class="tick"><input type="checkbox" id="bx-${k}" ${p[k]?'checked':''}>${k==='shiny'?'Shiny':'Neutralizing Mint'}</label>`).join('')}</div>
  <h3>Ingredients</h3>${p.ingredients.map((id,j)=>slot(p.ingredients.length===3?'Lv. '+steps[j]:'#'+(j+1),select('bx-ing'+j,'Ingredient '+(j+1),foods(j,id),id))).join('')}
  <h3>Sub Skills</h3>${selected.map((id,j)=>slot('Lv. '+unlocks[j],select('bx-sub'+j,'Sub Skill '+(j+1),{0:'—',...art.subSkill},id))).join('')}
- <details><summary>EXP &amp; Skill Seeds</summary>${['exp','mainSeeds','subSeeds'].map((k,j)=>slot(['EXP','Main Skill Seed','Sub Skill Seed'][j],number(k,0,1e8,p[k]))).join('')}</details>
+ <details><summary>EXP &amp; Skill Seeds</summary>${['exp','mainSeeds','subSeeds'].map((k,j)=>slot(['EXP to go','Main Skill Seed','Sub Skill Seed'][j],number(k,0,1e8,p[k]))).join('')}</details>
  ${window.AutoRate?.editorNote(p)||''}
  <div class="form-actions">${old?button('remove','Remove','','textBtn danger',idx):''}${button('save-helper','Save changes','check','btn primary',idx)}</div></form>`,portrait(p,50));
 }
@@ -535,6 +551,7 @@ document.addEventListener('change',async e=>{
  render();
 });
 document.addEventListener('input',e=>{
+ if(e.target.matches('#family-form .fc-member input'))return BoxFriendship.update(e.target);
  if(!e.target.matches('#bag-form input'))return;
  const entries=Array.from(e.target.form.querySelectorAll('input'));
  const values=entries.map(input=>input.validity.valid&&input.value?Number(input.value):0);
@@ -547,6 +564,14 @@ document.addEventListener('submit',e=>{if(e.target.matches('#mon-form,#bag-form,
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-box]');if(!b)return;
  const {box:k,i}=b.dataset;
+ if(k==='friend-rewards')return BoxFriendship.update(b.closest('.fc-member').querySelector('input'),true);
+ if(k==='friend-filter'){
+   friendFilter=friendFilter===i?'all':i;
+   render();
+   document.querySelector(`[data-box="friend-filter"][data-i="${i}"]`)?.focus({preventScroll:true});
+   return;
+ }
+ if(k==='family')return BoxFriendship.open(+i,b.dataset.id);
  // Guard actions that can replace the helper being edited. Inventory and
  // report views keep the draft and return to it on dismissal.
  if(['detail','save-helper','remove-sure'].includes(k)&&window.BoxDetail?.canLeave?.(()=>boxAction(k,i))===false)return;
@@ -561,12 +586,13 @@ function boxAction(k,i){
  case 'preview':try{review(store.parse($('#bx-json').value))}catch(err){report(err.message)}return;
  case 'restore':return review({data:store.history[j]});
  case 'confirm':if(pending)saveBox(pending,{imported:true});return;
- case 'tab':tab=i;state.q='';break;
+ case 'friend-reset':friendFilter='all';state.q='';break;
+ case 'tab':tab=i;friendFilter='all';state.q='';break;
  case 'back':if(window.BoxDetail?.back?.())return;return detail(j);
  case 'detail':return detail(j);
  case 'records':return records(j,true);
  case 'add':
-   if(window.SpeciesPicker&&window.BoxDetail?.add)return SpeciesPicker.open(id=>BoxDetail.add(id));
+   if(window.SpeciesPicker&&window.BoxDetail?.add)return SpeciesPicker.open(BoxDetail.add);
    return editor(-1);
  case 'edit':return editor(j);
  case 'date':{
@@ -591,15 +617,13 @@ function boxAction(k,i){
    if(!removing||removing!==list()[j]||!store.current)return report('Another tab saved changes. Reload before editing.');
    if(saveBox({...get(),pokemon:list().filter((_,idx)=>j!==idx)}))removing=undefined;
    return;
- case 'family':return familyDetail(j);
  case 'save-family':{
   const form=$('#family-form');if(!form.reportValidity())return;
-  const next=structuredClone(get()),c=next.candy[j],fields=new FormData(form);
-  c.count=fields.get('candies')===''?null:+fields.get('candies');
-  for(const id of c.family){
-    const v=fields.get('friend-'+id);if(v==='')delete next.friendship[id];else next.friendship[id]=+v;
-  }
-  return saveBox(next,{afterSave:window.BoxDetail?.familySaved});
+  const row=store.candyRows()[j],fields=new FormData(form);
+  const read=key=>fields.get(key)===''?null:+fields.get(key);
+  const friendship=Object.fromEntries(row.family.map(id=>[id,read('friend-'+id)]));
+  const patch=stageFamily(row.family[0],{row,count:read('candies'),friendship});
+  return saveBox({...get(),...patch},{afterSave:window.BoxDetail?.familySaved});
  }
  case 'save-bag':{
    const form=$('#bag-form');if(!form.reportValidity())return;

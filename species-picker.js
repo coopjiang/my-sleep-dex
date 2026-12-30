@@ -36,7 +36,7 @@ window.SpeciesPicker=(()=>{
      ${Visual.full(id,false,'sp-art')}
      <span${name.length>=11?' class="sp-long"':''}>${bookText(name)}</span>${form?'<small>'+bookText(form)+'</small>':''}</button>`;
  }
- function open(onPick){
+ function open(onPick,selection){
    if(active)return;
    const rows=index(),last=recent(),sheet=document.createElement('dialog');
    const mobile=matchMedia('(max-width: 799px), (pointer: coarse)').matches;
@@ -46,7 +46,7 @@ window.SpeciesPicker=(()=>{
    sheet.innerHTML=`<div class="ds-top"><h2 id="sp-title">${t('添加宝可梦','Add Pokémon')}</h2>
      <button type="button" class="ds-close" aria-label="${t('关闭','Close')}">${icon('close',22)}</button></div>
      <label class="ds-search">${icon('search',19)}<input type="search" autocomplete="off" autocapitalize="off"
-       spellcheck="false" enterkeyhint="search" aria-label="${search}" placeholder="${search}"${mobile?'':' autofocus'}></label>
+       spellcheck="false" enterkeyhint="search" aria-label="${search}" placeholder="${search}"${mobile||selection?'':' autofocus'}></label>
      <div class="sp-specialties" role="group" aria-label="${t('专长','Specialty')}">
        ${specialties.map(([key,zh,art])=>`<button type="button" class="cx-spec" data-v="${key}" aria-pressed="false"
          aria-label="${t(zh+'专长',key+' specialty')}"><img alt="" width="22" height="22" src="img/specialty/${art}.webp">${t(zh,key)}</button>`).join('')}
@@ -63,7 +63,8 @@ window.SpeciesPicker=(()=>{
    const heading=get('.sp-heading h3'),reset=get('.sp-heading button'),grid=get('.sp-results');
    const special=[...sheet.querySelectorAll('.sp-specialties button')];
    const recentTiles=[...recentSection.querySelectorAll('button')];
-   const tiles=[...grid.children],filters=new Set();
+   const tiles=[...grid.children],filters=new Set(selection?.filters);
+   if(selection)input.value=selection.query;
    let visible=[],tab,url;
    function target(button,focus){
      if(tab)tab.tabIndex=-1;
@@ -94,8 +95,12 @@ window.SpeciesPicker=(()=>{
      target(visible[0],false);
      scroll.scrollTop=0;
    }
-   function finish(id){
+   function finish(button){
      if(active!==sheet)return;
+     const id=button?.dataset.species;
+     // Keep only the position and filters for this Add flow, never the sheet
+     // or its private recent entries. A fresh Add starts with an empty search.
+     const snapshot=id&&{query:input.value,filters:[...filters],top:scroll.scrollTop,index:visible.indexOf(button),id};
      active=undefined;
      window.removeEventListener('popstate',onBack);
      sheet.close();
@@ -104,16 +109,16 @@ window.SpeciesPicker=(()=>{
      // same-URL entry. A browser Back gesture never selects a species.
      if(url&&location.href===url&&history.state?.dexSpecies){
        if(id)window.addEventListener('popstate',()=>{
-         if(!active&&location.href===url)onPick(id);
+         if(!active&&location.href===url)onPick(id,snapshot);
        },{once:true});
        history.back();
-     }else if(id)onPick(id);
+     }else if(id)onPick(id,snapshot);
    }
    function onBack(){if(!history.state?.dexSpecies)finish()}
    input.addEventListener('input',refresh);
    sheet.addEventListener('click',event=>{
      const b=event.target.closest('button');
-     if(b?.dataset.species)return finish(b.dataset.species);
+     if(b?.dataset.species)return finish(b);
      if(b?.dataset.v){
        const key=b.dataset.v;
        if(!filters.delete(key))filters.add(key);
@@ -133,7 +138,7 @@ window.SpeciesPicker=(()=>{
      if(event.target===input){
        if(key==='ArrowDown'||key==='Enter'){
          event.preventDefault();
-         if(key==='Enter'&&visible.length===1)finish(visible[0].dataset.species);
+         if(key==='Enter'&&visible.length===1)finish(visible[0]);
          else target(visible[0],true);
        }
        return;
@@ -155,7 +160,12 @@ window.SpeciesPicker=(()=>{
    document.body.append(sheet);
    active=sheet;
    sheet.showModal();
-   if(mobile){
+   if(selection){
+     const tile=visible[selection.index];
+     target(tile?.dataset.species===selection.id?tile:visible.find(b=>b.dataset.species===selection.id)??visible[0],true);
+     scroll.scrollTop=selection.top;
+   }
+   if(window.history?.pushState){
      try{
        history.pushState({...history.state,dexSpecies:true},'');
        url=location.href;

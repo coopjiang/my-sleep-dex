@@ -1,0 +1,77 @@
+/* Use fill for choices, a lighter wash for pointing, and an independent
+   keyboard cue. Keep the original checkmarks, tab tracks and status colors. */
+:root{
+  --pick-hover:#eff5ff;
+  --pick-fill:#deebff;
+  --pick-ink:#214e92;
+}
+
+/* Do not change border widths when the selection moves. */
+:is(.bf-grid:not(.bf-pr),.bf-skills,.cx-picks,.brp-controls,.dp-goals,.dp-sheet,
+    .dp-effect-list,.iv-areas,.iv-fruit-list,.bp-ribbons,.bp-presets) button[aria-pressed=true],
+:is(.bp-picker .bp-item,.bp-rating,.bp-food,.cx-fruit,[data-dp=final])[aria-pressed=true]:enabled,.dp-pick.dp-active,
+.ds-list:not(.calendar) button[aria-selected=true]{
+  background-color:var(--pick-fill);color:var(--pick-ink);border-color:transparent;box-shadow:none;
+}
+.iv-fruit-list button[aria-pressed=true]::after{
+  content:"";position:absolute;top:3px;right:4px;width:4px;height:8px;
+  border:solid var(--pick-ink);border-width:0 2px 2px 0;transform:rotate(45deg);
+}
+.bd-shiny[aria-pressed=true]:not(:focus-visible){outline:none}
+.dp-specialties button[aria-pressed=true],.rv-scenario[aria-pressed=true]:enabled{
+  border-color:transparent;box-shadow:inset 0 -3px var(--tone,var(--edge));
+}
+.bp-slot[aria-pressed=true],.bp-picker .bp-option[aria-pressed=true]{
+  background-color:color-mix(in srgb,var(--tier-mark) 12%,var(--tier-fill));
+  border:1px solid transparent;box-shadow:none;
+}
+.bp-slot.bp-empty[aria-pressed=true]{border-width:1.5px;background-color:var(--pick-fill)}
+
+/* Keep the semantic color of the field being edited, including Nature. */
+.bd-detail button[data-field]:enabled:hover:not(:focus-visible),
+.sp-specialties button:hover:not(:focus-visible){outline:none}
+.bd-detail :is(.bd-nature,.bd-date){--pick-hover:#ebf8f0}
+.bd-detail .bd-main{--pick-hover:#fff9e9}
+.bd-detail button:is(.bd-nature,.bd-date,.bd-main,.bd-level,.bd-slot):enabled:active{
+  background-color:var(--pick-hover);
+}
+@media (hover:hover){
+  .bd-detail button:is(.bd-nature,.bd-date,.bd-main,.bd-level,.bd-slot,[data-bd-result]):enabled:hover:not([aria-expanded=true]),
+  :is(.lt-row,.dp-row,.bx-leader,.listrow,button.rv-columns):hover:not([aria-pressed=true]),
+  :is(.iv-list,.iv-options,.sp-grid) button:enabled:hover{
+    background-color:var(--pick-hover);
+  }
+  :is(.iv-areas,.iv-fruit-list,.dp-goals,.dp-sheet,.bp-picker .bp-matrix,
+      .bp-ribbons,.bp-presets,.cx-picks,.brp-controls) button:enabled:hover[aria-pressed=false],
+  :is(.bp-rating,.bp-picker .bp-option,.bp-picker .bp-item,.bp-food):enabled:hover:not([aria-pressed=true]),
+  .bf-body button[aria-pressed=false]:hover,.bf-chips button:hover{
+    background-color:var(--pick-hover);border-color:transparent;box-shadow:none;
+  }
+  .bd-detail .bd-sub:enabled:hover::before{box-shadow:inset 0 0 0 40px #234e9510}
+  .sp-specialties button[aria-pressed=false]:hover{background:color-mix(in srgb,var(--accent) 12%,var(--pale))}
+}
+
+/* Keep focus inside the control, even in clipped sheets. The shared cue
+   takes precedence over page-specific rings and selected-button shadows. */
+@media not (forced-colors:active){
+  :is(button,a,summary,input,select):focus-visible,
+  .cx-card:has(.cx-detail:focus-visible),
+  :is(.brp-controls label,.ar-files label,.dp-mew-pick):focus-within{
+    outline:none !important;
+  }
+  /* File inputs and the Mew selector are transparent over their labels.
+     Inline Box inputs already draw their own underline, including errors. */
+  :root:not([data-dex-pointer]) :is(button,a,summary,input:not([data-bd-input]),select):focus-visible,
+  :root:not([data-dex-pointer]) :is(.ar-files label,.file-pick,.dp-mew-pick):has(:focus-visible){
+    box-shadow:inset 0 -4px currentColor !important;
+  }
+}
+@media (prefers-reduced-motion:reduce){
+  button[aria-pressed],button[aria-selected],.bd-detail button[data-field]{transition:none}
+}
+@media (forced-colors:active){
+  :is([aria-pressed=true],[aria-selected=true]):not(:focus-visible){
+    outline:1px solid Highlight;outline-offset:-3px;
+  }
+  :is(button,a,summary,input,select):focus-visible{outline:2px solid CanvasText !important;outline-offset:-2px}
+}

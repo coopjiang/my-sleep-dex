@@ -21,7 +21,7 @@ function fixture(id,extra={},phone=false){
      if(q==='.bd-discard[open]'&&!this.sheet?.className?.includes('bd-discard'))return null;
      return this.sheet;
    },getBoundingClientRect:()=>({top:0,bottom:800})},uiText:{},state:{page:'box'},lang:'zh',
-   BoxStore:{live:{candy:[],pokemon:[]}},localize(){},
+   localize(){},
    $:q=>q.endsWith('.bd-summary')?summary:q.endsWith('.bd-controls')?controls:modal,
    tr:String,bookText:String,icon:()=>'',monName:n=>c.DEX.find(([key])=>key===n)[1],
    Visual:{skill:()=>'',item:()=>'',full:(id,shiny,cl)=>`<span class="${cl}" data-art="${id}" data-shiny="${shiny}"></span>`,candy:()=>''},
@@ -45,11 +45,12 @@ function fixture(id,extra={},phone=false){
    });
  }
  c.window=c;
- for(const name of ['dex','yields','img/box-art','production','rating-plan','ratings-view','dex-mew',
-   'dex-skill-output','dex-pickers','box-output-data','box-output','box-ranks','box-skill-text','box-names','img/cooking-art','box-encounters','box-detail']){
+ for(const name of ['dex','yields','img/box-art','img/candy-art','img/friend-badges','production','rating-plan','ratings-view','dex-mew',
+   'dex-skill-output','dex-pickers','box-output-data','box-output','box-ranks','box-skill-text','box-names','img/cooking-art','box-encounters','box-store','box-pickers','box-detail']){
    vm.runInContext(fs.readFileSync(require.resolve('../'+name+'.js'),'utf8'),c);
  }
- c.BoxStore.skillCap=k=>c.BOX_OUTPUT_DATA.species[k][2];
+ const {validDay,ribbonAt,skillCap,candyRows}=c.BoxStore;
+ c.BoxStore={validDay,ribbonAt,skillCap,candyRows:()=>candyRows(c.BoxStore.live.candy),live:{candy:[],pokemon:[],friendship:{}}};
  const p={id,...c.Production.defaults(id),nature:'Quiet',level:28,ribbon:0,mint:false,shiny:false,
    subSkills:[6,2,15,18,9],skillLevel:2,...extra};
  c.BoxStore.live.pokemon.push(p);
@@ -67,7 +68,7 @@ function fixture(id,extra={},phone=false){
        visible:true,rank:5,count:10,pr:0};
    }
  };
- c.BoxPickers={active:()=>false,open(opts){c.sheet=opts}};
+ c.BoxPickers={toggleFood:c.BoxPickers.toggleFood,active:()=>false,open(opts){c.sheet=opts}};
  c.Box={
    async saveDetail(i,original,draft,onProgress){
      assert.equal(original,c.BoxStore.live.pokemon[i]);
@@ -90,7 +91,7 @@ function fixture(id,extra={},phone=false){
    c.sheet.onApply(values);
  }
  c.BoxDetail.open(0);
- return {modal,c,p,writes,click,patch,stages,classes};
+ return {modal,c,p,writes,click,patch,stages,classes,events};
 }
 
 test('uses the saved form for locks and skill level and the comparison for the score',()=>{
@@ -183,7 +184,7 @@ test('editing Mew keeps its imported skill intact and waits for Update',async()=
 
 test('food amounts use the exact slot, and uncommitted changes can be discarded together',()=>{
  const {c,modal,p,patch,writes,click}=fixture('196',{ingredients:[8,13,13]});
- assert.match(modal.innerHTML,/bd-slot" disabled.*?×1/);
+ assert.match(modal.innerHTML,/bd-slot" data-bd="expand" data-field="ingredients" data-slot="0" aria-expanded="false" aria-controls="bd-ingredients-panel" aria-label="Lv\. 1 哞哞鲜奶 ×1"/);
  patch('ingredients',2,{ingredients:[8,13,8]});
  assert.match(modal.innerHTML,/Lv\. 60 哞哞鲜奶 ×4/);
  patch('subSkills',2,{subSkills:[6,2,7,18,9]});
@@ -206,7 +207,7 @@ test('food amounts use the exact slot, and uncommitted changes can be discarded 
 test('Date Met updates the same calendar field and never flashes scores for metadata',async()=>{
  const {modal,c,patch,click,writes,classes}=fixture('196',{registeredOn:'2025-01-02'});
  patch('registeredOn',undefined,{registeredOn:'2026-01-03'});
- assert.match(modal.innerHTML,/2026年1月3日/);
+ assert.match(modal.innerHTML,/data-bd-input="registeredOn" value="2026-01-03"/);
  patch('registeredOn',undefined,{registeredOn:'2025-01-02'});
  assert.equal(c.BoxDetail.busy(),false);
  patch('registeredOn',undefined,{registeredOn:'2026-01-03'});
@@ -225,8 +226,9 @@ test('Date Met updates the same calendar field and never flashes scores for meta
 test('level, seed and sleep edits have direct entry points without More settings',async()=>{
  const {modal,patch,click,writes}=fixture('196',{ribbon:2,subSeeds:0});
  assert.doesNotMatch(modal.innerHTML,/data-field="extra"|bd-ribbon|更多设置/);
- assert.match(modal.innerHTML,/主技能／副技能[^]*data-field="seeds" data-slot="0"[^]*主技能种子[^]*data-field="seeds" data-slot="1"[^]*副技能种子[^]*<b>0<\/b>[^]*data-field="mainSkill"/);
- assert.match(modal.innerHTML,/相遇的日子[^]*data-field="ribbon"[^]*一起睡觉的时间[^]*Zzz<\/i>—<img src="img\/ribbon\/2\.webp"/);
+ assert.match(modal.innerHTML,/主技能／副技能[^]*主技能种子[^]*data-bd-input="mainSeeds"[^]*副技能种子[^]*data-bd-input="subSeeds"[^>]*value="0"[^]*data-field="mainSkill"/);
+ assert.match(modal.innerHTML,/相遇的日子[^]*data-bd="calendar"[^]*一起睡觉的时间[^]*data-bd-input="hours"[^>]+value=""[^]*data-bd-input="minutes"[^>]+value=""[^]*<img src="img\/ribbon\/2\.webp"/);
+ assert.doesNotMatch(modal.innerHTML,/type="date"|data-field="ribbon"/);
  patch('level',undefined,{exp:55});
  patch('seeds',1,{mainSeeds:2,subSeeds:5});
  assert.match(modal.innerHTML,/bd-level bd-dirty/);
@@ -242,7 +244,7 @@ test('sleep duration and matching ribbon form one undo step including when previ
    const {modal,patch,click,writes}=fixture('196',old);
    patch('ribbon',undefined,{sleepMinutes:30001,ribbon:2});
    assert.match(modal.innerHTML,/1 处未保存/);
-   assert.match(modal.innerHTML,/500小时01分<img src="img\/ribbon\/2.webp"/);
+   assert.match(modal.innerHTML,/data-bd-input="hours"[^>]+value="500"[^]*data-bd-input="minutes"[^>]+value="1"[^]*<img src="img\/ribbon\/2.webp"/);
    click('review');
    assert.match(modal.review,/一起睡觉的时间[^]*img\/ribbon\/1.webp[^]*500小时01分[^]*img\/ribbon\/2.webp/);
    click('undo',{index:0});
@@ -389,7 +391,7 @@ test('both arrows point out from the helper toward full, matching Shiny artwork'
 test('child dialogs leave the same card and reports mounted, including drafts during family saves',async()=>{
  const {modal,c,click,writes}=fixture('316');
  const {BoxDetail:detail,BoxStore:{live},dialog}=c;
- live.candy.push({family:['316','317'],count:41});
+ live.candy=[{family:['316','317'],count:41}];
  c.fmt=String;
  click('areas');click('form',{id:'317'});click('shiny');
  const card={name:'card'},value={},button={dataset:{i:0},querySelector:()=>value,setAttribute(){}};
@@ -588,7 +590,7 @@ test('Fully Upgraded skills and locks are separate from the editable Box configu
    {...context,comparison:true,display:projected,lv:50,id:'26',upgraded:true,projected};
  c.lang='en';
  c.BoxDetail.open(0);
- assert.match(modal.innerHTML,/>Ingredients<\/span>/);
+ assert.match(modal.innerHTML,/class="bd-food" role="group" aria-label="Ingredients"/);
  assert.match(modal.innerHTML,/>Main Skill Seed</);
  assert.match(modal.innerHTML,/Fully Upgraded/);
  assert.match(modal.innerHTML,/data-art="26"/);
@@ -624,7 +626,7 @@ function startAddition(id,phone=false){
  const f=fixture('26',{},phone),{c,writes}=f;
  c.lang='en';
  c.Box.newHelper=k=>({
-   id:k,...c.Production.defaults(k),level:1,skillLevel:1,levelUnknown:true,skillLevelUnknown:true,
+   id:k,...c.Production.defaults(k),level:1,skillLevel:1,timesEvolved:0,mainSeeds:0,subSeeds:0,registeredOn:'2026-12-30',
    nature:'Unknown',subSkills:Array(5).fill(null),ingredients:c.Production.profile(k).slots[0].length===1?
      [c.Production.profile(k).slots[0][0][0]]:[],shiny:false,mint:false,ribbon:0
  });
@@ -646,41 +648,392 @@ function startAddition(id,phone=false){
  return f;
 }
 
+test('phone Add and saved cards dock a single, read-only identity and restore editing on pull-down',()=>{
+ for(const adding of [true,false]){
+   const {c,modal,writes}=adding?startAddition('151',true):fixture('26',{},true);
+   c.lang='en';
+   c.fmt=String;
+   c.BoxStore.live.candy=[{family:['26'],count:123}];
+   const layer=()=>({style:{setProperty(){}},classList:{toggle(key,value){this[key]=value}}});
+   const info={...layer(),offsetTop:264,offsetHeight:84};
+   const bar={...layer(),offsetHeight:60,clientWidth:390,getBoundingClientRect:()=>({bottom:60}),
+     querySelector:q=>q==='.bd-back'?{offsetWidth:52}:layer()};
+   const parts={'.bd-actions':bar,'.bd-info':info,'.bd-art>img':layer()};
+   if(!adding)parts['[data-bd-result]']={querySelector:q=>q==='.bd-value'?
+     {getBoundingClientRect:()=>({bottom:441-c.dialog.scrollTop})}:null};
+   modal.querySelector=q=>parts[q]??null;
+   c.requestAnimationFrame=fn=>fn();
+   if(adding)c.BoxDetail.add('151');
+   else c.BoxDetail.open(0);
+   const hero=modal.innerHTML.split('<div class="bd-editors">')[0];
+   assert.equal(hero.split(adding?'>Mew<':'>Raichu<').length-1,1);
+   assert.equal(hero.split(adding?'>Lv. 1<':'>Lv. 28<').length-1,1);
+   const fields=hero.match(/<fieldset class="bd-info">([^]*?)<\/fieldset>/)[1];
+   assert.match(fields,/data-bd="shiny"/);
+   assert.match(fields,/data-field="level"/);
+   if(adding)assert.match(fields,/data-field="candy"[^>]*aria-controls="bd-candy-panel"[^>]*aria-label="Family Candy/);
+   else assert.match(fields,/data-field="candy"[^>]*aria-controls="bd-candy-panel"[^>]*aria-label="Family Candy 123"/);
+   assert.equal(info.disabled,false);
+   c.dialog.scrollTop=250;
+   c.handlers.scroll();
+   assert.equal(info.disabled,true);
+   c.handlers.resize();
+   assert.equal(info.disabled,true);
+   c.dialog.scrollTop=380;
+   c.handlers.scroll();
+   assert.equal(info.classList['bd-show-value'],false);
+   c.dialog.scrollTop=381;
+   c.handlers.scroll();
+   assert.equal(info.classList['bd-show-value'],!adding);
+   c.dialog.scrollTop=0;
+   c.handlers.scroll();
+   assert.equal(info.disabled,false);
+   assert.equal(info.classList['bd-show-value'],false);
+   assert.deepEqual(writes,[]);
+ }
+});
+
+function inlineCard(id){
+ const f=startAddition(id),{modal,c,events}=f;
+ const button=()=>({classList:{toggle(k,v){this[k]=v}},setAttribute(k,v){this[k]=v},
+   getAttribute(k){return this[k]},querySelector:()=>null});
+ const level={...button(),querySelector:()=>({dataset:{}})};
+ const slots=[button(),button(),button()],foods={},reset={hidden:true},footer={};
+ const levelPanel={inert:true},foodPanel={inert:true,querySelector:q=>q==='.bd-inline-foods'?foods:null};
+ const parts={'#bd-level-panel':levelPanel,'#bd-ingredients-panel':foodPanel,'.bd-level':level,
+   '[data-bd="reset-foods"]':reset,'.bd-subs':{},'.bd-main':{},':scope > .bd-controls':footer};
+ modal.querySelector=q=>parts[q]??null;
+ modal.querySelectorAll=q=>q==='[data-field="level"]'?[level]:
+   q==='[data-field="ingredients"]'||q==='.bd-slot'?slots:[];
+ c.BoxPickers.inlineFoods=(_,list)=>list.join(',');
+ c.BoxPickers.updateInlineFoods=(_,list)=>{foods.selected=[...list]};
+ // Even writing identical markup destroys the native inputs and restarts the animation.
+ let replacements=0;
+ for(const node of [modal,levelPanel]){
+   for(const key of ['innerHTML','outerHTML']){
+     let html=node[key];
+     Object.defineProperty(node,key,{get:()=>html,set(v){html=v;replacements++}});
+   }
+ }
+ function input(key,value,valid=true){
+   const target={dataset:{bdInput:key},value:String(value),valueAsNumber:+value,
+     validity:{valid},setAttribute(){},setCustomValidity(msg){this.validity.valid=!msg},
+     closest:q=>q==='[data-bd-index]'?modal:null};
+   events.input({target});
+   return target;
+ }
+ return {...f,parts,level,slots,foodPanel,levelPanel,foods,reset,footer,input,replacements:()=>replacements};
+}
+
+test('inline level, EXP to go, seeds and date edit one draft and preserve the linked Main Skill',async()=>{
+ const {modal,c,click,writes,parts,input,levelPanel,level,replacements}=inlineCard('282');
+ assert.match(modal.innerHTML,/id="bd-level-panel" inert/);
+ click('expand',{field:'level'});
+ assert.equal(levelPanel.inert,false);
+ assert.equal(level['aria-expanded'],'true');
+ assert.match(modal.innerHTML,/EXP to go<input[^>]*data-bd-input="exp"/);
+ assert.match(modal.innerHTML,/data-bd-input="registeredOn" value="2026-12-30"/);
+ assert.deepEqual([...modal.innerHTML.matchAll(/data-bd="quick" data-value="(\d+)"/g)].map(m=>+m[1]),[10,25,30,50,60,70,80]);
+ input('level',50);
+ input('level',101,false);
+ input('timesEvolved',2);
+ input('timesEvolved',3,false);
+ input('mainSeeds',2);
+ input('subSeeds',1);
+ input('exp',1350);
+ input('registeredOn','2026-12-29');
+ assert.match(parts['.bd-main'].outerHTML,/Lv\. 5/);
+ assert.equal(replacements(),0);
+ assert.equal(c.sheet,undefined);
+ assert.equal(writes.length,0);
+ await click('save');
+ const p=writes[0];
+ assert.deepEqual([p.level,p.skillLevel,p.timesEvolved,p.mainSeeds,p.subSeeds,p.exp,p.registeredOn],
+   [50,5,2,2,1,1350,'2026-12-29']);
+});
+
+test('opening and choosing ingredients keeps Level mounted and temporary gaps out of local records',async()=>{
+ const {c,click,writes,levelPanel,foodPanel,slots,foods,reset,footer,input,replacements}=inlineCard('151');
+ click('expand',{field:'level'});
+ input('exp',1250);
+ click('expand',{field:'ingredients',slot:'2'});
+ assert.equal(foodPanel.inert,false);
+ assert.ok(slots.every(s=>s['aria-expanded']==='true'));
+ click('pick-food',{slot:'2',value:'14'});
+ assert.equal(reset.hidden,false);
+ assert.match(footer.outerHTML,/data-bd="save" disabled/);
+ await click('save');
+ assert.equal(writes.length,0);
+ click('reset-foods');
+ assert.equal(reset.hidden,true);
+ assert.deepEqual(foods.selected,[]);
+ click('pick-food',{slot:'2',value:'14'});
+ click('pick-food',{slot:'0',value:'7'});
+ click('pick-food',{slot:'1',value:'7'});
+ assert.equal(reset.hidden,true);
+ assert.doesNotMatch(footer.outerHTML,/data-bd="save" disabled/);
+ assert.deepEqual(foods.selected,[7,7,14]);
+ assert.ok(slots.every(s=>s.classList['bd-dirty']));
+ assert.match(slots[2].innerHTML,/img\/food\/14\.webp/);
+ click('expand',{field:'ingredients',slot:'0'});
+ assert.equal(foodPanel.inert,true);
+ assert.ok(slots.every(s=>s['aria-expanded']==='false'));
+ assert.equal(levelPanel.inert,false);
+ assert.equal(replacements(),0);
+ assert.equal(c.sheet,undefined);
+ await click('save');
+ assert.deepEqual([...writes[0].ingredients],[7,7,14]);
+ assert.equal(writes[0].exp,1250);
+});
+
+test('tapping a selected ingredient again clears just its slot, without shifting later picks',async()=>{
+ const {click,foods,reset,writes,replacements}=inlineCard('151');
+ click('expand',{field:'ingredients'});
+ const pick=(slot,value)=>click('pick-food',{slot,value});
+ pick(0,7);pick(1,7);pick(2,14);
+ pick(1,7);
+ assert.deepEqual(foods.selected,[7,null,14]);
+ assert.equal(reset.hidden,false);
+ await click('save');
+ assert.equal(writes.length,0);
+ pick(2,14);
+ assert.deepEqual(foods.selected,[7]);
+ assert.equal(reset.hidden,true);
+ pick(0,7);
+ assert.deepEqual(foods.selected,[]);
+ assert.equal(replacements(),0);
+ await click('save');
+ assert.deepEqual([...writes[0].ingredients],[]);
+ const fixed=inlineCard('196');
+ fixed.click('expand',{field:'ingredients'});
+ fixed.click('pick-food',{slot:0,value:8});
+ await fixed.click('save');
+ assert.deepEqual([...fixed.writes[0].ingredients],[8]);
+});
+
+test('Date Met supports the phone keypad and rejects calendar rollover',async()=>{
+ const {input,click,writes}=inlineCard('151');
+ assert.equal(input('registeredOn','20240229').value,'2024-02-29');
+ assert.equal(input('registeredOn','20260229').validity.valid,false);
+ assert.equal(input('registeredOn','0000-03-01').validity.valid,false);
+ assert.equal(input('registeredOn','2024-02-29').validity.valid,true);
+ await click('save');
+ assert.equal(writes[0].registeredOn,'2024-02-29');
+});
+
+test('inline Hours Slept updates both ways at each ribbon boundary and never records temporary invalid minutes',async()=>{
+ const {parts,modal,click,events,writes}=inlineCard('282');
+ const earned=parts['.bd-earned']={innerHTML:''};
+ parts['.bd-sleep']={classList:{toggle(){}}};
+ for(const key of ['hours','minutes']){
+   parts['[data-bd-input="'+key+'"]']={dataset:{bdInput:key},value:'',validity:{valid:true},
+     setCustomValidity(msg){this.validity.valid=!msg},setAttribute(){},closest:()=>modal};
+ }
+ function edit(key,n){
+   const target=parts['[data-bd-input="'+key+'"]'];
+   target.value=String(n);
+   target.validity.valid=key==='hours'||n<60;
+   events.input({target});
+ }
+ for(const [i,h] of [200,500,1000,2000].entries()){
+   edit('hours',h-1);edit('minutes',59);
+   if(!i)assert.equal(earned.innerHTML,'');
+   else assert.ok(earned.innerHTML.includes('ribbon/'+i+'.webp'));
+   edit('minutes',0);edit('hours',h);
+   assert.ok(earned.innerHTML.includes('ribbon/'+(i+1)+'.webp'));
+   edit('hours',h-1);
+   assert.ok(!earned.innerHTML.includes('ribbon/'+(i+1)+'.webp'));
+ }
+ edit('hours',500);edit('minutes',60);edit('hours',199);
+ assert.ok(earned.innerHTML.includes('ribbon/2.webp'));
+ edit('minutes',59);
+ assert.equal(earned.innerHTML,'');
+ edit('hours',1000);
+ assert.equal(writes.length,0);
+ await click('save');
+ assert.equal(writes[0].sleepMinutes,60059);
+ assert.equal(writes[0].ribbon,3);
+});
+
+test('the Friendship tiers and local profile images cover every eligible form',()=>{
+ const {c}=fixture('151');
+ const {thresholds,rank}=c.FriendBadges;
+ const eligible=Array.from(c.DEX,([id])=>id).filter(id=>!['151','491'].includes(id));
+ assert.deepEqual(Object.keys(thresholds).sort(),eligible.sort());
+ const counts={};
+ for(const id of eligible){
+   const [b,s,g]=thresholds[id];
+   counts[thresholds[id]]=(counts[thresholds[id]]||0)+1;
+   assert.deepEqual([null,0,b-1,b,s-1,s,g-1,g,1e6].map(v=>rank(id,v)),
+     [null,null,null,'bronze','bronze','silver','silver','gold','gold'],id);
+ }
+ assert.deepEqual(counts,{'10,40,100':98,'10,30,60':61,'10,25,50':26,'10,20,40':73});
+ assert.equal(rank('133',40),'silver');
+ assert.equal(rank('196',40),'gold');
+ assert.equal(rank('710-A4',20),'bronze');
+ assert.equal(rank('711-A4',20),'silver');
+ for(const id of [...eligible,'bronze','silver','gold','friendship']){
+   const art=fs.readFileSync(require.resolve('../img/friendship/'+id+'.webp'));
+   assert.equal(art.toString('ascii',8,12),'WEBP',id);
+   assert.equal(art.readUInt32LE(4)+8,art.length,id);
+ }
+});
+
+test('mythical Pokémon retain their recorded Friendship Level without a medal or empty badge drawer',()=>{
+ for(const id of ['151','491']){
+   const {c,modal}=fixture(id);
+   c.fmt=String;
+   c.BoxStore.live.candy=[{family:[id],count:601}];
+   c.BoxStore.live.friendship[id]=2;
+   c.BoxDetail.open(0);
+   const panel=modal.innerHTML.split('id="bd-candy-panel"')[1].split('<section')[0];
+   assert.match(panel,/bd-family-row[^]*value="601"[^]*friendship\/friendship.webp[^]*data-bd-input="friendship"[^>]*value="2"/);
+   assert.doesNotMatch(panel,/bd-friend-art|bd-badges|bd-friendships|data-rank="(bronze|silver|gold)"/);
+   assert.equal(c.FriendBadges.rank(id,100),null);
+ }
+});
+
+function checkFriendshipRow({c,modal,click,events,writes},id,initial,steps){
+ const panel=modal.innerHTML.split('id="bd-candy-panel"')[1].split('<section')[0];
+ assert.match(panel,initial);
+ assert.match(panel,/bd-family-row[^]*data-bd-input="candy"[^]*data-bd-input="friendship"/);
+ assert.equal(panel.match(/data-bd-input="friendship"/g).length,1);
+ assert.equal(panel.match(/class="bd-medal/g).length,1);
+ assert.doesNotMatch(panel,/data-bd="badges"|bd-badges|bd-badge-steps|bd-friendships|bd-profile|friendship\/\d+/);
+ const levels=structuredClone(c.BoxStore.live.friendship);
+ const medal={dataset:{rank:panel.match(/data-rank="(\w+)"/)[1]}};
+ const field={classList:{toggle(){}},querySelector:()=>medal};
+ const parts={'#bd-candy-panel':{},'button.bd-candy':{classList:{toggle(){}}},':scope > .bd-controls':{}};
+ modal.querySelector=q=>parts[q]??null;
+ click('expand',{field:'candy'});
+ const target={dataset:{bdInput:'friendship',id},validity:{valid:true},setAttribute(){},closest:q=>q==='.bd-friend'?field:modal};
+ // Only the medal should be replaced while the user is typing.
+ Object.defineProperty(modal,'innerHTML',{writable:false});
+ for(const [level,rank] of steps){
+   events.input({target:Object.assign(target,{value:String(level),valueAsNumber:level})});
+   assert.ok(medal.outerHTML.includes('data-rank="'+rank+'"'));
+   assert.ok(medal.outerHTML.includes('friendship/'+(rank==='none'?'friendship':rank)+'.webp'));
+   assert.equal(medal.outerHTML.match(/<img /g).length,1);
+   assert.doesNotMatch(medal.outerHTML,/bd-profile|friendship\/\d+/);
+   assert.equal(field.outerHTML,undefined);
+   assert.equal(target.outerHTML,undefined);
+   medal.dataset.rank=rank;
+   assert.deepEqual(c.BoxStore.live.friendship,levels);
+ }
+ assert.equal(writes.length,0);
+}
+
+test('Add shows only the current Friendship input and swaps its heart for a single earned medal',()=>{
+ const f=startAddition('40'),{c}=f;
+ c.fmt=String;
+ c.BoxStore.live.candy=[{family:['39','40','174'],count:598}];
+ c.BoxStore.live.friendship={39:8,40:1,174:8};
+ c.BoxDetail.add('40');
+ checkFriendshipRow(f,'40',/value="598"[^]*friendship\/friendship\.webp[^]*Wigglytuff · Friendship Level" value="1"/,
+   [[10,'bronze'],[25,'silver'],[50,'gold'],[1,'none']]);
+});
+
+test('saved details show one current Friendship medal and never remount the input during edits',()=>{
+ const f=fixture('196'),{c}=f;
+ c.lang='en';
+ c.fmt=String;
+ c.BoxStore.live.candy=[{family:['133','196','134'],count:726}];
+ c.BoxStore.live.friendship={133:34,196:20};
+ c.BoxDetail.open(0);
+ checkFriendshipRow(f,'196',/value="726"[^]*friendship\/silver\.webp[^]*Espeon · Friendship Level" value="20"/,
+   [[40,'gold'],[1,'none'],[10,'bronze'],[20,'silver']]);
+});
+
+test('Candy and Level share one editor area, preserve edits and submit the inventory separately',async()=>{
+ const {c,events,click,modal,writes}=fixture('25');
+ const row={family:Array.from(c.CandyFamilies.find(ids=>ids.includes('25'))),count:601};
+ c.fmt=String;
+ c.BoxStore.live.candy=[row];
+ c.BoxStore.live.friendship={25:5,26:2};
+ c.BoxDetail.open(0);
+ assert.match(modal.innerHTML,/id="bd-candy-panel" data-current="25" inert[^]*data-bd-input="candy"[^>]*value="601"/);
+ assert.doesNotMatch(modal.innerHTML,/data-box="family"/);
+ const button={setAttribute(k,v){this[k]=v},classList:{toggle(){}},dataset:{i:0},querySelector:()=>count};
+ const count={},level={...button},levelPanel={inert:true},candyPanel={inert:true},footer={};
+ const parts={'button.bd-candy':button,'#bd-level-panel':levelPanel,'#bd-candy-panel':candyPanel,':scope > .bd-controls':footer,'.bd-main':{}};
+ modal.querySelector=q=>parts[q]??null;
+ modal.querySelectorAll=q=>q==='[data-field="level"]'?[level]:q==='[data-field="candy"]'?[button]:[];
+ c.document.querySelector=()=>null;
+ const toggle=field=>click('expand',{field});
+ const friend={...button,querySelector:()=>({dataset:{rank:'none'}})};
+ const edit=(key,value,id)=>events.input({target:{dataset:{bdInput:key,id},value:String(value),valueAsNumber:+value,
+   validity:{valid:true},setAttribute(){},closest:q=>q==='label'?button:q==='.bd-friend'?friend:modal}});
+ toggle('level');
+ edit('mainSeeds',3);
+ toggle('candy');
+ assert.equal(levelPanel.inert,true);
+ assert.equal(level['aria-expanded'],'false');
+ assert.equal(candyPanel.inert,false);
+ edit('candy',0);
+ edit('friendship','','25');
+ assert.equal(count.textContent,'0');
+ assert.equal(row.count,601);
+ assert.deepEqual(c.BoxStore.live.friendship,{25:5,26:2});
+ toggle('level');toggle('candy');toggle('level');
+ assert.equal(button['aria-expanded'],'false');
+ assert.equal(levelPanel.inert,false);
+ assert.equal(candyPanel.inert,true);
+ assert.match(footer.outerHTML,/3 处未保存/);
+ assert.equal(writes.length,0);
+ click('review');
+ assert.match(modal.review,/601[^]*友好等级/);
+ click('undo',{index:1});
+ assert.match(modal.innerHTML,/data-bd-input="candy"[^>]*value="601"/);
+ assert.match(modal.innerHTML,/2 处未保存/);
+ toggle('candy');
+ edit('candy',0);
+ let inventory;
+ const save=c.Box.saveDetail;
+ c.Box.saveDetail=(...args)=>{inventory=args[4];return save(...args)};
+ await click('save');
+ assert.equal(inventory.row,row);
+ assert.deepEqual(structuredClone(inventory),{row,count:0,friendship:{25:null}});
+ assert.equal(writes[0].mainSeeds,3);
+ assert.ok(!('candy' in writes[0]||'friendship' in writes[0]));
+});
+
 test('a species alone is enough to add, including uncertain first ingredient slots',async()=>{
  for(const id of ['25','151','491']){
    const {c,modal,writes,click,p}=startAddition(id);
    assert.match(modal.innerHTML,/bd-adding.*data-bd-index="-1"/);
    assert.match(modal.innerHTML,/data-bd="save"[^>]*>.*Add/);
-   assert.doesNotMatch(modal.innerHTML,/data-bd-result|bd-candy|bd-delete|bd-areas|bd-form-link|bd-lock|bd-desc|data-bd="review"/);
-   assert.match(modal.innerHTML,/bd-level"><b>Lv\. —/);
-   assert.match(modal.innerHTML,/bd-skill-name">[^]*<b>Lv\. —/);
+   assert.doesNotMatch(modal.innerHTML,/data-bd-result|bd-delete|bd-areas|data-bd="review"/);
+   assert.match(modal.innerHTML,/data-field="candy"[^>]*aria-controls="bd-candy-panel"/);
+   assert.equal(modal.innerHTML.includes('bd-form-link'),id==='25');
+   assert.match(modal.innerHTML,/bd-level"><b>Lv\. 1/);
+   assert.match(modal.innerHTML,/bd-skill-name">[^]*<b>Lv\. 1/);
    if(id==='151')assert.match(modal.innerHTML,/Versatile/);
-   if(id!=='25')assert.match(modal.innerHTML,/data-field="ingredients" data-slot="0" aria-haspopup="dialog"/);
+   assert.deepEqual(Array.from(modal.innerHTML.matchAll(/data-field="ingredients" data-slot="(\d)" aria-expanded="false"/g),m=>+m[1]),[0,1,2]);
    assert.equal(c.BoxStore.live.pokemon.length,1);
    await Promise.all([click('save'),click('save')]);
    assert.equal(writes.length,1);
    assert.equal(c.BoxStore.live.pokemon[0],p);
    assert.equal(c.BoxStore.live.pokemon[1].id,id);
-   assert.equal(writes[0].levelUnknown,true);
-   assert.equal(writes[0].skillLevelUnknown,true);
+   assert.equal(writes[0].levelUnknown,undefined);
+   assert.equal(writes[0].skillLevelUnknown,undefined);
    assert.equal(writes[0].nature,'Unknown');
-   assert.equal(writes[0].registeredOn,undefined);
+   assert.equal(writes[0].registeredOn,'2026-12-30');
    assert.match(modal.innerHTML,/data-bd-index="1"/);
    assert.doesNotMatch(modal.innerHTML,/bd-adding/);
-   assert.match(modal.innerHTML,/bd-level"><b>Lv\. —/);
+   assert.match(modal.innerHTML,/bd-level"><b>Lv\. 1/);
    assert.match(modal.toast,/Added to Box/);
  }
 });
 
-test('Add tracks explicit level one separately from the fallback and preserves failed drafts',async()=>{
+test('Add restores level one and preserves manually adjusted skills across a failed save',async()=>{
  const {c,modal,click,patch,writes}=startAddition('151');
- patch('level',undefined,{levelUnknown:undefined,level:1});
- patch('mainSkill',undefined,{skillLevelUnknown:undefined,skillLevel:1});
+ patch('level',undefined,{level:24});
+ patch('mainSkill',undefined,{skillLevel:4});
  assert.match(modal.innerHTML,/2 unsaved/);
- assert.match(modal.innerHTML,/bd-level bd-dirty"><b>Lv\. 1/);
- assert.match(modal.innerHTML,/bd-skill-name">[^]*<b>Lv\. 1/);
+ assert.match(modal.innerHTML,/bd-level bd-dirty"><b>Lv\. 24/);
+ assert.match(modal.innerHTML,/bd-skill-name">[^]*<b>Lv\. 4/);
  click('undo',{index:0});
- assert.match(modal.innerHTML,/bd-level"><b>Lv\. —/);
+ assert.match(modal.innerHTML,/bd-level"><b>Lv\. 1/);
  patch('ingredients',0,{ingredients:[3]});
  patch('subSkills',2,{subSkills:[null,null,8,null,null]});
  patch('registeredOn',undefined,{registeredOn:'2026-05-01'});
@@ -692,27 +1045,159 @@ test('Add tracks explicit level one separately from the fallback and preserves f
  c.fail=false;
  await click('save');
  assert.equal(writes.length,1);
- assert.equal(writes[0].levelUnknown,true);
+ assert.equal(writes[0].levelUnknown,undefined);
  assert.equal(writes[0].skillLevelUnknown,undefined);
- assert.equal(writes[0].skillLevel,1);
+ assert.equal(writes[0].skillLevel,4);
  assert.equal(writes[0].registeredOn,'2026-05-01');
  assert.deepEqual(writes[0].ingredients,[3]);
  assert.deepEqual(writes[0].subSkills,[null,null,8,null,null]);
 });
 
-test('mobile Add closes without a write on Back or confirmed Discard',()=>{
+test('Add links unlocked Skill Level Up, Seed counts, evolution history, caps and undo',async()=>{
+ const {modal,patch,click,writes}=startAddition('282');
+ const expectLevel=n=>assert.equal(+modal.innerHTML.match(/bd-skill-name">[^]*?<b>Lv\. (\d+)<\/b>/)[1],n);
+ expectLevel(1);
+ patch('subSkills',0,{subSkills:[11,18,null,null,null]});
+ expectLevel(1);
+ patch('level',undefined,{level:10});
+ expectLevel(2);
+ patch('level',undefined,{level:25});
+ expectLevel(4);
+ patch('level',undefined,{timesEvolved:1});
+ expectLevel(5);
+ patch('seeds',1,{subSeeds:5});
+ expectLevel(5);
+ patch('seeds',0,{mainSeeds:2});
+ expectLevel(6);
+ patch('level',undefined,{level:9});
+ expectLevel(4);
+ click('undo',{index:0});
+ expectLevel(4);
+ patch('subSkills',0,{subSkills:[null,null,18,null,11]});
+ patch('level',undefined,{level:50});
+ expectLevel(6);
+ patch('level',undefined,{level:49});
+ expectLevel(4);
+ await click('save');
+ assert.equal(writes[0].skillLevel,4);
+ assert.equal(writes[0].mainSeeds,2);
+ assert.equal(writes[0].subSeeds,5);
+});
+test('manual levels remain independent of incomplete history until the calculated value is chosen',async()=>{
+ const {patch,click,writes,modal}=startAddition('280');
+ patch('mainSkill',undefined,{skillLevel:5});
+ patch('seeds',0,{mainSeeds:1});
+ patch('subSkills',1,{subSkills:[null,11,null,null,null]});
+ patch('level',undefined,{level:25});
+ assert.match(modal.innerHTML,/Manual Lv\.<\/i>\s*<b>Lv\. 5/);
+ patch('mainSkill',undefined,{skillLevel:3});
+ patch('seeds',0,{mainSeeds:0});
+ assert.doesNotMatch(modal.innerHTML,/Manual Lv\./);
+ await click('save');
+ assert.equal(writes[0].skillLevel,2);
+ assert.equal(writes[0].mainSeeds,0);
+});
+test('evolution caps preserve the original Seed count and reverse cleanly',async()=>{
+ const {patch,click,writes,modal}=startAddition('133');
+ patch('seeds',0,{mainSeeds:6});
+ click('form',{id:'700'});
+ assert.match(modal.innerHTML,/bd-skill-name">[^]*?<b>Lv\. 6/);
+ click('form',{id:'133'});
+ assert.match(modal.innerHTML,/bd-skill-name">[^]*?<b>Lv\. 7/);
+ await click('save');
+ assert.equal(writes[0].timesEvolved,0);
+ assert.equal(writes[0].mainSeeds,6);
+});
+test('Add chooses both stages and an explicit branch, keeping the individual intact until Add',async()=>{
+ const {c,modal,writes,click,patch}=startAddition('280',true);
+ assert.match(modal.innerHTML,/aria-label="Evolve to Kirlia"/);
+ patch('ingredients',1,{ingredients:[5,16,1]});
+ patch('nature',undefined,{nature:'Mild'});
+ click('shiny');
+ click('form',{id:'282'});
+ assert.match(modal.innerHTML,/>Ralts<\/h2>/);
+ click('form',{id:'281'});
+ assert.match(modal.innerHTML,/Evolved ×1/);
+ assert.match(modal.innerHTML,/aria-label="Choose evolution"/);
+ click('branches');
+ assert.match(modal.review,/Gardevoir/);
+ assert.match(modal.review,/Gallade ♂/);
+ click('form',{id:'475'});
+ assert.match(modal.innerHTML,/Evolved ×2/);
+ assert.match(modal.innerHTML,/aria-label="Change back to Kirlia"/);
+ click('form',{id:'281'});
+ assert.match(modal.innerHTML,/Evolved ×1/);
+ click('form',{id:'282'});
+ assert.equal(writes.length,0);
+ await click('save');
+ assert.equal(writes.length,1);
+ const [result]=writes;
+ assert.equal(result.id,'282');
+ assert.equal(result.timesEvolved,2);
+ assert.equal(result.skillLevel,3);
+ assert.equal(result.mainSkill,c.Production.defaults('282').mainSkill);
+ assert.deepEqual(result.ingredients,[5,16,1]);
+ assert.equal(result.nature,'Mild');
+ assert.equal(result.shiny,true);
+});
+
+test('Add offers every Eevee branch, no costume path, and only the original Nature route for Toxel',()=>{
+ const eevee=startAddition('133');
+ eevee.click('branches');
+ assert.equal((eevee.modal.review.match(/data-bd="form"/g)||[]).length,8);
+ assert.doesNotMatch(startAddition('9001-A2').modal.innerHTML,/bd-form-link/);
+ for(const [nature,valid,invalid] of [['Adamant','849','8001'],['Quiet','8001','849']]){
+   const {modal,click,patch}=startAddition('848');
+   assert.match(modal.innerHTML,/Choose Nature to determine evolution/);
+   patch('nature',undefined,{nature,mint:true});
+   assert.ok(modal.innerHTML.includes('data-bd="form" data-id="'+valid+'"'));
+   click('form',{id:invalid});
+   assert.doesNotMatch(modal.innerHTML,/bd-prior/);
+   click('form',{id:valid});
+   assert.match(modal.innerHTML,/Evolved ×1/);
+ }
+});
+
+test('Back returns to the same picker without a write, only after confirming a dirty Add',()=>{
  const blank=startAddition('25',true);
+ const returns=[],selection={query:'char',filters:['Ingredients'],top:100,id:'6',index:2};
+ const picker={open:(pick,state)=>returns.push({pick,state})};
+ blank.c.SpeciesPicker=picker;
+ blank.c.BoxDetail.add('6',selection);
+ assert.match(blank.modal.innerHTML,/aria-label="Back to Pokémon selection"/);
  blank.c.history.back();
  assert.equal(blank.c.dialog.open,false);
  assert.equal(blank.writes.length,0);
+ assert.deepEqual(returns,[{pick:blank.c.BoxDetail.add,state:selection}]);
  const {c,writes,click}=startAddition('25',true);
+ c.SpeciesPicker=picker;
+ c.BoxDetail.add('6',selection);
  click('shiny');
  c.history.back();
  assert.match(c.dialog.sheet.innerHTML,/Discard 1 unsaved change/);
  c.dialog.sheet.close();
  assert.equal(c.dialog.open,true);
+ assert.equal(returns.length,1);
  click('discard');
  c.dialog.sheet.chooseDiscard();
  assert.equal(c.dialog.open,false);
  assert.equal(writes.length,0);
+ assert.deepEqual(returns[1],{pick:c.BoxDetail.add,state:selection});
+ assert.equal(returns.length,2);
+});
+
+test('Add uses one Candy count and each form’s own Friendship, then a saved card returns to Box',async()=>{
+ const {c,modal,click,writes}=startAddition('6',true);
+ c.fmt=String;
+ c.BoxStore.live.candy=[{family:['4','5','6'],count:409}];
+ c.BoxStore.live.friendship={4:24,5:7,6:20};
+ c.SpeciesPicker={open(){assert.fail('saved details must not reopen Add')}};
+ c.BoxDetail.add('6',{query:'Char'});
+ assert.match(modal.innerHTML,/Family Candy 409[^]*data-current="6"[^]*data-rank="silver"[^]*Charizard · Friendship Level" value="20"/);
+ click('form',{id:'5'});
+ assert.match(modal.innerHTML,/Family Candy 409[^]*data-current="5"[^]*Charmeleon · Friendship Level" value="7"/);
+ await click('save');
+ assert.equal(writes.length,1);
+ assert.equal(c.BoxDetail.back(),false);
+ assert.match(modal.innerHTML,/class="bd-back">[^]*Box<\/button>/);
 });

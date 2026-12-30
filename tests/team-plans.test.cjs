@@ -51,6 +51,52 @@ function checkMeals(plan,pot,unique=false){
   assert.ok(sunday<=3&&count<=21&&stock.every(n=>n>=0));
   assert.equal(plan.cooking,sum);
 }
+test('coverage caps each ingredient independently and follows Sunday and daily pot thresholds',()=>{
+  const {box,teams}=setup();
+  box.pokemon=[supplier({8:100,7:12})];
+  const plan=pot=>teams.dishPlans(1,pot).find(p=>p.dish.id==='heartycheeseburgercurry');
+  assert.equal(plan(7).needed,0);
+  assert.equal(teams.recipeCoverage(plan(7)),null);
+  for(const pot of [8,15]){
+    const sunday=plan(pot);
+    assert.equal(sunday.needed,3);
+    assert.equal(sunday.count,3);
+    assert.equal(teams.recipeCoverage(sunday).percent,100);
+    assert.equal(teams.recipeCoverage(sunday).required,48);
+  }
+  const daily=plan(16),result=teams.recipeCoverage(daily);
+  assert.equal(daily.needed,21);
+  assert.equal(daily.count,10);
+  assert.equal(result.required,336);
+  assert.equal(result.covered,252);
+  assert.equal(result.percent,75);
+  assert.deepEqual(Array.from(result.items,i=>[i.produced,i.target,i.missing,i.percent]),
+    [[700,168,0,100],[84,168,84,50]]);
+  const partial=stock=>teams.recipeCoverage({...daily,stock});
+  assert.equal(partial({8:5000}).percent,50);
+  assert.equal(partial({8:168,7:167.999}).percent,99);
+  assert.equal(partial({8:168,7:168-1e-11}).percent,100);
+  assert.equal(partial({}).percent,0);
+});
+
+test('all recipe percentages agree with complete portions and actual weekly team inventory',()=>{
+  const {box,teams}=setup();
+  box.pokemon=[supplier({1:19,7:18,8:8,11:7.3}),supplier({2:20,8:17,5:22,6:6.9})];
+  for(const mode of [1,2,3])for(const pot of [27,87,121]){
+    for(const plan of teams.dishPlans(mode,pot)){
+      const coverage=teams.recipeCoverage(plan);
+      if(!plan.needed){assert.equal(coverage,null);continue}
+      const stock=checkTeam(plan.team);
+      assert.equal(coverage.percent===100,plan.count===plan.needed);
+      assert.equal(coverage.required,plan.dish.size*plan.needed);
+      for(const item of coverage.items){
+        assert.equal(item.produced,Math.floor(stock[item.id]+1e-9));
+        assert.ok(item.percent>=0&&item.percent<=100);
+      }
+    }
+  }
+});
+
 test('Teams use the same level, evolution branch and unlocked upgrades as Box without editing helpers',()=>{
   const {c,box,teams}=setup(true);
   box.pokemon=[25,133,280,151].map(id=>({...c.Production.defaults(id),id:String(id),level:28,
@@ -107,6 +153,8 @@ test('A recipe projection spends Sunday capacity only when needed and ranks shor
   assert.deepEqual([locked.needed,locked.count,locked.team.length],[0,0,0]);
   assert.deepEqual([sunday.needed,sunday.count],[3,2]);
   assert.deepEqual([full.needed,full.count],[21,2]);
+  assert.equal(sukiyaki(100),sunday);
+  assert.equal(sukiyaki(115),full);
   assert.deepEqual([...full.stock],[...checkTeam(full.team)]);
   assert.ok(full.team.some(m=>m.i===0));
   box.pokemon.pop();

@@ -209,6 +209,24 @@ window.BoxStore = (() => {
     return parse(JSON.stringify(bundle));
   }
   let live=empty(), history=[], unavailable=false, raw=null, generation=null;
+  // Complete the editor's view of partial inventories without adding unknown
+  // counts to backups or sync. Row identity is scoped to one saved snapshot.
+  const editorRows=new WeakMap();
+  function candyRows(inventory=live.candy){
+    if(!window.CandyFamilies)return inventory;
+    if(editorRows.has(inventory))return editorRows.get(inventory);
+    const rows=inventory.slice(),owner=new Map();
+    rows.forEach(({family},i)=>family.forEach(id=>owner.set(id,i)));
+    for(const group of CandyFamilies){
+      const missing=group.filter(id=>!owner.has(id));
+      if(!missing.length)continue;
+      const i=owner.get(group.find(id=>owner.has(id)));
+      if(i==null)rows.push({family:group,count:null});
+      else rows[i]={...rows[i],family:[...rows[i].family,...missing]};
+    }
+    editorRows.set(inventory,rows);
+    return rows;
+  }
   const listeners=new Set();
   function reload(){
     const value=localStorage.getItem(key);
@@ -272,5 +290,5 @@ window.BoxStore = (() => {
   }
   return Object.freeze({get live(){return live},get history(){return history},get unavailable(){return unavailable},
     get generation(){return generation},get saved(){return raw!==null},get current(){return !unavailable&&localStorage.getItem(key)===raw},key,reload,subscribe,sanitize,
-    natures,today,replace,saveCooking,rank,fromFile,fromFiles,parse,helper,skillCap,ribbonAt,empty,dbMessage,badFile});
+    natures,today,validDay,replace,saveCooking,rank,fromFile,fromFiles,parse,helper,skillCap,ribbonAt,empty,candyRows,dbMessage,badFile});
 })();

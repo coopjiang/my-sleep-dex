@@ -13,7 +13,8 @@ function fixture(){
    document:{getElementById:()=>sheet,addEventListener(k,f){if(k==='click')listeners.push(f);else actions[k]=f}},
    dialog:{close(){},querySelectorAll:()=>[],querySelector:key=>key==='.iv-adjustments [aria-invalid="true"]'?
      Object.values(fields).find(input=>input['aria-invalid']==='true'):nodes[key]??={}},
-   result:{querySelector:()=>null},localize(){},show:(name,body)=>{c.panel=body},render:()=>{c.html=c.IslandView.live()},
+   result:{querySelector:key=>key==='[data-iv-search]'?{value:''}:null,querySelectorAll:()=>[]},
+   localize(){},show:(name,body)=>{c.panel=body},render:()=>{c.html=c.IslandView.live()},
    BoxStore:{live:{pokemon:[]},saveCooking(settings){this.live.cooking=settings;return true}},
    BoxDetail:{open:(i,opts)=>opened.push([i,opts.originalView])},
    Visual:{item:String,skill:String,full:String},blank:String,icon:String,tr:String,bookText:String,fmt:String,
@@ -28,7 +29,8 @@ function fixture(){
  c.monName=id=>Object.fromEntries(c.DEX)[id];
  const build=(id,other={})=>({...c.Production.defaults(id),id:String(id),level:38,nature:'Adamant',skillLevel:1,
    ribbon:0,mint:false,subSkills:[2,null,7,15,12],...other});
- const dispatch=(selector,dataset)=>listeners.forEach(fn=>fn({detail:1,target:{closest:key=>key===selector?{dataset}:null}}));
+ const dispatch=(selector,dataset)=>listeners.forEach(fn=>fn({detail:1,preventDefault(){},
+   target:{closest:key=>key===selector?{dataset,getBoundingClientRect:()=>({top:0})}:null}}));
  const click=(iv,id,revision)=>dispatch('button[data-iv]',{iv,id,revision});
  const press=(cx,v)=>dispatch('button[data-cx]',{cx,v});
  const change=(key,value)=>{
@@ -246,6 +248,60 @@ test('Teams reads synced dish levels, capacity and area bonuses without overwrit
  assert.match(c.html,/Pot Capacity<\/span> 87/);
  assert.match(c.html,/\+0%/);
  assert.match(c.html,/data-id="fancyapplecurry"[^>]*><img[^>]*><span>Lv\. 1<\/span>/);
+});
+
+test('Recipe teams previews capacity, validates drafts, sorts and applies only the pot setting',()=>{
+ const {c,box,build,click,nodes}=fixture();
+ box.pokemon=[build(25),build(7)];
+ box.cooking={levels:{fancyapplecurry:50},pot:87,bonuses:{1:60}};
+ c.render();
+ assert.match(c.html,/data-iv="pot" class="iv-info"/);
+ assert.match(c.html,/class="iv-cover-label">Coverage/);
+ const input=nodes['[data-iv-pot]']={value:'87',setAttribute(k,v){this[k]=v}};
+ const top=c.LiveTeams.recipes[1].find(d=>d.size===115);
+ const preview={dataset:{potResult:top.id},classList:{toggle(){}}};
+ c.dialog.querySelectorAll=key=>key==='[data-pot-result]'?[preview]:[];
+ click('pot');
+ assert.match(preview.innerHTML,/\/ 3 Sun\./);
+ assert.equal(nodes['[data-pot-daily]'].textContent,'22 / 26');
+ assert.equal(nodes['[data-pot-sun]'].textContent,'174');
+ assert.match(c.panel,/data-iv="pot-preset" data-id="115"/);
+ click('pot-preset','115');
+ assert.equal(nodes['[data-pot-daily]'].textContent,'26 / 26');
+ assert.match(preview.innerHTML,/\/ 21 meals/);
+ assert.match(preview.innerHTML,/\d+%<\/b>/);
+ assert.equal(box.cooking.pot,87);
+ click('pot-down');
+ assert.equal(input.value,'114');
+ assert.match(preview.innerHTML,/\/ 3 Sun\./);
+ click('pot-up');
+ assert.equal(input.value,'115');
+ click('cancel');
+ assert.equal(box.cooking.pot,87);
+ click('sort');
+ assert.match(c.panel,/Largest pot first/);
+ click('order','size');
+ const first=()=>c.html.split('class="iv-dishes"')[1].split('data-dish="2"')[0];
+ assert.ok(first().includes(top.name));
+ assert.match(first(),/\/ 3 <span>Sun./);
+ click('pot',top.id);
+ assert.match(c.panel,/data-iv-pot value="115"/);
+ click('pot-preset','57');
+ assert.equal(preview.textContent,'Larger pot required');
+ for(const bad of ['','0','3.5','-3','1e2']){
+   input.value=bad;
+   click('save-pot');
+   assert.equal(nodes['[data-iv="save-pot"]'].disabled,true);
+   assert.equal(box.cooking.pot,87);
+ }
+ click('pot-preset','115');
+ click('save-pot');
+ assert.match(first(),/\/ 21 <span>meals/);
+ assert.equal(box.cooking.pot,115);
+ assert.equal(box.cooking.bonuses[1],60);
+ assert.equal(box.cooking.levels.fancyapplecurry,50);
+ click('area');
+ assert.match(c.panel,/data-iv-set="pot"[^>]*value="115"/);
 });
 
 test('projected goals and recipes follow the Box shortcut without changing recorded levels',()=>{

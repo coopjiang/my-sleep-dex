@@ -5,7 +5,7 @@ const fs=require('node:fs'),vm=require('node:vm');
 
 function fixture(pokemon=[],mobile=false,lang='en'){
  const listeners={},picked=[];
- let sheet,parts,focused;
+ let sheet,parts,focused,selection;
  const button=(dataset={})=>({dataset,hidden:false,focus(){focused=this},scrollIntoView(){},
    setAttribute(k,v){this[k]=v},closest(){return this}});
  const tiles=html=>Array.from(html.matchAll(/data-species="([^"]+)"/g),m=>button({species:m[1]}));
@@ -34,8 +34,8 @@ function fixture(pokemon=[],mobile=false,lang='en'){
    vm.runInContext(fs.readFileSync(require.resolve('../'+file+'.js'),'utf8'),c);
  }
  c.names=Object.fromEntries(c.DEX);
- function open(){
-   c.SpeciesPicker.open(id=>{assert.equal(sheet.removed,true);assert.equal(sheet.open,false);picked.push(id)});
+ function open(restore){
+   c.SpeciesPicker.open((id,state)=>{assert.equal(sheet.removed,true);assert.equal(sheet.open,false);picked.push(id);selection=state},restore);
  }
  open();
  const tilesShown=()=>parts['.sp-results'].children.filter(b=>!b.hidden);
@@ -43,7 +43,7 @@ function fixture(pokemon=[],mobile=false,lang='en'){
  const click=target=>sheet.clickEvent({target});
  const query=value=>{parts.input.value=value;parts.input.input();return ids()};
  const key=(key,target=parts.input)=>sheet.keydownEvent({key,target,preventDefault(){}});
- return {c,get sheet(){return sheet},get focused(){return focused},get parts(){return parts},open,picked,click,
+ return {c,get sheet(){return sheet},get focused(){return focused},get parts(){return parts},open,resume:()=>open(selection),picked,click,
    ids,query,key,toggle:v=>click(parts['.sp-specialties button'].find(b=>b.dataset.v===v))};
 }
 
@@ -110,4 +110,23 @@ test('keyboard selection closes the chooser before opening the matching form, Es
  f.query('紫帽 25');
  f.key('Enter');
  assert.deepEqual(f.picked,['9001-A2']);
+});
+
+test('return restores query, filters, focused form and scroll, but a new Add starts fresh',()=>{
+ for(const mobile of [false,true]){
+   const f=fixture([],mobile);
+   f.toggle('Ingredients');
+   const matches=f.query('char');
+   f.parts['.sp-scroll'].scrollTop=146;
+   f.click(f.parts['.sp-results'].children.find(tile=>tile.dataset.species==='6'));
+   f.resume();
+   assert.deepEqual(f.ids(),matches);
+   assert.equal(f.parts.input.value,'char');
+   assert.equal(f.parts['.sp-specialties button'][2]['aria-pressed'],'true');
+   assert.equal(f.parts['.sp-scroll'].scrollTop,146);
+   assert.equal(f.focused.dataset.species,'6');
+   f.key('Escape');f.open();
+   assert.equal(f.parts.input.value,'');
+   assert.equal(f.ids().length,f.c.DEX.length);
+ }
 });

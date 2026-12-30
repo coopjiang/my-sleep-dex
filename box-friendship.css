@@ -1,0 +1,118 @@
+/* Each form has its own three unlock levels, even inside a shared Candy family. */
+.fc-board,.fc-form{font-variant-numeric:tabular-nums;line-height:1.3}
+.fc-board{margin-top:10px}
+.fc-filter{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;background:#e7eef9;border-radius:18px;padding:5px}
+.fc-filter button{min-height:52px;padding:3px 2px 6px;border-radius:13px;color:#516586;font-weight:830;font-size:12px;text-align:center}
+.fc-filter button span,.fc-step span,.fc-top,.fc-species,.fc-caption,.fc-caption span,.fc-heading,
+.fc-entry,.fc-entry button,.fc-entry label,.fc-goal,.fc-owned,.fc-prize{display:flex;align-items:center}
+.fc-filter button span{height:28px;gap:2px;justify-content:center;font-size:17px;font-weight:950;line-height:1}
+.fc-filter button[aria-pressed=true]{color:#fff;background:var(--blue);box-shadow:0 2px 4px #22417318}
+.fc-filter button:first-child span{font-size:19px}
+.fc-medal{flex:none;object-fit:contain;max-width:none}
+.fc-caption{margin:12px 2px 9px;font-size:13px;color:#576e92;justify-content:space-between;font-weight:790}
+.fc-caption span{gap:4px}
+.fc-caption svg,.fc-earned svg{color:#15815e;stroke-width:3.3;flex:none}
+.fc-list{columns:338px 3;column-gap:14px}
+.fc-family{break-inside:avoid;container-type:inline-size;background:white;border-radius:18px;
+ border:1px solid var(--line);overflow:hidden;margin-bottom:14px;box-shadow:0 2px 5px #263f7106}
+.fc-heading,.fc-species{width:100%;text-align:left;color:var(--ink)}
+.fc-heading{padding:9px 15px;gap:9px;background:#fff2f6;color:#75334b;min-height:49px}
+.fc-heading b{font-size:15px;font-weight:900;line-height:1.2}
+.fc-heading strong{margin-left:auto;color:#a02e58;font-size:18px;font-weight:950}
+.fc-heading svg{color:#ab657e;flex:none}
+.fc-species{padding:11px 15px;gap:14px;min-height:84px;position:relative}
+.fc-species+.fc-species:before{content:"";position:absolute;inset:0 15px auto;height:1px;background:#e7eef7}
+.fc-portrait{display:grid;place-items:center;position:relative;isolation:isolate;width:54px;height:54px;flex:none}
+.fc-face{border-radius:50%;display:block;width:100%;height:100%;object-fit:contain;background:#edf3fc}
+.fc-portrait[data-rank=silver] .fc-face,.fc-reward[data-rank=silver] .fc-face{background:#e9eff8;box-shadow:0 0 0 2px #b9c9de}
+.fc-portrait[data-rank=gold] .fc-face,.fc-reward[data-rank=gold] .fc-face{background:#fff4cc;box-shadow:0 0 0 3px #efb134}
+.fc-portrait .fc-medal,.fc-prize .fc-face+.fc-medal{position:absolute;right:-8px;bottom:-7px;filter:drop-shadow(0 1px 1px #27335c38)}
+.fc-portrait[data-rank=none] .fc-medal{right:-2px;bottom:-1px;filter:drop-shadow(0 1px 1px white)}
+.fc-stats{flex:1;min-width:0}
+.fc-top{gap:5px;line-height:1.15}
+.fc-top b{margin-right:auto}
+.fc-top svg{color:#788ead;stroke-width:2.7;transform:rotate(-90deg);flex:none}
+.fc-top b,.fc-entry b{overflow-wrap:anywhere;font-size:15px;font-weight:880;color:var(--navy)}
+.fc-top strong{background:#edf4ff;color:#2c56a0;padding:4px 9px;border-radius:9px;font-size:14px;white-space:nowrap;font-weight:900}
+.fc-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:9px}
+.fc-step{font-size:12.5px;color:#526885;font-weight:810;white-space:nowrap}
+.fc-step:before{content:"";display:block;height:4px;border-radius:4px;background:linear-gradient(to right,#5682cf var(--fc-progress),#e5edf6 var(--fc-progress))}
+.fc-step span{margin-top:3px;height:23px;justify-content:center;gap:2px}
+.fc-step .fc-medal{margin:0 0 0 -4px}
+.fc-earned{color:#147658}
+.fc-earned:before{background:#39b68e}
+.fc-na{display:block;font-size:13px;font-weight:730;color:#627795;padding-top:6px}
+.fc-empty{text-align:center;padding:38px 0;font-weight:800;color:var(--quiet)}
+.fc-empty button{display:block;margin:12px auto;min-height:42px;border-radius:13px;background:var(--pick-fill);color:var(--pick-ink);padding:6px 16px;font-weight:850}
+@media(min-width:720px){
+ .fc-filter button{display:flex;align-items:center;justify-content:center;gap:7px;font-size:14px;min-height:42px;padding:6px}
+ .fc-filter button span{gap:6px}
+}
+@container (max-width:347px){
+ .fc-species{padding:11px;gap:11px}
+ .fc-portrait{width:46px;height:46px}
+ .fc-top b{font-size:14px}
+ .fc-steps{gap:4px}
+ .fc-step{font-size:11.5px}
+ .fc-step span{gap:0}
+ .fc-step .fc-medal{width:24px;height:24px}
+ .fc-step svg{width:11px}
+}
+@media(max-width:370px){
+ .fc-filter{gap:1px;padding:4px}
+ .fc-filter button{font-size:11px}
+ .fc-filter button span{font-size:15px}
+ .fc-filter .fc-medal[width="29"]{width:25px}
+}
+@media(hover:hover){
+ .fc-species:hover,.fc-entry button:hover,.fc-filter button[aria-pressed=false]:hover{background:var(--pick-hover)}
+ .fc-heading:hover{background:#ffe6ef}
+}
+
+/* Open the chosen form first, then keep the rest of the family editable. */
+.fc-form{--fc-width:78px}
+.fc-form input{background:#f0f5fc;color:var(--navy);width:var(--fc-width);height:40px;min-width:0;appearance:textfield;
+ font:inherit;font-size:16px;font-weight:900;border:0;text-align:center;border-radius:11px;padding:0 4px}
+.fc-form input::-webkit-inner-spin-button,.fc-form input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.fc-form input:focus{background:#deebff}
+.fc-form input:invalid{background:#ffe4ea;color:#992443}
+.fc-owned,.fc-entry{justify-content:space-between;color:#455d80;font-weight:830}
+.fc-owned{margin:12px 0 16px}
+.fc-owned input{width:112px;color:#a02e58;background:#fff0f5}
+.fc-form h3,#modal .fc-form h3{margin:16px 0 5px;font-size:17px;color:var(--navy)}
+.fc-member+.fc-member{border-top:1px solid #e2eaf5}
+.fc-entry{gap:9px;padding:4px 0}
+.fc-entry button{flex:1;text-align:left;gap:10px;min-width:0;min-height:54px;padding:6px 4px 6px 0;border-radius:12px}
+.fc-entry .fc-portrait{width:41px;height:41px}
+.fc-entry .fc-medal{width:29px;height:auto;right:-5px;bottom:-6px}
+.fc-entry [data-rank=none] .fc-medal{width:16px}
+.fc-entry svg{margin-left:auto;flex:none;stroke-width:2.7;color:#5c76a0}
+.fc-entry [aria-expanded=true] svg{transform:rotate(180deg)}
+.fc-entry label{font-size:13px;gap:5px;white-space:nowrap}
+.fc-preview{background:#f3f7fd;border-radius:16px;padding:12px 7px;margin-bottom:12px;text-align:center}
+.fc-preview .fc-na{padding:0}
+.fc-rewards{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.fc-reward{display:grid;justify-items:center;align-items:center;gap:7px;font-size:13px;color:#516988}
+.fc-reward b{font-weight:870}
+.fc-prize{position:relative;justify-content:center;width:58px;height:58px}
+.fc-prize .fc-face+.fc-medal{right:-10px;bottom:-9px}
+.fc-goal{gap:3px;background:white;color:#455d80;border-radius:9px;padding:4px 7px;font-weight:880}
+.fc-earned .fc-goal{color:#147658;background:#d8f4e7}
+.fc-status{font-size:14px;color:#254f93;font-weight:880;margin-top:13px}
+.fc-help{font-size:12px;line-height:1.4;color:#576f91;font-weight:670;margin:4px auto 0;max-width:320px;text-wrap:balance}
+.fc-form .form-actions{position:sticky;bottom:0;background:#fff;z-index:1;padding:9px 0;margin:6px 0 0;box-shadow:0 10px 0 0 #fff}
+.fc-form .form-actions button{flex:1;justify-content:center}
+@media(max-width:385px){
+ .fc-form{--fc-width:65px}
+ .fc-entry{gap:5px}
+ .fc-entry button{gap:6px}
+ .fc-entry b{font-size:14px}
+ .fc-entry .fc-portrait{width:34px;height:34px}
+ .fc-prize{width:50px;height:50px}
+ .fc-goal{padding:4px 5px}
+ .fc-reward{font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .fc-preview:not([hidden]){animation:dex-feedback .18s ease-out}
+ .fc-entry svg{transition:transform .18s ease-out}
+}

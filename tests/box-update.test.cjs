@@ -5,15 +5,15 @@ const vm=require('node:vm'),fs=require('node:fs');
 function setup(id='196',overrides={}){
  const disk=new Map(),runs=[];
  const c=vm.createContext({
-   document:{body:{dataset:{page:'dex'}},addEventListener(){}},
+   document:{body:{dataset:{page:'dex'}},addEventListener(k,handler){this[k]=handler}},
    state:{},lang:'en',Ratings:{refreshLive(){}},uiText:{},
    localStorage:{getItem:k=>disk.get(k)??null,setItem:(k,v)=>disk.set(k,v)},
    setTimeout,clearTimeout,queueMicrotask,Math
  });
  c.window=c;
- for(const file of ['dex','yields','production','img/box-art','rating-plan','rating-results',
+ for(const file of ['dex','yields','production','img/box-art','img/candy-art','rating-plan','rating-results',
    'dex-mew','dex-skill-output','box-output-data','box-output','box-ranks','box-store',
-   'box-pool','box-percentiles','box']){
+   'box-pool','box-percentiles','img/friend-badges','box-friendship','box']){
    vm.runInContext(fs.readFileSync(require.resolve('../'+file+'.js'),'utf8'),c,{filename:file+'.js'});
  }
  const {Box,BoxStore:store,BoxRanks:ranks,BoxPercentiles:pr}=c;
@@ -48,6 +48,121 @@ test('level and date updates preserve fixed results even across an implicit skil
  assert.equal(ranks.select(reloaded,60,false,'food').food,previous.food);
  assert.equal((await save({level:24})).rated,false);
  assert.equal(get().skillLevelAt,undefined);
+});
+
+function withCandy(){
+ const ctx=setup(),{Box,get,store}=ctx;
+ store.replace({...store.live,candy:[{family:['133','196','197'],count:45},{family:['151'],count:7}],
+   friendship:{133:8,196:4,151:2}});
+ const update=(fields,patch={},progress)=>Box.saveDetail(0,get(),{...get(),...patch},progress,
+   {row:store.live.candy[0],count:store.live.candy[0].count,friendship:{},...fields});
+ return {...ctx,update};
+}
+
+test('Candy, Friendship and level changes share one snapshot and keep existing ratings',async()=>{
+ const {update,store,get,ranks,runs,disk}=withCandy();
+ const before=store.live,score=ranks.select(get(),70,false,'regular');
+ let commits=0;
+ store.subscribe(()=>commits++);
+ const result=await update({count:0,friendship:{196:0,197:6}},{level:30});
+ assert.equal(commits,1);
+ assert.equal(store.history[0],before);
+ assert.equal(before.candy[0].count,45);
+ assert.equal(before.friendship[196],4);
+ assert.equal(result.rated,false);
+ assert.equal(ranks.select(get(),70,false,'regular'),score);
+ assert.equal(runs.length,0);
+ const saved=JSON.parse(disk.get(store.key)).live;
+ assert.deepEqual(saved.candy.map(row=>row.count),[0,7]);
+ assert.deepEqual(saved.friendship,{133:8,196:0,197:6,151:2});
+ assert.equal(saved.pokemon[0].level,30);
+ assert.deepEqual(saved.pokemon[1],JSON.parse(JSON.stringify(before.pokemon[1])));
+ for(const key of ['count','candy','friendship'])assert.ok(!Object.hasOwn(saved.pokemon[0],key));
+ await update({count:null,friendship:{196:null}});
+ assert.equal(store.live.candy[0].count,null);
+ assert.deepEqual({...store.live.friendship},{133:8,197:6,151:2});
+ assert.equal(commits,2);
+ assert.equal(runs.length,0);
+});
+
+test('Candy page finds and edits other forms when only Friendship Levels were imported',()=>{
+ const {c,Box,store}=setup();
+ const names=Object.fromEntries(c.DEX);
+ const events=(box,i,id)=>c.document.click({target:{closest:()=>({dataset:{box,i,id}})}});
+ let contents;
+ Object.assign(c,{names,bookText:String,monName:id=>names[id],pic:id=>'['+id+']',fmt:String,icon:()=>'',toolbar(){},render(){},
+   Visual:{candy:()=>'',full:()=>'',meter:()=>''},matches:(...terms)=>terms.includes('Wigglytuff'),
+   show:(title,html)=>{contents=html},dialog:{open:false},$:()=>({reportValidity:()=>true}),
+   FormData:class{get(key){return ({candies:'','friend-39':'8','friend-40':'2','friend-174':'0'})[key]}}});
+ store.replace({...store.live,candy:[],friendship:{39:8,40:1,174:0,151:2}});
+ const before=store.live;
+ events('tab','candy');
+ const html=Box.view();
+ assert.match(html,/1 Candy family</);
+ assert.match(html,/Wigglytuff · Friendship Level 1[^]*Jigglypuff · Friendship Level 8[^]*Igglybuff · Friendship Level 0/);
+ assert.doesNotMatch(html,/data-id="151"/);
+ const index=html.match(/data-box="family" data-i="(\d+)"/)[1];
+ events('family',index,'40');
+ assert.match(contents,/class="fc-member" data-id="40"[^]*9 levels to Bronze/);
+ assert.match(contents,/name="friend-40"[^>]*value="1"/);
+ assert.equal(store.live,before);
+ events('save-family',index);
+ assert.deepEqual({...store.live.friendship},{39:8,40:2,174:0,151:2});
+ assert.equal(store.live.candy.length,1);
+ assert.equal(store.live.candy[0].count,null);
+ assert.equal(before.candy.length,0);
+});
+
+test('family edits validate the row, ownership and bounds before launching a rating',async()=>{
+ const {update,store,runs}=withCandy(),before=store.live;
+ const change={subSkills:[6,8,7,15,2]};
+ for(const fields of [{row:before.candy[1]},{count:1.5},{count:-1},{count:1e7+1},
+   {friendship:{151:1}},{friendship:{151:null}},{friendship:{133:1e6+1}},{friendship:{196:-1}}]){
+   await assert.rejects(update(fields,change),/Candy count/);
+ }
+ await assert.rejects(update({row:{...before.candy[0]}},change),/Box changed/);
+ assert.equal(store.live,before);
+ assert.equal(runs.length,0);
+});
+
+test('Add stages only the selected Candy family, even for an empty or partial inventory',async()=>{
+ for(const partial of [false,true]){
+   const {store,Box}=setup();
+   const candy=partial?[{family:['151'],count:8},{family:['5','4'],count:17}]:[];
+   store.replace({...store.live,candy,pokemon:[],friendship:{4:12}});
+   const before=store.live,rows=store.candyRows();
+   assert.equal(rows.length,110);
+   assert.equal(new Set(rows.flatMap(r=>r.family)).size,260);
+   const row=rows.find(r=>r.family.includes('6'));
+   assert.equal(row.count,partial?17:null);
+   assert.equal(before.candy.length,candy.length);
+   const add=()=>Box.saveDetail(-1,undefined,Box.newHelper('6'),undefined,{row,count:0,friendship:{6:20}});
+   await add();
+   assert.equal(store.history[0],before);
+   assert.deepEqual(JSON.parse(JSON.stringify(before.candy)),candy);
+   assert.equal(store.live.pokemon.length,1);
+   assert.deepEqual({...store.live.friendship},{4:12,6:20});
+   const updated={family:partial?['5','4','6']:['4','5','6'],count:0};
+   assert.deepEqual(JSON.parse(JSON.stringify(store.live.candy)),partial?[candy[0],updated]:[updated]);
+   await assert.rejects(add(),/Box changed/);
+   assert.equal(store.live.pokemon.length,1);
+ }
+});
+
+test('no family edit leaks through an interrupted rating or a concurrent Box write',async()=>{
+ const {update,c,store}=withCandy(),before=store.live;
+ const change={subSkills:[6,8,7,15,2]},fields={count:99,friendship:{133:9}};
+ c.fail=true;
+ await assert.rejects(update(fields,change),/Rating did not finish/);
+ assert.equal(store.live,before);
+ c.fail=false;
+ await assert.rejects(update(fields,change,({stage})=>{
+   if(stage==='rating')store.replace({...store.live,friendship:{...store.live.friendship,133:10}});
+ }),/Box changed/);
+ assert.equal(store.live.candy[0].count,45);
+ assert.equal(store.live.friendship[133],10);
+ assert.deepEqual(store.live.pokemon[0],before.pokemon[0]);
+ await assert.rejects(update({...fields,row:before.candy[0]}),/Box changed/);
 });
 
 test('Update waits for affected slots only and reuses the sibling and lower levels',async()=>{
@@ -224,23 +339,26 @@ test('an Auto Mew edit uses the new level and effect, independently of its previ
  assert.deepEqual(runs.map(r=>[r.level,r.effectSkill]),[[60,8]]);
 });
 
-test('every Pokédex form can be saved with just its species, retaining all unknown slots',async()=>{
+test('every Pokédex form starts at both level ones, with no inferred evolutions, Seeds or optional slots',async()=>{
  const {c,Box,store,ranks}=setup();
  const drafts=c.DEX.map(([id])=>Box.newHelper(id));
  assert.equal(drafts.length,260);
  const box=store.sanitize(JSON.parse(JSON.stringify({...store.live,pokemon:drafts})));
  for(const p of box.pokemon){
    assert.equal(p.nature,'Unknown',p.id);
-   assert.ok(p.levelUnknown&&p.skillLevelUnknown,p.id);
-   assert.equal(p.registeredOn,undefined,p.id);
+   assert.ok(!p.levelUnknown&&!p.skillLevelUnknown,p.id);
+   assert.deepEqual([p.level,p.skillLevel,p.timesEvolved,p.mainSeeds,p.subSeeds],[1,1,0,0,0],p.id);
+   assert.equal(p.registeredOn,store.today(),p.id);
    assert.deepEqual(Array.from(p.subSkills),[null,null,null,null,null],p.id);
    assert.equal(p.ingredients.length,c.Production.profile(p.id).slots[0].length===1?1:0,p.id);
-   assert.equal(ranks.select(p,'now',false,'regular'),null,p.id);
+   assert.equal(!!ranks.select(p,'now',false,'regular'),!!p.ingredients.length,p.id);
  }
  for(const id of ['25','151','491','849','8001']){
    const {index}=await Box.saveDetail(-1,undefined,Box.newHelper(id));
    const added=store.live.pokemon[index];
    assert.equal(added.id,id);
-   assert.equal(added.levelUnknown,true);
+   assert.equal(added.level,1);
+   assert.equal(added.skillLevel,1);
+   assert.equal(added.levelUnknown,undefined);
  }
 });
