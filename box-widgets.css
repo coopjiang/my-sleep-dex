@@ -1,6 +1,26 @@
 /* Grid coordinates are local to the available toolbar width. Keep source
    order intact across breakpoints so keyboard, drag and saved order agree. */
-.bq-viewport{min-width:0;container:box-board / inline-size}
+/* Keep the outer surface close to its controls. The results and banner
+   can continue using the full available width. */
+body[data-page=box] #tools:has(>.bq-bar){
+ margin-inline:auto;max-width:calc(384px + 2 * var(--toolbar-x) + 2px)
+}
+@media(min-width:441px){
+ body[data-page=box] #tools:has(>.bq-bar){
+  --toolbar-x:9px;--toolbar-y:9px;--panel-radius:16px
+ }
+}
+body[data-page=box] #tools:has(.bq-controls[data-split]){max-width:800px}
+.bq-viewport{min-width:0;container:box-board / inline-size;position:relative}
+.bq-controls[data-split]{
+ grid-template-columns:repeat(8,minmax(0,1fr)) 4px repeat(8,minmax(0,1fr))
+}
+.bq-controls[data-split]>.bq-widget{grid-area:var(--bq-area)}
+.bq-viewport:has(.bq-controls[data-split])::after{
+ content:'';position:absolute;inset:4px auto 4px 50%;width:1px;pointer-events:none;background:var(--line)
+}
+.bq-viewport:has(.bq-controls[data-split] .cx-box-search.is-searching)::after,
+.bq-bar.is-editing .bq-viewport::after{display:none}
 .bq-bar.is-editing .bq-viewport{position:relative;z-index:92}
 .bq-controls{
  --unit:var(--bq-side,50px);
@@ -16,6 +36,7 @@
 .bq-controls>.bq-add{grid-column:1/-1;justify-self:start;height:var(--unit)}
 .bq-widget{container:tile / inline-size;min-height:0;border-radius:var(--control-radius,11px)}
 .bq-widget[data-size="2x1"],.bq-widget[data-size="2x2"]{grid-column:span 2;--wiggle:.52deg}
+.bq-widget[data-size="3x1"]{grid-column:span 3;--wiggle:.31deg}
 .bq-widget[data-size$="x2"]{grid-row:span 2}
 .bq-widget[data-size^="4x"]{grid-column:span 4;--wiggle:.31deg}
 .bq-face,.bq-face>button,.bq-options{width:100%;height:100%;border-radius:inherit}
@@ -219,7 +240,7 @@ dialog.box-focus.bw-dialog{
 .bw-caption span{display:block;height:100%}
 .bw-announce{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
 dialog.box-focus.bw-dialog:has([data-widget=specialty]){
- width:min(100% - 2 * var(--edge-x),var(--bq-columns) * (var(--bq-side) + var(--bq-gap)) + 40px)
+ width:min(100% - 2 * var(--edge-x),var(--bq-specialty) * (var(--bq-side) + var(--bq-gap)) + 50px)
 }
 .bw-stage:has([data-widget=specialty]) .bw-pages{right:-7px}
 .bw-stage:has([data-widget=specialty]) .bw-pages[hidden]{display:none}
@@ -230,6 +251,7 @@ dialog.box-focus.bw-dialog:has([data-widget=specialty]){
  flex:none;width:var(--bq-side);height:var(--bq-side)
 }
 .bw-preview .bq-widget[data-size^="2x"]{width:var(--double)}
+.bw-preview .bq-widget[data-size="3x1"]{width:calc(var(--double) + var(--bq-side) + var(--bq-gap))}
 .bw-preview .bq-widget[data-size$="x2"]{height:var(--double)}
 .bw-preview .bq-widget[data-size^="4x"]{width:calc(2 * var(--double) + var(--bq-gap))}
 .bw-config:not([hidden]){
@@ -241,7 +263,7 @@ dialog.box-focus.bw-dialog:has([data-widget=specialty]){
 .bw-stage:has(.bw-config) .bq-widget{max-width:calc(100% - 86px)}
 @media(min-width:520px){
  dialog.box-focus.bw-dialog:has([data-size=auto]):not(:has([data-widget=specialty])){
-  width:min(100% - 2 * var(--edge-x),max(326px,var(--bq-columns) * (var(--bq-side) + var(--bq-gap)) / 2 + 102px))
+  width:min(100% - 2 * var(--edge-x),max(326px,var(--bq-levels) * (var(--bq-side) + var(--bq-gap)) + 102px))
  }
 }
 .bw-config::after{content:'';position:absolute;inset:-6px}
@@ -255,10 +277,6 @@ dialog.box-focus.bw-dialog:has([data-widget=specialty]){
 /* Native toolbar groups share the shortcut grid, handles and saved order. */
 .bq-widget[data-widget=specialty]{--span:var(--bq-specialty,8);--wiggle:.18deg}
 .bq-widget[data-widget=levels]{--span:var(--bq-levels,4);--wiggle:.35deg}
-.bq-widget[data-widget=forms]{--span:var(--bq-forms,3);--wiggle:.4deg}
-.bq-widget[data-widget=filter]{--span:var(--bq-filter,1)}
-.bq-widget[data-widget=search]{--span:var(--bq-search,2);--wiggle:.35deg}
-.bq-widget[data-widget=sort]{--span:var(--bq-sort,3);--wiggle:.35deg}
 .bq-widget[data-size="5x1"]{--span:min(5,var(--bq-columns,5));--wiggle:.26deg}
 .bq-widget:is([data-size=auto],[data-size="5x1"]){grid-column:span var(--span)}
 .bw-preview .bq-widget:is([data-size=auto],[data-size="5x1"]){
@@ -267,7 +285,7 @@ dialog.box-focus.bw-dialog:has([data-widget=specialty]){
 .bq-native,.bq-native>:is(button,div){width:100%;height:100%;min-width:0}
 .bq-native{color:var(--navy);border-radius:inherit}
 .bq-native button:focus-visible{outline:2px solid #345da8;outline-offset:-2px}
-.bq-native .cx-tabs{gap:var(--bq-gap)}
+.bq-native .cx-tabs{gap:4px}
 .bq-native .cx-spec{height:100%}
 .bq-native .cx-rail{height:100%;box-sizing:border-box}
 .bq-native .cx-form button{height:100%;font-size:12px;padding:0 2px;min-width:0}
@@ -330,7 +348,6 @@ dialog.box-focus.bw-dialog:has([data-widget=specialty]){
  .bq-native .cx-spec img+span{display:none}
  .bq-native .cx-spec img{width:21px;height:21px}
 }
-
 /* Keep the search cell in the grid while the input covers its current row. */
 .bq-native .cx-box-search{display:flex;position:absolute;inset:0 auto 0 0;gap:5px;border-radius:11px}
 .bq-native .cx-search{min-width:0;height:100%;padding:0 6px;gap:4px;--search-pad:6px;--search-leading:28px}
@@ -352,10 +369,16 @@ dialog.box-focus.bw-dialog:has([data-widget=specialty]){
 .bq-widget:has(.cx-box-search.is-searching){z-index:4}
 .bq-widget .cx-box-search.is-searching{
  left:calc(-1 * var(--bq-search-left,0px));width:var(--bq-search-width,100%);
- background:#fff;box-shadow:0 0 0 3px #fff
+ padding-right:62px;background:#fff;box-shadow:0 0 0 3px #fff
 }
-.bq-widget .is-searching .cx-search-cancel{display:flex}
+.bq-widget .is-searching .cx-search-cancel{
+ display:flex;position:absolute;right:0;top:0;height:100%
+}
 @media(prefers-reduced-motion:no-preference){
- .bq-native .cx-box-search{transition:left .16s ease,width .16s ease}
- .bq-native .cx-box-search.is-searching{transition:left .25s cubic-bezier(.2,.9,.3,1),width .25s cubic-bezier(.2,.9,.3,1);animation:cx-search-spring .29s ease-out}
+ /* Reserve the space for Cancel progressively. The original tap target
+    must not shrink while a mobile browser dispatches the opening click. */
+ .bq-native .cx-box-search{transition-property:left,width,padding-right;transition-duration:.16s}
+ .bq-native .cx-box-search.is-searching{transition-duration:.25s;transition-timing-function:cubic-bezier(.2,.9,.3,1);animation:cx-search-spring .29s ease-out}
+ .bq-widget .is-searching .cx-search-cancel{animation:bq-cancel-in .23s both}
+ @keyframes bq-cancel-in{0%,50%{visibility:hidden;opacity:0}51%{visibility:visible;opacity:0}100%{opacity:1}}
 }

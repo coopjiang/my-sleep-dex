@@ -109,9 +109,9 @@ const quickKey='my-sleep-dex.box.quick-filters';
 const optionsFor=(html,id)=>Array.from(html.matchAll(/data-v="([^"]+)" data-option="([^"]+)"/g))
  .filter(([,key])=>key===id).map(([, ,value])=>value);
 
-test('Box squares fill the strip and the three default toolbar rows, including eight columns on iPhone 15 Pro Max',()=>{
+test('the phone grid keeps eight columns on iPhone 15 Pro Max and a stable set of widget presets',()=>{
  const {c}=fixture();
- for(const [width,expected] of [[278,5],[284,6],[332,7],[344,7],[379.99,7],[380,8],[384,8],[426,8],[655,13]]){
+ for(const [width,expected] of [[278,5],[284,6],[332,7],[344,7],[379.99,7],[380,8],[384,8]]){
    const {columns,gap,side}=c.BoxWidgets.geometry(width);
    assert.equal(columns,expected);
    assert.equal(gap,4);
@@ -119,13 +119,75 @@ test('Box squares fill the strip and the three default toolbar rows, including e
    assert.ok(Math.abs(columns*side+(columns-1)*gap-width)<.001);
    const spans=c.BoxWidgets.toolbarSpans(columns);
    assert.equal(spans.specialty,columns);
-   assert.equal(spans.levels+spans.forms+spans.filter,columns);
-   assert.equal(spans.search+spans.sort+3,columns); // Add, View and More take one square each.
+   assert.equal(spans.levels,Math.floor(columns/2));
+   for(const [id,normal,sizes] of [['search','2x1',['1x1','2x1','4x1']],['sort','3x1',['2x1','3x1','4x1']],['forms','3x1',['2x1','3x1']]]){
+     const w=c.BoxWidgets;
+     assert.deepEqual([...w.sizes(id)],sizes);
+     assert.equal(w.size({},id),normal);
+     assert.equal(w.size({sizes:{[id]:'auto'}},id),normal);
+     for(const size of sizes){
+       const saved=w.save({sizes:{[id]:size}},[id]);
+       assert.equal(w.size(w.read(saved,[id]),id),size);
+     }
+   }
    if(width===384){
      assert.equal(side,44.5);
-     assert.deepEqual({...spans},{specialty:8,levels:4,forms:3,filter:1,search:2,sort:3});
+     assert.deepEqual({...spans},{specialty:8,levels:4});
    }
  }
+});
+
+test('a dual Box folds the same phone rows without changing Auto sizes or splitting tall tiles',()=>{
+ const {c:{BoxWidgets:w}}=fixture();
+ const defaults=['specialty','levels','forms','filter','search','add','sort','favorites','more','pr','bfs','berry']
+   .map(widget=>({widget,size:w.size({},widget)}));
+ const {cut,cells}=w.splitRows(defaults);
+ assert.equal(cut,2);
+ assert.deepEqual(Array.from(cells,c=>[c.x,c.y,c.w,c.h]),[
+   [0,0,8,1],[0,1,4,1],[4,1,3,1],[7,1,1,1],[0,2,2,1],[2,2,1,1],
+   [3,2,3,1],[6,2,1,1],[7,2,1,1],[0,3,2,1],[2,3,1,1],[3,3,1,1]
+ ]);
+ const full={widget:'specialty',size:'auto'},tall={widget:'skills',size:'4x2'};
+ assert.equal(w.splitRows([]),null);
+ assert.equal(w.splitRows([tall]),null);
+ assert.equal(w.splitRows([full]),null);
+ assert.equal(w.splitRows([full,tall,full]).cut,3);
+ assert.equal(w.splitRows([full,{widget:'berry',size:'2x2'},full]).cut,3);
+ assert.equal(w.splitRows([full,{widget:'future',size:'auto'}]),null);
+ // Later cells can occupy the rest of a second row but must not overlap.
+ for(let i=0;i<defaults.length;i++){
+   const tiles=defaults.slice();
+   tiles.splice(i,0,tall,{widget:'ingredient',size:'2x2'});
+   const {cut,cells}=w.splitRows(tiles),used=new Set();
+   for(const {x,y,w,h} of cells){
+     assert.ok(x+w<=8&&(y>=cut||y+h<=cut));
+     for(let a=x;a<x+w;a++)for(let b=y;b<y+h;b++){
+       assert.ok(!used.has(b*8+a));used.add(b*8+a);
+     }
+   }
+ }
+});
+
+test('two panes use one logical grid for resize and honor transient drag order',()=>{
+ const {c}=fixture(),w=c.BoxWidgets;
+ const shell={clientWidth:1200};
+ const tile=(widget,size)=>({dataset:{widget,size},style:{order:'',setProperty(k,v){this[k]=v}}});
+ const first=tile('specialty','auto'),second=tile('levels','auto');
+ const list={closest:()=>({parentElement:shell}),children:[first,second],
+   setAttribute(k,v){this[k]=v},removeAttribute(k){delete this[k]}};
+ w.place(list);
+ assert.equal(list['data-split'],'384');
+ assert.equal(first.style['--bq-area'],'1 / 1 / span 1 / span 8');
+ assert.equal(second.style['--bq-area'],'1 / 10 / span 1 / span 4');
+ second.style.order='0';first.style.order='1';
+ w.place(list);
+ assert.equal(first.style['--bq-area'],'1 / 10 / span 1 / span 8');
+ shell.clientWidth=792;w.place(list);assert.equal(list['data-split'],'380');
+ shell.clientWidth=791;w.place(list);assert.equal(list['data-split'],undefined);
+ shell.clientWidth=1100;w.place(list);assert.equal(list['data-split'],'384');
+ c.getComputedStyle=()=>({gridAutoRows:'44.5px',columnGap:'4px',
+   gridTemplateColumns:'44px '.repeat(17).trim(),getPropertyValue:()=> '8'});
+ assert.equal(w.gridFor(list).columns,8);
 });
 
 test('a fixed toolbar uses the Box unit after subtracting its own horizontal insets',()=>{
@@ -148,15 +210,43 @@ test('resizing remeasures the open preview and the same strip without changing t
  const panel={style:style(),querySelector:()=>viewport};
  c.document.querySelector=()=>popup;
  c.getComputedStyle=el=>el;
- for(const width of [384,344,278,384]){
+ for(const width of [384,344,278,784,384]){
    viewport.width=width+'px';
    filters.measure(panel);
    assert.equal(popup.style['--bq-side'],panel.style['--bq-side']);
    assert.equal(popup.style['--bq-gap'],'4px');
-   assert.equal(+panel.style['--bq-columns'],c.BoxWidgets.geometry(width).columns);
-   assert.equal(parseFloat(popup.style['--bq-side']),c.BoxWidgets.geometry(width).side);
+   assert.equal(+panel.style['--bq-columns'],c.BoxWidgets.geometry(Math.min(width,384)).columns);
+   assert.equal(parseFloat(popup.style['--bq-side']),c.BoxWidgets.geometry(Math.min(width,384)).side);
  }
  assert.equal(storage.size,0);
+});
+
+test('a shared shortcut layout is a draft, accepts only known controls, and never imports Box data',()=>{
+ const storage=new Map(),{filters,c,action,sheet,ui,strip,filterRows,outside}=fixture('en',storage);
+ sheet.close();
+ const levels={value:['30'],finish(save){if(save)this.saved=this.value}};
+ c.BoxUI={validQuickLevels:ls=>ls?.join()==='30,50',editQuickLevels:()=>levels};
+ const data={v:1,items:['search','pr','berry'],pr:{min:85,max:98},levels:['30','50'],
+   pins:{berry:['15','18']},sizes:{berry:'2x1',search:'4x1'},pokemon:['ignored']};
+ const share=fields=>filters.previewLayout(encodeURIComponent(JSON.stringify({...data,...fields})));
+ strip.outerHTML=filters.bar(ui,filterRows,{search:{label:'Search',html:'<input>'}});
+ for(const fields of [{items:[]},{items:['bogus']},{items:['pr','pr']},{pr:{min:110,max:120}},{levels:['999']},{v:2}]){
+   assert.equal(share(fields),false);
+ }
+ assert.equal(filters.previewLayout('%broken'),false);
+ assert.equal(share(),true);
+ assert.match(strip.outerHTML,/Layout preview/);
+ assert.match(strip.outerHTML,/data-widget="search" data-size="4x1"/);
+ assert.equal(storage.size,0);
+ outside();
+ assert.equal(storage.size,0);
+ assert.equal(levels.saved,undefined);
+ assert.equal(share(),true);
+ action('done');
+ assert.deepEqual(Array.from(levels.saved),data.levels);
+ const {items,pr,pins,sizes}=data;
+ assert.deepEqual(JSON.parse(storage.get(quickKey)),{items,pr,pins,sizes,version:3});
+ assert.equal(storage.size,1);
 });
 
 test('the unified toolbar migrates shortcut layouts once and remembers mixed order, sizes, removals and re-added controls',()=>{
@@ -589,20 +679,20 @@ test('corner dragging snaps to the available footprints and resists jitter at a 
  assert.equal(w.resizePlan('skills','2x1',grid)(0,58).shape,'4x2');
  assert.equal(w.resizePlan('skills','4x2',grid)(-114,-56).shape,'1x1');
  assert.equal(w.resizePlan('pr','2x1',grid)(0,86).shape,'4x1');
- assert.equal(w.resizePlan('sort','2x1',grid)(50,0).shape,'auto');
- assert.equal(w.resizePlan('sort','auto',grid)(-50,0).shape,'2x1');
+ assert.equal(w.resizePlan('sort','2x1',grid)(50,0).shape,'3x1');
+ assert.equal(w.resizePlan('sort','3x1',grid)(-50,0).shape,'2x1');
  assert.equal(w.resizePlan('specialty','auto',grid)(-110,0).shape,'5x1');
- assert.equal(w.resizePlan('search','auto',grid)(-49,0).shape,'1x1');
- assert.equal(w.resizePlan('search','auto',grid)(85,0).shape,'4x1');
+ assert.equal(w.resizePlan('search','2x1',grid)(-49,0).shape,'1x1');
+ assert.equal(w.resizePlan('search','2x1',grid)(85,0).shape,'4x1');
  assert.equal(w.resizePlan('layout','1x1',grid)(49,0).shape,'2x1');
- assert.equal(w.resizePlan('forms','auto',grid)(-100,0).shape,'2x1');
+ assert.equal(w.resizePlan('forms','3x1',grid)(-100,0).shape,'2x1');
  for(const id of ['levels','bfs','filter','add','more','unknown'])
    assert.equal(w.resizePlan(id,w.size({},id),grid),undefined);
 });
 
 test('all draggable sizes are reachable, with stable Auto aliases across phone and desktop grids',()=>{
  const {BoxWidgets:w}=fixture().c;
- for(const width of [264,315,345,384,430,590,1024]){
+ for(const width of [264,315,345,380,381.5,384]){
    const grid=w.geometry(width);
    for(const id of ['search','sort','forms','specialty','pr','status','target','berry','ingredient','skills','layout']){
      const sizes=w.sizes(id);

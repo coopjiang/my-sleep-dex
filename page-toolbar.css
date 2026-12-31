@@ -93,6 +93,20 @@ body[data-page] #tools{
  .cx-top:has(>.cx-views),.cx-top:has(>.cx-candy-nav){grid-template-columns:auto minmax(0,1fr)}
  .cx-views .cx-rail a{padding-inline:18px;flex:auto}
  .cx-top>[data-toolbar-extra]{grid-column:1/-1}
+ .cx-top:has(>.cx-views,>.cx-candy-nav)>.cx-lookup{justify-content:flex-end}
+}
+/* Use the same upper bounds as Auto in the Box. Keep spare space between
+   independent groups, outside the buttons and text fields. */
+@container box-lookup (min-width:681px){
+ .cx-lookup>:is(.cx-box-search,.cx-search){max-width:calc(9 * (var(--control-height) + var(--row-gap)) - var(--row-gap))}
+ .cx-lookup>.cx-level{margin-inline-start:auto}
+}
+@media(min-width:840px){
+ .cx-top.iv-controls{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}
+ .cx-top.iv-controls>.iv-options{grid-column:1/-1}
+}
+@media(min-width:960px){
+ .cx-top .lt-tabs{max-width:calc(11 * (var(--control-height) + var(--row-gap)) - var(--row-gap))}
 }
 @media(max-width:960px){
  body[data-page] #tools{--toolbar-x:12px;--toolbar-y:12px}

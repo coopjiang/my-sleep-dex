@@ -97,7 +97,10 @@ window.BoxFilterReorder=(()=>{
      d.el.classList.remove('bq-placeholder');
      for(const item of d.items)item.style.removeProperty('order');
      if(commit&&d.to!==d.from)reorder(d.items,d.from,d.to,before);
-     else settle(d.items,before);
+     else {
+       window.BoxWidgets?.place(d.list,d.items);
+       settle(d.items,before);
+     }
    }
    function lift(d){
      const {el}=d;
@@ -142,6 +145,7 @@ window.BoxFilterReorder=(()=>{
        const order=d.items.slice();
        order.splice(to,0,order.splice(d.from,1)[0]);
        order.forEach((el,i)=>el.style.order=String(i));
+       window.BoxWidgets?.place(d.list,order);
        d.to=to;
        // Measure the target grid before animating displaced neighbors.
        measure(d,order);

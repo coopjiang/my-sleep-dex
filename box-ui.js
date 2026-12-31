@@ -14,13 +14,13 @@ const art=BOX_ART;
 const quickChoices=['10','25','30','50','60','70','80'];
 const defaultQuick=['30','50','60','70'],quickLimit=4;
 const quickKey='my-sleep-dex.box.quick-levels';
+function validQuickLevels(value){
+ return Array.isArray(value)&&value.length<=quickLimit&&quickChoices.filter(lv=>value.includes(lv)).length===value.length;
+}
 function readQuickLevels(){
  try{
    const saved=JSON.parse(localStorage.getItem(quickKey));
-   if(Array.isArray(saved)&&saved.length<=quickLimit){
-     const valid=quickChoices.filter(lv=>saved.includes(lv));
-     if(valid.length===saved.length)return valid;
-   }
+   if(validQuickLevels(saved))return quickChoices.filter(lv=>saved.includes(lv));
  }catch{}
  return defaultQuick;
 }
@@ -550,6 +550,7 @@ function controls(tab){
      more:widget(t('更多操作','More actions'),glyph('dots',19),menu)
    };
    PageToolbar.mount('',BoxFilters.bar(ui,filterRows,controls));
+   window.BoxWidgets?.place(tools.querySelector?.('.bq-controls'));
  }else PageToolbar.mount(tabsHTML()+PageToolbar.lookup(placeholder,'',label));
  const query=$('#query');
  if(query)query.value=state.q;
@@ -1290,5 +1291,5 @@ window.addEventListener('hashchange',()=>{
  if(sheet.open)sheet.close();
  if(window.location?.hash==='#box/outputs'&&!projecting())ui.sort='projection';
 });
-return Object.freeze({get favoritesOnly(){return ui.favorites},comparisonLevel,levelRail,showTeamLevels:()=>open('compare'),editQuickLevels,teamTraits,upgradeHelper,ratingLabel,ratingOptions,ratingPreview,selectedRun,toolbar:controls,view:content,updateGrid,reset,invalidate,projectionDetail,ratingDetail,savedScore,ratingScore,detailContext,setMew});
+return Object.freeze({get favoritesOnly(){return ui.favorites},comparisonLevel,levelRail,showTeamLevels:()=>open('compare'),editQuickLevels,validQuickLevels,teamTraits,upgradeHelper,ratingLabel,ratingOptions,ratingPreview,selectedRun,toolbar:controls,view:content,updateGrid,reset,invalidate,projectionDetail,ratingDetail,savedScore,ratingScore,detailContext,setMew});
 })();

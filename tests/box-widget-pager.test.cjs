@@ -72,18 +72,18 @@ test('swipes preview one adjacent size per gesture, with fixed ends and a separa
  assert.deepEqual(f.saves,[['4x1',['1','2','3','4']]]);
 });
 test('short, horizontal or interrupted gestures snap back and Cancel discards the draft',()=>{
- const f=fixture('search','auto');
+ const f=fixture('search','2x1');
  f.swipe(-9,0,10);
  f.swipe(-35,61);
  f.swipe(-65,0,140,'pointercancel');
  f.swipe(-70,0,140,'lostpointercapture');
- assert.equal(f.current(),'auto');
+ assert.equal(f.current(),'2x1');
  assert.equal(f.track.parentElement.style['--offset'],undefined);
  f.swipe(-19,0,30);
  f.swipe(-33,0,140);
- assert.equal(f.current(),'auto');
+ assert.equal(f.current(),'2x1');
  f.swipe(-27,0,34);
- assert.equal(f.current(),'1x1');
+ assert.equal(f.current(),'4x1');
  f.click({bw:'cancel'});
  assert.deepEqual(f.saves,[]);
 });
@@ -118,8 +118,8 @@ test('swiping between detailed views preserves an explicitly shortened pin list'
 });
 
 test('Sort accepts consecutive wheel notches both ways without a pause or reversal',()=>{
- const f=fixture('sort','auto');
- for(const [timeStamp,deltaY,expected] of [[0,100,'2x1'],[68,100,'4x1'],[120,-100,'2x1'],[195,-100,'auto']]){
+ const f=fixture('sort','2x1');
+ for(const [timeStamp,deltaY,expected] of [[0,100,'3x1'],[68,100,'4x1'],[120,-100,'3x1'],[195,-100,'2x1']]){
    f.fire('wheel',{timeStamp,deltaY});
    assert.equal(f.current(),expected);
  }
@@ -143,13 +143,13 @@ test('renewed flicks interrupt momentum and sustained scrolling progresses past 
  assert.equal(f.current(),'1x1');
 });
 test('an interrupted swipe can immediately be followed by repeated swipes on the Sort preview',()=>{
- const f=fixture('sort','auto');
+ const f=fixture('sort','2x1');
  f.swipe(-45,0,50,'pointercancel');
  f.swipe(-38,0,49);
  f.swipe(-35,0,44);
  assert.equal(f.current(),'4x1');
  f.swipe(38);f.swipe(38);
- assert.equal(f.current(),'auto');
+ assert.equal(f.current(),'2x1');
 });
 
 test('Level and PR configure inside the same compact preview. Both confirmation layers are respected',()=>{

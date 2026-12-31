@@ -55,8 +55,7 @@ window.PageToolbar=(()=>{
    const field=actions?searchField(placeholder,label):searchInput(placeholder,label);
    return `<div class="cx-lookup">${field}${actions}</div>`;
  }
- // Keep the grid cell in place while its input expands to both edges of
- // the row. The grid's extra padding is reserved for the edit handles.
+ // Search fills its own phone row, leaving the other pane interactive.
  function watchSearchGrid(group){
    stopWatchingSearch();
    const grid=group.closest?.('.bq-controls');
@@ -64,8 +63,11 @@ window.PageToolbar=(()=>{
    const tile=group.closest('.bq-widget');
    function measure(){
      const style=getComputedStyle(grid),start=parseFloat(style.paddingLeft);
-     const width=grid.clientWidth-start-parseFloat(style.paddingRight);
-     group.style.setProperty('--bq-search-left',Math.max(0,tile.offsetLeft-start)+'px');
+     const whole=grid.clientWidth-start-parseFloat(style.paddingRight);
+     const width=Number(grid.dataset?.split)||whole;
+     const left=tile.offsetLeft-start;
+     const origin=left>=width?whole-width:0;
+     group.style.setProperty('--bq-search-left',Math.max(0,left-origin)+'px');
      group.style.setProperty('--bq-search-width',width+'px');
    }
    measure();
@@ -114,7 +116,10 @@ window.PageToolbar=(()=>{
    document.addEventListener('click',e=>{
      if(!editing)return;
      const group=editing.closest('.cx-box-search');
-     if(group?group.querySelector('.cx-search').contains(e.target):e.target===editing)return;
+     // Focus can resize the input between mousedown and click. Both WebKit
+     // and Chromium can send that click to the common parent of the input
+     // and Cancel. It is still the opening tap, not an outside dismissal.
+     if(group?e.target===group||group.querySelector('.cx-search').contains(e.target):e.target===editing)return;
      const cancel=group?.querySelector('.cx-search-cancel');
      finish(editing,e.target===cancel?'':state.q);
    },true);

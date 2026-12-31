@@ -170,6 +170,10 @@ body[data-page=box] #tools:has(>.bq-bar.is-editing){position:relative;top:var(--
 .bq-actions button::before{content:"";position:absolute;inset:-5px}
 .bq-actions button svg{stroke-width:2.5}
 .bq-actions .bq-add{margin-right:auto}
+.bq-actions:has([data-bq=copy]) .bq-add{margin-right:0}
+.bq-actions [data-bq=copy]{margin-right:auto}
+.bq-shared{background:white;color:var(--blue);padding:7px 10px;border-radius:16px;font-size:12px;margin-right:auto}
+@media(max-width:420px){.bq-actions:has([data-bq=up]:not([hidden])) .bq-shared{display:none}}
 .bq-actions [data-bq=done]{color:white;background:#315cae}
 
 /* Each filter family has one place in the gallery. */

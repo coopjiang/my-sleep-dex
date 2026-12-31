@@ -6,16 +6,66 @@ window.BoxWidgets=(()=>{
  // The toolbar and its detached dialog use the same pitch. Measure the inner
  // strip, not the window or a bounding rect scaled by the collapsing dock.
  function geometry(width){
-   const gap=4,minimum=44;
+   // Keep touch targets square. Give separate groups a little more breathing
+   // room once they share a row, without losing a column at either step.
+   const gap=width>=880?8:width>=612?6:4,minimum=44;
    const columns=Math.max(4,Math.floor((width+gap)/(minimum+gap)));
    return {columns,gap,side:(width+gap)/columns-gap};
  }
- // Default spans keep each of the three toolbar rows full at mobile sizes.
+ // A pane has the same eight squares as a 430px phone, including on desktop.
+ // The URL override is a view preference only and never changes the layout.
+ const pane=384,gutter=12,insets=20,minPane=8*44+7*4;
+ const single=window.location?.search&&new URLSearchParams(window.location.search).get('boxColumns')==='1';
  function toolbarSpans(columns){
-   const filter=columns>=11?2:1,levels=Math.ceil((columns-filter)/2);
-   const sort=columns>=8?Math.round(columns*.36):columns>=6?2:1;
-   return {specialty:columns,levels,forms:columns-filter-levels,filter,
-     search:Math.max(1,columns-sort-3),sort};
+   columns=Math.min(columns,8);
+   return {specialty:columns,levels:Math.ceil((columns-1)/2)};
+ }
+ // Match the phone's sparse CSS grid. Never backfill a hole before the cursor:
+ // source order is also the tab order and the order saved after a drag.
+ function splitRows(tiles){
+   const columns=8,spans=toolbarSpans(columns),occupied=Array(columns).fill(0);
+   const joined=new Set();
+   let x=0,y=0;
+   const cells=[];
+   for(const {widget,size} of tiles){
+     const [w,h]=size==='auto'?[spans[widget],1]:size.split('x').map(Number);
+     if(!(w>=1&&w<=columns&&h>=1&&h<=2))return null;
+     for(;;){
+       if(x+w>columns){x=0;y++}
+       if(occupied.slice(x,x+w).every(end=>end<=y))break;
+       x++;
+     }
+     cells.push({x,y,w,h});
+     occupied.fill(y+h,x,x+w);
+     if(h===2)joined.add(y+1);
+     x+=w;
+   }
+   const rows=Math.max(...occupied);
+   let cut=0;
+   // A tie gives the left pane the extra row. No legal seam means one pane.
+   for(let i=1;i<rows;i++){
+     if(!joined.has(i)&&Math.abs(rows-2*i)<=Math.abs(rows-2*cut))cut=i;
+   }
+   return cut?{cut,cells}:null;
+ }
+ function place(list,order){
+   const shell=list?.closest?.('#tools')?.parentElement;
+   if(!shell)return;
+   // Measure the shell, not the already capped toolbar. This lets a centered
+   // single pane become a pair again when the window grows.
+   const width=Math.min(pane,(shell.clientWidth-gutter-insets)/2);
+   if(single||width<minPane){list.removeAttribute('data-split');return}
+   const tiles=order||[...list.children].filter(el=>el.dataset.widget)
+     .sort((a,b)=>Number(a.style.order)-Number(b.style.order));
+   const layout=splitRows(tiles.map(el=>el.dataset));
+   if(!layout){list.removeAttribute('data-split');return}
+   list.setAttribute('data-split',String(width));
+   layout.cells.forEach(({x,y,w,h},i)=>{
+     const right=y>=layout.cut;
+     // One extra track between the two groups of eight makes the gutter.
+     const area=[y+1-(right?layout.cut:0),x+1+(right?9:0),'span '+h,'span '+w].join(' / ');
+     tiles[i].style.setProperty('--bq-area',area);
+   });
  }
  function applyGrid(root,grid){
    for(const [key,value] of Object.entries({...grid,...toolbarSpans(grid.columns)})){
@@ -29,10 +79,12 @@ window.BoxWidgets=(()=>{
    // they land on the same square grid without mounting any editable tiles.
    const row=viewport||panel.querySelector('.cx-top');
    if(!row)return;
+   const list=viewport?.querySelector?.('.bq-controls');
+   if(list)place(list);
    const css=getComputedStyle(row);
    const width=parseFloat(css.width)-(parseFloat(css.paddingLeft)||0)-(parseFloat(css.paddingRight)||0);
    if(!(width>0))return;
-   const grid=geometry(width);
+   const grid=geometry(viewport?Number(list?.dataset.split)||Math.min(width,pane):width);
    applyGrid(panel,grid);
    if(!viewport)return;
    const preview=document.querySelector('dialog.bw-dialog[open]');
@@ -43,20 +95,23 @@ window.BoxWidgets=(()=>{
  }
 
  const shapes={
-   specialty:['auto','5x1'],levels:['auto'],forms:['auto','2x1'],filter:['auto'],
-   search:['auto','1x1','4x1'],sort:['auto','2x1','4x1'],layout:['1x1','2x1'],
+   specialty:['auto','5x1'],levels:['auto'],forms:['2x1','3x1'],
+   search:['1x1','2x1','4x1'],sort:['2x1','3x1','4x1'],layout:['1x1','2x1'],
    pr:['1x1','2x1','4x1'],status:['1x1','2x1'],target:['1x1','4x1'],
    berry:['1x1','2x1','4x1','2x2'],ingredient:['1x1','2x1','4x1','2x2'],
    skills:['1x1','2x1','4x2']
  };
  const sizes=id=>Object.hasOwn(shapes,id)?shapes[id]:['1x1'];
- const initial=id=>id==='pr'?'2x1':sizes(id)[0];
+ // Earlier versions called these defaults Auto. Read old preferences as the
+ // corresponding phone preset, keeping explicit choices on every device.
+ const defaults={pr:'2x1',search:'2x1',sort:'3x1',forms:'3x1'};
+ const initial=id=>defaults[id]||sizes(id)[0];
  const size=(layout,id)=>sizes(id).includes(layout?.sizes?.[id])?layout.sizes[id]:initial(id);
  const label=shape=>shape==='auto'?t('自动','Auto'):shape.replace('x',' × ');
  function gridFor(list){
    const css=getComputedStyle(list);
    return {side:parseFloat(css.gridAutoRows),gap:parseFloat(css.columnGap),
-     columns:css.gridTemplateColumns.split(' ').length};
+     columns:Number(css.getPropertyValue?.('--bq-columns'))||css.gridTemplateColumns.split(' ').length};
  }
  // Resolve Auto against this grid only. The gesture remains relative to the
  // initial handle even when a wider tile wraps onto a completely new row.
@@ -213,9 +268,9 @@ window.BoxWidgets=(()=>{
  function describe(id,shape){
    if(shape==='auto')return t('根据屏幕宽度自动调整格数','Adjusts to the screen width');
    if(id==='specialty')return t('仅显示专长图标，保留全部五项。','All five specialty choices with compact icons');
-   if(id==='forms')return t('使用简写切换进化和强化。','Short labels for evolution and upgrades');
+   if(id==='forms')return shape==='2x1'?t('使用简写切换进化和强化。','Short labels for evolution and upgrades'):t('显示完整选项名。','Full evolution and upgrade labels');
    if(id==='layout')return shape==='1x1'?t('轻点切换视图。','Tap to switch views'):t('同时显示卡片与列表。','Show Cards and List side by side');
-   if(id==='search')return shape==='1x1'?t('轻点图标展开搜索。','Tap the icon to expand search'):t('显示搜索框和更长的搜索内容。','More space for the search text');
+   if(id==='search')return shape==='1x1'?t('轻点图标展开搜索。','Tap the icon to expand search'):shape==='2x1'?t('紧凑搜索框','Compact search field'):t('显示搜索框和更长的搜索内容。','More space for the search text');
    if(id==='sort')return shape==='2x1'?t('显示排序简称和方向。','Short sort label and direction'):t('显示排序详情和方向。','Detailed sort label and direction');
 
    if(shape==='1x1')return id==='pr'?t('轻点切换已保存的 PR 区间','Tap to toggle your saved PR range'):
@@ -394,5 +449,5 @@ window.BoxWidgets=(()=>{
    paint();
    if(options.length>1)bindPager(root,track,show);
  }
- return Object.freeze({geometry,toolbarSpans,fit,size,sizes,label,gridFor,resizePlan,pinDraft,read,save,suggested,toggle,expanded,open});
+ return Object.freeze({geometry,toolbarSpans,splitRows,place,fit,size,sizes,label,gridFor,resizePlan,pinDraft,read,save,suggested,toggle,expanded,open});
 })();

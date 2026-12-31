@@ -45,6 +45,7 @@ function reset(){filter=0;order=null;tab='all';friendFilter='all';Ratings.reset(
 function boxToolbar(){
   const have=list().length>0;
   if(state.page==='box'){
+    if(location.hash?.startsWith('#box/layout/'))tab='all';
     if(location.hash==='#box/ratings')history.replaceState(null,'','#box');
     if(window.BoxUI)return BoxUI.toolbar(tab);
     const inBox=tab==='all'||tab==='shiny';

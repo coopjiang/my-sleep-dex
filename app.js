@@ -25,6 +25,7 @@ info:'M2.5 12a9.5 9.5 0 1 0 19 0 9.5 9.5 0 1 0-19 0M12 11v5m0-9v.4',
 search:'M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0m12 5 6 6',
 close:'m6 6 12 12M6 18 18 6',star:'m12 3 2.85 5.76 6.37.93-4.61 4.49 1.09 6.34L12 17.53l-5.7 2.99 1.09-6.34-4.61-4.49 6.37-.93z',
 clock:'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0m9-5v5l4 2',
+link:'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.8M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.8',
 sort:'m8 10 4-4 4 4m-8 4 4 4 4-4',up:'m7 14 5-5 5 5',down:'m7 10 5 5 5-5',cal:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18',
 check:'M4 12l5 5L20 6',download:'M3 16v4h18v-4M12 3v12m-5-5 5 5 5-5'
 };
@@ -194,6 +195,12 @@ function drawPage(){
  document.title='My Sleep Dex · '+label;$('h1').textContent=title;
  $('#lead').textContent=name==='dex'&&window.DexPeaks?'Compare the strongest builds for each Pokémon and its forms.':sub;
  document.body.dataset.page=name;toolbar();render();window.scrollTo(0,0);
+ if(lastRoute.startsWith('#box/layout/')){
+   const layout=lastRoute.slice('#box/layout/'.length);
+   lastRoute='#box';
+   history.replaceState(history.state,'',lastRoute);
+   if(!window.BoxFilters?.previewLayout(layout))show('Pokémon Box',lang==='zh'?'布局链接无效。':'Invalid layout link.');
+ }
  window.DexMotion?.page(from);
 }
 function toolbar(){

@@ -217,10 +217,12 @@ window.BoxFilters=(()=>{
      ${key==='add'?'class="bq-add" aria-haspopup="dialog"':''}>${icon(glyph,20)}</button>`;
    const actions=editor?`<div class="bq-actions">
      ${action('add','plus',addTitle())}
+     ${editor.shared?'<span class="bq-shared" role="status">'+t('布局预览','Layout preview')+'</span>':
+       editor.items.length?action('copy','link',t('复制布局链接','Copy layout link')):''}
      ${action('up','up',t('上一行','Previous row'))}
      ${action('down','down',t('下一行','Next row'))}
      ${action('cancel','close',t('取消','Cancel'))}
-     ${action('done','check',t('完成','Done'))}
+     ${action('done','check',editor.shared?t('应用布局','Apply layout'):t('完成','Done'))}
    </div>`:'';
    const hintText=t('长按编辑快捷筛选','Touch and hold to customize shortcuts');
    return `<div class="bq-bar${editor?' is-editing':''}" role="group" aria-label="${label}" ${editor?'':'aria-keyshortcuts="F2 Shift+F10" title="'+hintText+'"'}>
@@ -249,6 +251,7 @@ window.BoxFilters=(()=>{
    const scroll=prev.querySelector('.bq-controls')?.scrollTop||0;
    prev.outerHTML=bar(boxState);
    const next=strip(),list=next.querySelector('.bq-controls');
+   BoxWidgets.place(list);
    const input=next.querySelector('#query');
    if(input)input.value=state.q;
    const target=editor&&next.querySelectorAll('.bq-widget')[index]||next.querySelector('button');
@@ -288,6 +291,7 @@ window.BoxFilters=(()=>{
      if(shape===tile.dataset.size)return;
      BoxFilterReorder.animate(list,()=>{
        tile.dataset.size=shape;
+       BoxWidgets.place(list);
        if(!Object.hasOwn(toolbar,id))face.innerHTML=widget(id,shape,draft.choose(shape));
        placeActions();
        const box=tile.getBoundingClientRect(),view=list.getBoundingClientRect();
@@ -351,14 +355,53 @@ window.BoxFilters=(()=>{
    if(editor&&Math.abs(window.scrollY-editor.scrollY)>.5)
      window.scrollTo({top:editor.scrollY,behavior:'instant'});
  }
- function startEditing(id,showLevels=false){
+ // A layout link contains only shortcut settings, carried in the URL fragment.
+ // Never copy the current URL's query, Box contents, search text or sync state.
+ async function copyLayout(button){
+   if(!editor?.levels||!editor.items.length)return;
+   const {items,pr,levels}=editor;
+   const data=JSON.stringify({v:1,items,pr,levels:levels.value,...BoxWidgets.save(editor,items)});
+   const link=location.origin+location.pathname+'#box/layout/'+encodeURIComponent(data);
+   try{
+     await navigator.clipboard.writeText(link);
+     if(!button.isConnected)return;
+     button.innerHTML=icon('check',20);
+     button.setAttribute('aria-label',t('布局链接已复制','Layout link copied'));
+     setTimeout(()=>{
+       button.innerHTML=icon('link',20);
+       button.setAttribute('aria-label',button.title);
+     },1600);
+   }catch{
+     if(button.isConnected)window.prompt(t('复制布局链接','Copy layout link'),link);
+   }
+ }
+ function previewLayout(encoded){
+   if(encoded.length>4096||editor||sheet.open||!strip())return false;
+   let incoming;
+   try{
+     const data=JSON.parse(decodeURIComponent(encoded));
+     const {items,pr,levels}=data,available=widgets();
+     if(data.v!==1||!Array.isArray(items)||!items.length||items.length>available.size||
+       new Set(items).size!==items.length||!items.every(id=>available.has(id))||
+       !Number.isInteger(pr?.min)||!Number.isInteger(pr?.max)||pr.min<0||pr.min>pr.max||pr.max>100||
+       !BoxUI.validQuickLevels(levels))return false;
+     incoming={items,pr:{min:pr.min,max:pr.max},...BoxWidgets.read(data,items),shared:true,quick:levels};
+   }catch{return false}
+   startEditing(null,false,incoming);
+   return true;
+ }
+ function startEditing(id,showLevels=false,incoming){
    if(sheet.open||editor||!strip())return;
    const background=[...document.querySelectorAll('body > header,main > :not(#tools)')].filter(el=>!el.inert);
    editor={items:[...boxItems()],...BoxWidgets.read(layout,boxItems()),background,showLevels,pr:{...preset},scrollY:window.scrollY,lift:0};
+   editor.levels=window.BoxUI?.editQuickLevels();
+   if(incoming){
+     Object.assign(editor,incoming);
+     editor.levels.value=incoming.quick;
+   }
    document.addEventListener('touchmove',stopPan,{passive:false,capture:true});
    for(const el of background)el.inert=true;
    replaceBar(Math.max(0,editor.items.indexOf(id)),!showLevels);
-   editor.levels=window.BoxUI?.editQuickLevels();
    if(showLevels)chooseSize(strip()?.querySelector('[data-widget=levels]'));
    placeActions();
  }
@@ -404,7 +447,8 @@ window.BoxFilters=(()=>{
    if(!editor||sheet.open||event.target.closest('.bq-widget,[data-bq],dialog'))return;
    event.preventDefault();
    event.stopImmediatePropagation();
-   endEditing(true,false);
+   // A shared layout requires an explicit checkmark. Outside taps discard it.
+   endEditing(!editor.shared,false);
  },true);
  document.addEventListener('click',event=>{
    const b=event.target.closest('.bq-bar [data-bq]');
@@ -413,6 +457,7 @@ window.BoxFilters=(()=>{
      return;
    }
    switch(b.dataset.bq){
+     case 'copy':return copyLayout(b);
      case 'size':return chooseSize(b.closest('[data-widget]'));
      case 'up':
      case 'down':{
@@ -630,5 +675,5 @@ window.BoxFilters=(()=>{
      sheet.replaceChildren();
    }
  });
- return Object.freeze({open,update,measure,bar,change,startLevels,prLabel:f=>prLabel(bounds(f))});
+ return Object.freeze({open,update,measure,bar,change,startLevels,previewLayout,prLabel:f=>prLabel(bounds(f))});
 })();

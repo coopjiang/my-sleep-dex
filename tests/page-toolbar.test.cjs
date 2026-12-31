@@ -59,7 +59,7 @@ test('the Box can mount a standalone search field without a second toolbar row',
  assert.equal(tools.innerHTML,'');
  assert.doesNotMatch(bar.lookup('Search families'),/cx-box-search|cx-search-cancel/);
 });
-test('a moved search field spans the whole grid on focus and after reflow until canceled or replaced',()=>{
+test('an active search follows its own phone row in either pane after reflow',()=>{
  const {bar,tools,c,handlers,events}=fixture();
  const grid={clientWidth:402,paddingLeft:'9px',paddingRight:'9px'},tile={offsetLeft:204};
  const css={},classes=new Set(),observed=new Set();
@@ -85,6 +85,17 @@ test('a moved search field spans the whole grid on focus and after reflow until 
  tile.offsetLeft=9;grid.clientWidth=362;
  measure();
  assert.deepEqual(css,{'--bq-search-left':'0px','--bq-search-width':'344px'});
+ grid.clientWidth=798;grid.dataset={split:'384'};tile.offsetLeft=405;
+ measure();
+ assert.deepEqual(css,{'--bq-search-left':'0px','--bq-search-width':'384px'});
+ // A customized Search at the far right expands only to the start of its pane.
+ tile.offsetLeft=744;measure();
+ assert.deepEqual(css,{'--bq-search-left':'339px','--bq-search-width':'384px'});
+ tile.offsetLeft=204;measure();
+ assert.deepEqual(css,{'--bq-search-left':'195px','--bq-search-width':'384px'});
+ delete grid.dataset.split;
+ grid.clientWidth=402;measure();
+ assert.deepEqual(css,{'--bq-search-left':'195px','--bq-search-width':'384px'});
  assert.equal(input.value,'Pika');
  handlers.click({target:{}});
  assert.ok(!classes.size&&input.blurred);
@@ -128,6 +139,22 @@ test('outside taps preserve the last submission, explicit Cancel and Escape clea
    assert.equal(c.renders,1);
  }
 });
+test('an opening click retargeted to the Search wrapper keeps focus until an explicit Cancel',()=>{
+ const {events,handlers,c}=fixture();
+ const label={contains:()=>false},cancel={};
+ const group={classList:{add(){},remove(){}},closest:()=>null,
+   querySelector:s=>s==='.cx-search'?label:cancel};
+ let blurs=0;
+ const input={id:'query',closest:()=>group,value:'Pika',blur(){blurs++}};
+ events.focusin({target:input});
+ handlers.click({target:group});
+ assert.equal(blurs,0);
+ assert.equal(c.state.q,'Pika');
+ handlers.click({target:cancel});
+ assert.equal(blurs,1);
+ assert.equal(c.state.q,'');
+});
+
 test('a tap on the search label focuses the real field synchronously, except during widget edits',()=>{
  const {c,events}=fixture();
  let taps=0,locked=false;
