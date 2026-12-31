@@ -9,8 +9,8 @@ window.BoxRatingPanel=(()=>{
   const words={
     'Rating':'个体评分','pp':'百分点',
     'Compare by':'评分指标','PR by level':'各等级 PR','Now':'当前','Fully Evolved':'最终形态',
-    'Total Strength (Regular)':'普通树果总能量','Total Strength (Favorite)':'偏好树果总能量','Berry Strength':'树果能量',
-    'Berry Count':'采集树果数','Main Skill Triggers':'技能发动次数','Ingredient Count':'食材总数',
+    'Total Strength (Regular)':'总能量（一般树果）','Total Strength (Favorite)':'总能量（喜欢的树果）','Berry Strength':'树果能量',
+    'Berry Count':'树果数量','Main Skill Triggers':'主技能发动次数','Ingredient Count':'食材总数',
     'Ingredient A':'食材 A','Ingredient B':'食材 B','Daily output':'每日产出','Daily peak':'每日巅峰',
     'Rank / pool':'同种排名 / 配置数','Peak build':'最强配置','No active Sub Skills':'暂无生效副技能',
     'Rating…':'评分中…','Rating unavailable.':'暂时无法评分。',
@@ -19,7 +19,7 @@ window.BoxRatingPanel=(()=>{
     'No comparable output for this metric at this level.':'此等级下，该指标暂无可比较的产出。',
     'No branch selected. Keeping the Box form.':'未指定进化分支，保留原形态。',
     'Using recorded slots only.':'仅使用已记录的槽位。','Missing nature treated as neutral.':'未填性格，按中性处理。',
-    'Evolution history inferred.':'进化次数按现有资料推定。','Evolution excludes the Good-Night Ribbon.':'进化后未计缎带。',
+    'Evolution history inferred.':'进化次数按现有资料推定。','Evolution excludes the Good-Night Ribbon.':'进化后未计睡饱饱奖章。',
     'Below all reference builds.':'低于全部参考配置。','Natural Main Skill':'自然主技能等级','Fully Upgraded':'完全强化',
     'Best for the Box sort':'按 Box 排序指标选出的技能'
   };

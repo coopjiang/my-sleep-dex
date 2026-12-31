@@ -1,5 +1,4 @@
-body[data-page=teams] #tools:empty{display:none}
-.iv-live{display:grid;gap:10px;max-width:920px;margin:auto;line-height:1.25}
+.iv-live{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);line-height:1.25}
 .iv-options,.iv-options button,.iv-choices button,.iv-top,.iv-live-rank,.iv-totals,.iv-list button,.iv-listhead,.iv-talent,
 .iv-fold summary,.iv-recipes>div,.iv-recipes>div span,.iv-choose,.iv-fruit-list button{
  display:flex;align-items:center;gap:7px;min-width:0}
@@ -12,8 +11,10 @@ body[data-page=teams] #tools:empty{display:none}
 .iv-trio{--size:24px;display:flex;gap:3px;align-items:center;flex:none}
 .iv-trio>*{width:var(--size);height:var(--size)}
 .iv-unknown{display:grid;place-items:center;font-size:.8rem;line-height:1;border-radius:50%;border:1px dashed #98aeca;color:#627ca2;background:#f2f6fc;font-weight:900}
-.iv-choices.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-.iv-choices.seg button{justify-content:center;white-space:normal;padding:6px 2px;font-size:.9rem;line-height:1.14}
+.iv-choices:is(.cx-rail,.seg){display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.iv-choices:is(.cx-rail,.seg) button{justify-content:center;white-space:normal;padding:4px 2px;font-size:.9rem;line-height:1.14;height:auto;min-width:0}
+.iv-choices.cx-rail img{flex:none;max-width:32px;max-height:32px}
+.iv-choices.cx-rail span{min-width:0;overflow-wrap:anywhere}
 .iv-choices button img{object-fit:contain}
 .iv-choices button:not([data-id="0"]) img,.iv-targets>[data-dish="0"] .iv-plate img{border-radius:50%;background:#fffce0}
 .iv-card{padding:18px}
@@ -174,9 +175,9 @@ dialog:has(> #modal > :is(.iv-level-editor,.iv-pot-editor,.iv-sort)){width:min(4
  .iv-options button>img{width:36px;height:36px}
  .iv-options .iv-trio{--size:21px}
  .iv-options .iv-bonus{font-size:.79rem;padding:4px 6px}
- .iv-choices.seg button{flex-direction:column;gap:3px;font-size:.78rem;min-height:54px}
- .iv-choices.seg button img{width:32px;height:32px}
- .iv-choices.seg [data-id="0"] img{padding:4px}
+ .iv-choices:is(.cx-rail,.seg) button{flex-direction:column;gap:3px;font-size:.78rem;min-height:54px}
+ .iv-choices button img{width:32px;height:32px}
+ .iv-choices [data-id="0"] img{padding:4px}
  .iv-card{padding:12px}
  .iv-top small{font-size:.76rem}
  .iv-crew button{padding:7px 1px 6px;gap:3px}
@@ -215,12 +216,12 @@ dialog:has(> #modal > :is(.iv-level-editor,.iv-pot-editor,.iv-sort)){width:min(4
  .iv-options button{font-size:.84rem;gap:5px;padding-inline:7px}
  .iv-options .iv-trio{--size:19px}
  .iv-areas button{font-size:.77rem}
- html[lang=en] .iv-choices.seg:not(.iv-categories){grid-template-columns:.8fr 1.2fr .76fr 1.36fr}
- .iv-choices.seg button{font-size:.73rem}
+
+ .iv-choices:is(.cx-rail,.seg) button{font-size:.73rem}
  .iv-totals small,.iv-top small{font-size:.7rem}
  .iv-totals b{font-size:.91rem}
  .iv-totals img,.iv-totals svg{width:16px;height:16px}
- .iv-choices.seg span{overflow-wrap:anywhere}
+ .iv-choices span{overflow-wrap:anywhere}
 }
 @media(max-width:359px){
  .iv-build{font-size:10px}
@@ -236,11 +237,6 @@ dialog:has(> #modal > :is(.iv-level-editor,.iv-pot-editor,.iv-sort)){width:min(4
 }
 
 /* Comparison controls are local to Teams. */
-.iv-projection,.iv-rec-head,.iv-rec-tools,.iv-weekly,.iv-info,.iv-dish-title>span,.iv-dish,.iv-search,.iv-menu>div,.iv-team-links{display:flex;align-items:center;gap:8px;min-width:0}
-.iv-projection{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr)}
-.iv-projection .cx-level button{min-width:0;padding:0 1px;font-variant-numeric:tabular-nums}
-.iv-projection .cx-level .cx-extra{gap:1px;flex-basis:48px}
-.iv-projection .cx-level .cx-extra:only-child{gap:6px}
 .iv-rail.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:4px;min-width:0}
 .iv-rail.seg button{min-width:0;font-size:14px;padding:4px 6px;line-height:1.13;white-space:normal;text-wrap:balance}
 .iv-summary>.iv-rail{margin-bottom:14px}
@@ -253,7 +249,7 @@ dialog:has(> #modal > :is(.iv-level-editor,.iv-pot-editor,.iv-sort)){width:min(4
 .iv-info{font-size:13px;gap:5px;min-height:38px;padding:5px 10px;justify-content:center;overflow-wrap:anywhere}
 .iv-need{display:flex;align-items:center;justify-content:center;gap:3px;min-height:28px;padding:3px;font-size:12px;border-radius:8px}
 @media(hover:hover){.iv-info:hover,.iv-need:hover{background:#d8e8ff}}
-.iv-choices.seg.iv-categories{grid-template-columns:repeat(3,minmax(0,1fr))}
+.iv-choices.iv-categories{grid-template-columns:repeat(3,minmax(0,1fr))}
 .iv-rec-tools{justify-content:space-between;margin:12px 0 8px}
 .iv-weekly{gap:4px;color:#465f86;font-weight:820;font-size:13px;min-height:42px}
 .iv-weekly svg,.iv-info svg{color:#345da8;flex:none}
@@ -337,11 +333,6 @@ dialog:has(> #modal > :is(.iv-level-editor,.iv-pot-editor,.iv-sort)){width:min(4
  .iv-breakdown{display:grid;grid-template-columns:1fr 1.2fr;gap:24px;align-items:center;padding:4px 12px 13px}
 }
 @media(max-width:599px){
- .iv-projection{gap:6px}
- .iv-projection .cx-rail{padding:3px}
- .iv-projection .cx-rail button{font-size:13px;height:38px}
- .iv-projection .cx-level .cx-extra{flex-basis:36px}
- .iv-projection .cx-form button{font-size:12px;padding:0 1px}
  .iv-rail.seg button{font-size:13px;padding:2px}
  .iv-summary>.iv-rail{margin-bottom:11px}
  .iv-targets{padding:12px}
@@ -351,7 +342,7 @@ dialog:has(> #modal > :is(.iv-level-editor,.iv-pot-editor,.iv-sort)){width:min(4
  .iv-weekly{font-size:12px;gap:2px;text-align:right;max-width:40%;text-wrap:balance}
  .iv-search{padding-inline:7px;gap:4px}
  .iv-search input::placeholder{font-size:13px}
- .iv-choices.seg.iv-categories{grid-template-columns:1.08fr .84fr 1.18fr}
+ .iv-choices.iv-categories{grid-template-columns:1.08fr .84fr 1.18fr}
  .iv-choices.iv-categories button{padding-block:4px}
  .iv-dish{gap:6px;padding-inline:0}
  .iv-dishes summary.iv-dish,.iv-strip{column-gap:6px}
@@ -363,11 +354,6 @@ dialog:has(> #modal > :is(.iv-level-editor,.iv-pot-editor,.iv-sort)){width:min(4
 }
 @media(max-width:359px){.iv-cover-label{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}
 @media(max-width:365px){
- .iv-projection{gap:4px}
- .iv-projection .cx-rail{gap:1px}
- .iv-projection .cx-form button{font-size:11.5px}
- .iv-projection .cx-level .cx-extra{flex-basis:32px;font-size:12px}
- .iv-projection .cx-extra svg{width:11px}
  .iv-plate{min-width:42px}
  .iv-plate img{width:34px;height:34px}
  .iv-plate span{font-size:10px;padding-inline:3px}
@@ -385,4 +371,14 @@ dialog:has(> #modal > :is(.iv-level-editor,.iv-pot-editor,.iv-sort)){width:min(4
  .iv-unit img{width:17px;height:17px}
  .iv-supply>div{padding-inline:3px;font-size:11px}
  .iv-pot-preview>span{padding:6px}
+}
+
+@media(max-width:740px){
+ .iv-choices.cx-rail button{flex-direction:column;gap:3px;font-size:12px;line-height:1.12;padding:4px 1px}
+ .iv-choices.cx-rail button img{width:29px;height:29px}
+ html[lang=en] .iv-choices.cx-rail{grid-template-columns:.78fr 1.18fr .79fr 1.35fr}
+}
+@media(max-width:360px){
+ html[lang=en] .iv-choices.cx-rail{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .iv-choices.cx-rail button span{align-content:center;min-height:2.28em}
 }

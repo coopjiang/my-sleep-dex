@@ -18,7 +18,7 @@ function fixture(mew=false){
  });
  c.window=c;
  for(const name of ['dex','yields','teams','zh','translate','box-zh','production','img/box-art','img/full-art','img/cooking-art',
-                       'visuals','island-view','dex-peak-data',...(mew?['dex-mew']:[]),'dex-skill-output','dex-pickers','dex-peaks','app']){
+                       'visuals','island-view','dex-peak-data',...(mew?['dex-mew']:[]),'dex-skill-output','dex-pickers','dex-peaks','page-toolbar','app']){
    if(name==='app')c.localize=()=>{};
    vm.runInContext(fs.readFileSync(require.resolve('../'+name+'.js'),'utf8'),c);
  }
@@ -105,6 +105,34 @@ test('Pokédex uses complete ingredient names and game terms without pairing',()
  assert.equal(c.tr('Moomoo Milk'),'哞哞鲜奶');
  assert.equal(c.tr('Energy for Everyone S'),'活力全体疗愈 S');
  assert.equal(c.tr('Versatile'),'十项全能');
+});
+
+test('Box, rankings and team settings share the same game vocabulary',()=>{
+ const {c}=fixture();
+ vm.runInContext("lang='zh'",c);
+ for(const [label,expected] of Object.entries({
+   'Pokémon Box':'宝可梦盒','Box':'宝可梦盒','Friendship Level':'友情等级',
+   'Ingredients Pocket':'食材包包','Good-Night Ribbon':'睡饱饱奖章',
+   'Specialty':'专长','Area':'营地','Favorite Berries':'喜欢的树果',
+   'Main Skill Chance':'主技能发动几率','↑ Speed of Help':'↑ 帮忙速度',
+   'Berry Burst':'树果遽增','Psystrike (Berry Zone)':'精神击破（树果领域）'
+ }))assert.equal(c.tr(label),expected,label);
+ for(const {name} of c.YIELDS)assert.notEqual(c.tr(name),name,name);
+ for(const [id,name] of Object.entries(c.Production.skills)){
+   assert.equal(c.tr(name),c.DexPickers.skillAlias(id),name);
+ }
+});
+
+test('fixed and variable skills share a game name but keep separate filter IDs',()=>{
+ const {c}=fixture(),p=c.DexPickers;
+ for(const [fixed,random,label] of [['1','5','Charge Strength S'],['3','6','Dream Shard Magnet S']]){
+   assert.equal(c.Production.skills[fixed],label);
+   assert.equal(c.Production.skills[random],label);
+   assert.equal(p.skillAlias(fixed),p.skillAlias(random));
+   for(const language of ['en','zh'])assert.notEqual(p.skillOption(fixed,language),p.skillOption(random,language));
+   assert.ok(p.findSkills('','Random').includes(random));
+   assert.ok(!p.findSkills('','Random').includes(fixed));
+ }
 });
 
 test('Ingredient-specific rankings span both slots, deep links open matching builds, and notes are localized',()=>{

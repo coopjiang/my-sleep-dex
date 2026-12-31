@@ -11,7 +11,7 @@ window.LiveTraining=(()=>{
  let tab='strength',target='next',teams=false,limit=20,serial=0;
  Object.assign(uiText,{
    'Next unlock':'下一次解锁','Training goal':'培养目标','Target level or form':'目标等级或形态',
-   'Island teams only':'仅岛屿队伍','Daily gain':'每日增量','Show more':'显示更多',
+   'Area teams only':'仅营地队伍','Daily gain':'每日增量','Show more':'显示更多',
    'No gains at this target':'此目标下暂无可提升的个体','Compare output':'比较产出'
  });
 
@@ -57,18 +57,18 @@ window.LiveTraining=(()=>{
    return {food:'Ingredient Count',...Object.fromEntries(YIELDS.map(f=>['food-'+f.id,f.name]))};
  }
  function picker(key,label,options,value){
-   return `<label class="lt-picker"><select data-lt="${key}" aria-label="${label}">
+   return `<label class="cx-picker"><select data-lt="${key}" aria-label="${label}">
      ${Object.entries(options).map(([id,name])=>`<option value="${id}"${id===value?' selected':''}>${name}</option>`).join('')}
    </select>${icon('down',16)}</label>`;
  }
  function controls(){
-   return `<div class="panel lt-controls">
-    <div class="lt-tabs" role="group" aria-label="Training goal">
+   return `<div class="lt-controls">
+    <div class="lt-tabs cx-rail" role="group" aria-label="Training goal">
       ${Object.entries(tabs).map(([id,[name,art]])=>`<button type="button" data-lt="tab" data-key="${id}" aria-pressed="${tab===id}">${Visual.item(art,19)}<span>${name}</span></button>`).join('')}
     </div>
     <div class="lt-options">
       ${picker('target','Target level or form',targets,Number(target)?'lv-'+target:target)}
-      ${window.IslandView?.suggestions?`<button type="button" class="lt-team" data-lt="team" aria-pressed="${teams}"><span>Island teams only</span><i></i></button>`:''}
+      ${window.IslandView?.suggestions?`<button type="button" class="lt-team" data-lt="team" aria-pressed="${teams}"><span>Area teams only</span><i></i></button>`:''}
     </div>
    </div>`;
  }
@@ -97,10 +97,12 @@ window.LiveTraining=(()=>{
      new Set(IslandView.suggestions().map(entry=>entry.i)):null;
    const rows=gains(BoxStore.live.pokemon,key,target,team);
    return `<section class="lt-view">
+    <div class="lt-toolbar" data-toolbar-rows>
     ${controls()}
     <div class="lt-title">
       ${tab==='skills'?'<b>Main Skill Triggers</b>':picker('metric','Compare output',opts,key)}
       <span>Daily gain</span>
+    </div>
     </div>
     <div class="panel lt-list">${rows.slice(0,limit).map(row).join('')||'<p>No gains at this target</p>'}</div>
     ${rows.length>limit?`<button type="button" class="lt-more" data-lt="more"><span>Show more</span> ${icon('down',15)}</button>`:''}

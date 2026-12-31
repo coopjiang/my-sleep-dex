@@ -29,7 +29,7 @@ function fixture(storage=new Map()){
 function checkSrc(html){
  assert.doesNotMatch(html,/undefined|NaN/);
  for(const [,src] of html.matchAll(/src="([^"]+)"/g)){
-  assert.match(src,/^img\//);assert.ok(fs.existsSync(file(src)),src);
+  assert.match(src,/^img\//);assert.ok(fs.existsSync(file(src.split('?')[0])),src);
  }
 }
 
@@ -45,9 +45,10 @@ test('every Dex entry has two distinct full-body images, centered with measured 
      assert.ok(raw.readUInt32BE(16)>0&&raw.readUInt32BE(20)>0);
      const hash=createHash('sha256').update(raw).digest('hex');
      assert.ok(!unique.has(hash),src);unique.add(hash);
-     const [scale,x,y]=FULL_ART[id][+shiny];
+     const [scale,x,y,version]=FULL_ART[id][+shiny];
      assert.ok(scale>0&&x>0&&x<100&&y>0&&y<100);
-     assert.ok(v.full(id,shiny).includes(`src="${src}"`));
+     if(version||/^71[01](?:-A[234])?$/.test(id))assert.equal(version,hash.slice(0,12),src);
+     assert.ok(v.full(id,shiny).includes(`src="${src}${version?'?v='+version:''}"`));
    }
  }
  assert.equal(unique.size,520);

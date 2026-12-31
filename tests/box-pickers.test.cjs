@@ -556,12 +556,14 @@ test('ingredient picker keeps names accessible and edits both future levels in o
 
 test('nature picker uses the game’s stat names in both languages',()=>{
  const en=sheet('nature',{lang:'en'});
- assert.match(en.html,/alt="Ingredient finding"/);
- assert.match(en.html,/alt="Main skill chance"/);
+ for(const stat of ['Speed of Help','Energy Recovery','Ingredient Finding','Main Skill Chance','EXP Gains']){
+   assert.ok(en.html.includes('alt="'+stat+'"'),stat);
+ }
  assert.doesNotMatch(en.html,/>Food</);
  const zh=sheet('nature',{lang:'zh'});
- assert.match(zh.html,/alt="主技能发动几率"/);
- assert.match(zh.html,/alt="食材发现率"/);
+ for(const stat of ['帮忙速度','活力回复量','食材发现率','主技能发动几率','EXP获得量']){
+   assert.ok(zh.html.includes('alt="'+stat+'"'),stat);
+ }
  for(const [view,labels] of [[en,['Speed','Energy','Ingredient','Skill','EXP']],[zh,['速度','活力','食材','主技能','EXP']]]){
    const captions=Array.from(view.html.matchAll(/<b aria-hidden="true">([^<]+)<\/b>/g),m=>m[1]);
    assert.deepEqual(captions,[...labels,...labels]);

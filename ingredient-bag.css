@@ -1,6 +1,5 @@
 
 /* Ingredients retains its own search and comparison controls above the bag. */
-body[data-page=ingredients] #tools:has(+ #cx-bag){margin-bottom:11px}
 #cx-bag{margin:0 0 17px;border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 2px 5px #22355405}
 #cx-bag summary{display:flex;align-items:center;gap:10px;padding:10px 15px;border-radius:15px;cursor:pointer;list-style:none;min-height:52px}
 #cx-bag summary::-webkit-details-marker{display:none}

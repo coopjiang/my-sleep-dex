@@ -17,7 +17,7 @@ function fixture(id,extra={},phone=false){
      close(){this.open=false;this.closed=true;if(c.dialog.sheet===this)c.dialog.sheet=null},
      querySelector(q){if(q==='[data-discard-draft]')return {addEventListener:(_,fn)=>{this.chooseDiscard=fn}}}
    })},
-   dialog:{open:true,querySelector(q){
+   dialog:{open:true,close(){this.open=false},querySelector(q){
      if(q==='.bd-discard[open]'&&!this.sheet?.className?.includes('bd-discard'))return null;
      return this.sheet;
    },getBoundingClientRect:()=>({top:0,bottom:800})},uiText:{},state:{page:'box'},lang:'zh',
@@ -30,7 +30,7 @@ function fixture(id,extra={},phone=false){
  if(phone){
    const handlers={},history={state:null,pushes:0,backs:0,
      pushState(data){this.state=data;this.pushes++},
-     back(){this.backs++;this.state=null;handlers.popstate()}
+     back(event){this.backs++;this.state=null;handlers.popstate(event)}
    };
    c.location={href:'https://example.test/#box'};
    c.history=history;
@@ -80,7 +80,7 @@ function fixture(id,extra={},phone=false){
    }
  };
  function click(action,attrs={}){
-   const button={dataset:{bd:action,...attrs},getAttribute:()=>null,closest:q=>q==='[data-bd-index]'?modal:null,
+   const button={dataset:{bd:action,...attrs},getAttribute:()=>null,closest:q=>q==='[data-bd-index]'?modal:q==='.bd-review'?c.dialog.sheet:null,
      setAttribute(k,v){modal.lastAttribute=[k,v]}};
    return events.click({target:{closest:()=>button}});
  }
@@ -327,7 +327,7 @@ test('the encounter row follows the draft form and its lowest tier, even before 
  const places=()=>Array.from(modal.innerHTML.matchAll(/data-area="(\d+)"/g),m=>Number(m[1]));
  assert.deepEqual(places(),[1,3,7,10001]);
  assert.match(modal.innerHTML,/灰褐洞窟 · 普通 1/);
- assert.match(modal.innerHTML,/萌绿之岛 EX · 普通 1/);
+ assert.match(modal.innerHTML,/萌绿之岛EX · 普通 1/);
  assert.doesNotMatch(modal.innerHTML,/bd-prior/);
  click('form',{id:'247'});
  assert.deepEqual(places(),[3,10001]);
@@ -359,7 +359,7 @@ test('research area disclosure is local to a detail session and follows its evol
  const icons=()=>modal.innerHTML.split('class="bd-area-icons">')[1].split('class="bd-area-caption"')[0];
  assert.match(modal.innerHTML,/data-bd="areas" aria-controls="bd-area-list" aria-expanded="false"/);
  assert.equal((icons().match(/<img /g)||[]).length,4);
- assert.match(icons(),/alt="萌绿之岛 EX"><i aria-hidden="true">EX<\/i>/);
+ assert.match(icons(),/alt="萌绿之岛EX"><i aria-hidden="true">EX<\/i>/);
  assert.doesNotMatch(icons(),/bd-min-rank|最低评价/);
  click('areas');
  assert.deepEqual(modal.lastAttribute,['aria-expanded','true']);
@@ -440,7 +440,7 @@ test('all nine research area icons are present, while mythical encounters need n
  const icons=modal.innerHTML.split('class="bd-area-icons">')[1].split('class="bd-area-caption"')[0];
  assert.equal((icons.match(/<img /g)||[]).length,9);
  assert.equal((icons.match(/>EX<\/i>/g)||[]).length,2);
- assert.match(icons,/Cyan Beach EX/);
+ assert.match(icons,/Cyan Beach \(Expert\)/);
  assert.doesNotMatch(fixture('151').modal.innerHTML,/data-bd="areas"/);
 });
 
@@ -638,12 +638,7 @@ function startAddition(id,phone=false){
    writes.push(draft);
    return {rated:true,index:c.BoxStore.live.pokemon.push(draft)-1};
  };
- const context=c.BoxUI.detailContext;
- c.BoxUI.detailContext=(i,original)=>{
-   assert.equal(i,1);
-   assert.equal(original,true);
-   return context(i);
- };
+ c.BoxUI.detailContext=()=>assert.fail('Add must not open a saved detail card');
  c.BoxDetail.add(id);
  return f;
 }
@@ -671,8 +666,8 @@ test('phone Add and saved cards dock a single, read-only identity and restore ed
    const fields=hero.match(/<fieldset class="bd-info">([^]*?)<\/fieldset>/)[1];
    assert.match(fields,/data-bd="shiny"/);
    assert.match(fields,/data-field="level"/);
-   if(adding)assert.match(fields,/data-field="candy"[^>]*aria-controls="bd-candy-panel"[^>]*aria-label="Family Candy/);
-   else assert.match(fields,/data-field="candy"[^>]*aria-controls="bd-candy-panel"[^>]*aria-label="Family Candy 123"/);
+   if(adding)assert.match(fields,/data-field="candy"[^>]*aria-controls="bd-candy-panel"[^>]*aria-label="Mew Candy/);
+   else assert.match(fields,/data-field="candy"[^>]*aria-controls="bd-candy-panel"[^>]*aria-label="Raichu Candy 123"/);
    assert.equal(info.disabled,false);
    c.dialog.scrollTop=250;
    c.handlers.scroll();
@@ -724,6 +719,24 @@ function inlineCard(id){
  }
  return {...f,parts,level,slots,foodPanel,levelPanel,foods,reset,footer,input,replacements:()=>replacements};
 }
+
+test('opening Level or Candy on Add focuses and selects the corresponding keypad synchronously',()=>{
+ const {modal,click,events,parts,levelPanel}=inlineCard('25');
+ const selected=[],candyPanel=parts['#bd-candy-panel']={inert:true};
+ for(const [key,panel] of [['level',levelPanel],['candy',candyPanel]]){
+   assert.match(modal.innerHTML,new RegExp('inputmode="numeric" data-bd-input="'+key+'"'));
+   parts['[data-bd-input="'+key+'"]']={dataset:{bdInput:key},select(){selected.push(key)},
+     focus(){assert.equal(panel.inert,false);events.focusin({target:this})}};
+ }
+ click('expand',{field:'level'});
+ assert.deepEqual(selected,['level']);
+ click('expand',{field:'candy'});
+ assert.equal(levelPanel.inert,true);
+ assert.deepEqual(selected,['level','candy']);
+ click('expand',{field:'candy'});
+ assert.equal(candyPanel.inert,true);
+ assert.deepEqual(selected,['level','candy']);
+});
 
 test('inline level, EXP to go, seeds and date edit one draft and preserve the linked Main Skill',async()=>{
  const {modal,c,click,writes,parts,input,levelPanel,level,replacements}=inlineCard('282');
@@ -809,6 +822,76 @@ test('tapping a selected ingredient again clears just its slot, without shifting
  fixed.click('pick-food',{slot:0,value:8});
  await fixed.click('save');
  assert.deepEqual([...fixed.writes[0].ingredients],[8]);
+});
+
+function metEditor(){
+ const f=inlineCard('25'),{modal,parts,events}=f;
+ modal.classList={toggle(){}};
+ const make=(value,metPart)=>({value,validity:{valid:true},dataset:{bdInput:'registeredOn',metPart},
+   closest:()=>modal,setAttribute(){},select(){this.selected=true},
+   setCustomValidity(message){this.validity.valid=!message},reportValidity(){this.reported=true;return this.validity.valid}});
+ const iso=parts['#bd-met-date']=make('2026-12-30');
+ const fields=Array.from(modal.innerHTML.matchAll(/data-met-part="(\w+)"\s+value="(\d*)"/g),m=>make(m[2],m[1]));
+ assert.deepEqual(fields.map(x=>x.dataset.metPart),['year','month','day']);
+ const query=modal.querySelector;
+ modal.querySelector=q=>q==='[data-bd-input]:invalid'?fields.find(x=>!x.validity.valid):query(q);
+ modal.querySelectorAll=q=>q==='[data-met-part]'?fields:[];
+ function edit(target,value){target.value=value;events.input({target})}
+ return {...f,fields,iso,edit};
+}
+
+test('a tap selects only the day and saves one-digit input without changing the month or year',async()=>{
+ const {fields,events,edit,iso,click,writes}=metEditor(),day=fields[2];
+ events.click({target:day});
+ assert.equal(day.selected,true);
+ assert.ok(!fields[0].selected&&!fields[1].selected);
+ edit(day,'6');
+ assert.equal(day.value,'6');
+ assert.equal(iso.value,'2026-12-06');
+ events.focusout({target:day});
+ assert.deepEqual(fields.map(x=>x.value),['2026','12','06']);
+ await click('save');
+ assert.equal(writes[0].registeredOn,'2026-12-06');
+});
+
+test('leaving an Add with a partially erased date still asks before dropping the draft',()=>{
+ const {fields,edit,c,writes}=metEditor();
+ c.SpeciesPicker={open(){assert.fail('must not leave before confirming')}};
+ edit(fields[2],'');
+ assert.equal(c.BoxDetail.busy(),true);
+ assert.equal(c.BoxDetail.back(),true);
+ assert.equal(c.dialog.sheet.role,'alertdialog');
+ c.dialog.sheet.close();
+ edit(fields[2],'30');
+ assert.equal(c.BoxDetail.busy(),false);
+ assert.deepEqual(writes,[]);
+});
+
+test('invalid date segments block Add, calendar and full date pastes resync all fields',async()=>{
+ const {fields,events,edit,iso,click,writes}=metEditor();
+ const [year,month,day]=fields;
+ edit(month,'2');
+ assert.equal(day.validity.valid,false);
+ await click('save');
+ assert.ok(day.reported);
+ assert.equal(writes.length,0);
+ edit(day,'29');
+ assert.equal(day.validity.valid,false);
+ edit(year,'2024');
+ assert.equal(iso.value,'2024-02-29');
+ edit(year,'');
+ assert.equal(year.validity.valid,false);
+ edit(iso,'2025-11-10');
+ assert.deepEqual(fields.map(x=>x.value),['2025','11','10']);
+ assert.ok(fields.every(x=>x.validity.valid));
+ edit(iso,'');
+ assert.deepEqual(fields.map(x=>x.value),['','','']);
+ let prevented=false;
+ events.paste({target:day,clipboardData:{getData:()=>'20261219'},preventDefault(){prevented=true}});
+ assert.ok(prevented);
+ assert.deepEqual(fields.map(x=>x.value),['2026','12','19']);
+ await click('save');
+ assert.equal(writes[0].registeredOn,'2026-12-19');
 });
 
 test('Date Met supports the phone keypad and rejects calendar rollover',async()=>{
@@ -981,7 +1064,7 @@ test('Candy and Level share one editor area, preserve edits and submit the inven
  assert.match(footer.outerHTML,/3 处未保存/);
  assert.equal(writes.length,0);
  click('review');
- assert.match(modal.review,/601[^]*友好等级/);
+ assert.match(modal.review,/601[^]*友情等级/);
  click('undo',{index:1});
  assert.match(modal.innerHTML,/data-bd-input="candy"[^>]*value="601"/);
  assert.match(modal.innerHTML,/2 处未保存/);
@@ -1018,10 +1101,8 @@ test('a species alone is enough to add, including uncertain first ingredient slo
    assert.equal(writes[0].skillLevelUnknown,undefined);
    assert.equal(writes[0].nature,'Unknown');
    assert.equal(writes[0].registeredOn,'2026-12-30');
-   assert.match(modal.innerHTML,/data-bd-index="1"/);
-   assert.doesNotMatch(modal.innerHTML,/bd-adding/);
-   assert.match(modal.innerHTML,/bd-level"><b>Lv\. 1/);
-   assert.match(modal.toast,/Added to Box/);
+   assert.equal(c.dialog.open,false);
+   assert.equal(modal.toast,undefined);
  }
 });
 
@@ -1186,18 +1267,119 @@ test('Back returns to the same picker without a write, only after confirming a d
  assert.equal(returns.length,2);
 });
 
-test('Add uses one Candy count and each form’s own Friendship, then a saved card returns to Box',async()=>{
+function swipeAdd(){
+ const f=startAddition('25',true),{c,click}=f,returns=[];
+ const selection={query:'Pika',filters:['Berries'],top:146,id:'25'};
+ c.SpeciesPicker={open(pick,state){returns.push(state)}};
+ c.BoxDetail.add('25',selection);
+ click('shiny');
+ const begin=(x=280,layer=c.dialog)=>{
+   const target={closest:q=>q==='dialog'?layer:null};
+   c.handlers.touchstart({target,touches:[{clientX:x,clientY:240}],timeStamp:100});
+ };
+ const end=(x=90)=>c.handlers.touchend({touches:[],changedTouches:[{clientX:x,clientY:245}],timeStamp:330,
+   cancelable:true,preventDefault(){}});
+ return {...f,selection,returns,begin,end};
+}
+
+test('an interior Add swipe and native Back from the same gesture produce only one discard prompt in either order',()=>{
+ for(const nativeFirst of [true,false]){
+   const {c,selection,returns,begin,end,writes}=swipeAdd();
+   begin();
+   if(nativeFirst)c.history.back({timeStamp:310});
+   end();
+   if(!nativeFirst)c.history.back({timeStamp:400});
+   assert.equal(c.dialog.sheet?.role,'alertdialog');
+   assert.equal(c.history.state.dexCard,true);
+   assert.equal(returns.length,0);
+   c.dialog.sheet.chooseDiscard();
+   assert.equal(c.dialog.open,false);
+   assert.equal(c.history.backs,1);
+   assert.deepEqual(returns,[selection]);
+   assert.equal(writes.length,0);
+ }
+});
+
+test('keeping a dirty Add after a swipe permits another gesture and then a single Add',async()=>{
+ const {c,click,selection,returns,begin,end,writes,modal}=swipeAdd();
+ begin();end();
+ const prompt=c.dialog.sheet;
+ assert.equal(prompt.role,'alertdialog');
+ modal.querySelector=q=>q==='[data-bd-input]:invalid'?{reportValidity(){assert.fail('Keep editing must not validate the parent')}}:null;
+ click('return');
+ assert.equal(c.dialog.sheet,null);
+ modal.querySelector=()=>null;
+ prompt.chooseDiscard();
+ assert.equal(c.dialog.open,true);
+ begin(8);end(190);
+ assert.equal(c.dialog.sheet,null);
+ c.history.back({timeStamp:410});
+ assert.equal(c.dialog.sheet?.role,'alertdialog');
+ click('return');
+ await click('save');
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].shiny,true);
+ assert.deepEqual(returns,[selection]);
+ assert.equal(c.history.backs,1);
+});
+
+test('swiping inside an Add child never discards the parent and edge Back closes only the top layer',()=>{
+ const {c,click,returns,begin,end}=swipeAdd();
+ click('review');
+ const review=c.dialog.sheet;
+ begin(260,review);end();
+ assert.equal(c.dialog.sheet,review);
+ c.history.back();
+ assert.equal(c.dialog.sheet,null);
+ assert.equal(c.dialog.open,true);
+ assert.ok(c.BoxDetail.busy());
+ begin();end();
+ assert.equal(c.dialog.sheet?.role,'alertdialog');
+ begin(5,c.dialog.sheet);end(200);
+ c.history.back({timeStamp:450});
+ assert.equal(c.dialog.sheet,null);
+ assert.equal(c.dialog.open,true);
+ assert.equal(returns.length,0);
+});
+
+test('Add uses one Candy count and each form’s own Friendship, then returns to the original picker',async()=>{
  const {c,modal,click,writes}=startAddition('6',true);
  c.fmt=String;
  c.BoxStore.live.candy=[{family:['4','5','6'],count:409}];
  c.BoxStore.live.friendship={4:24,5:7,6:20};
- c.SpeciesPicker={open(){assert.fail('saved details must not reopen Add')}};
- c.BoxDetail.add('6',{query:'Char'});
- assert.match(modal.innerHTML,/Family Candy 409[^]*data-current="6"[^]*data-rank="silver"[^]*Charizard · Friendship Level" value="20"/);
+ const selection={query:'Char',filters:['Ingredients'],top:125,index:2,id:'6'};
+ const returns=[];
+ c.SpeciesPicker={open(pick,state){returns.push({pick,state,history:c.history.state})}};
+ c.BoxDetail.add('6',selection);
+ assert.match(modal.innerHTML,/Charmander Candy 409[^]*data-current="6"[^]*data-rank="silver"[^]*Charizard · Friendship Level" value="20"/);
  click('form',{id:'5'});
- assert.match(modal.innerHTML,/Family Candy 409[^]*data-current="5"[^]*Charmeleon · Friendship Level" value="7"/);
+ assert.match(modal.innerHTML,/Charmander Candy 409[^]*data-current="5"[^]*Charmeleon · Friendship Level" value="7"/);
  await click('save');
  assert.equal(writes.length,1);
- assert.equal(c.BoxDetail.back(),false);
- assert.match(modal.innerHTML,/class="bd-back">[^]*Box<\/button>/);
+ assert.equal(writes[0].id,'5');
+ assert.equal(c.dialog.open,false);
+ assert.equal(c.history.backs,0);
+ assert.deepEqual(returns,[{pick:c.BoxDetail.add,state:selection,history:c.history.state}]);
+ assert.equal(c.history.state.dexCard,true);
+});
+
+test('Add returns once after successful retry, keeping the draft and history while saving fails',async()=>{
+ const {c,click,writes,modal}=startAddition('25',true);
+ const selection={query:'Pika',filters:[],top:0,index:0,id:'25'},returns=[];
+ c.SpeciesPicker={open(pick,state){returns.push(state)}};
+ c.BoxDetail.add('25',selection);
+ click('shiny');
+ c.fail=true;
+ await click('save');
+ assert.equal(c.dialog.open,true);
+ assert.equal(c.history.backs,0);
+ assert.equal(modal.error,'Storage unavailable');
+ assert.equal(returns.length,0);
+ c.fail=false;
+ await Promise.all([click('save'),click('save')]);
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].shiny,true);
+ assert.equal(c.dialog.open,false);
+ assert.equal(c.history.backs,0);
+ assert.deepEqual(returns,[selection]);
 });

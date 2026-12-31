@@ -9,7 +9,7 @@ function fixture(){
  const sheet={addEventListener(){},open:false,showModal(){this.open=true},close(){this.open=false},
    querySelectorAll:()=>[],querySelector:sel=>sel==='.cx-sheet-body'?{scrollTop:0}:null};
  const c=vm.createContext({
-   state:{page:'teams'},uiText:{},lang:'en',Ratings:{isCompact:()=>false},addEventListener(){},
+   tools:{querySelector:()=>null},state:{page:'teams'},uiText:{},lang:'en',Ratings:{isCompact:()=>false},addEventListener(){},
    document:{getElementById:()=>sheet,addEventListener(k,f){if(k==='click')listeners.push(f);else actions[k]=f}},
    dialog:{close(){},querySelectorAll:()=>[],querySelector:key=>key==='.iv-adjustments [aria-invalid="true"]'?
      Object.values(fields).find(input=>input['aria-invalid']==='true'):nodes[key]??={}},
@@ -132,12 +132,39 @@ test('island and mode controls update estimates, localize labels and link the ex
  assert.match(c.html,/\+35%/);
  click('mode',3);
  assert.match(c.html,/Pot Capacity<\/span> 33/);
- assert.equal(c.uiText['Favorite Berries'],'偏好树果');
+ assert.equal(c.uiText['Favorite Berries'],'喜欢的树果');
  assert.equal(c.uiText['Cyan Beach'],'天青沙滩');
  const rows=c.IslandView.suggestions();
  assert.equal(rows.length,2);
  assert.deepEqual(Array.from(rows,r=>r.uses),[36,36]);
  assert.ok(rows.every(r=>box.pokemon[r.i].level===r.level));
+});
+
+test('recipe names use localized dish titles even where names differ between languages',()=>{
+ const {c}=fixture();
+ assert.equal(c.uiText['Curries/Stews'],'咖哩、浓汤');
+ assert.equal(c.uiText['Desserts/Drinks'],'点心、饮料');
+ assert.equal(c.uiText['“Dream Eater” Butter Curry'],'绝对睡眠奶油咖哩');
+ assert.equal(c.uiText['“Snow Cloak” Caesar Salad'],'拨雪凯撒沙拉');
+ assert.equal(c.uiText['“Lucky Chant” Apple Pie'],'祈愿苹果派');
+});
+
+test('expert areas use their game labels and bonus while retaining the matching artwork',()=>{
+ const {c,box,build,click,nodes}=fixture();
+ box.pokemon=[build(25)];
+ c.render();
+ click('area');
+ assert.match(c.panel,/>Area bonus</);
+ for(const [j,name,zh] of [[7,'Greengrass Isle (Expert)','萌绿之岛EX'],[8,'Cyan Beach (Expert)','天青沙滩EX']]){
+   assert.ok(c.panel.includes('>'+name+'<'));
+   assert.equal(c.uiText[name],zh);
+   click('choose',j);
+   assert.match(nodes['.iv-edit'].innerHTML,/>Expert bonus</);
+ }
+ click('apply');
+ assert.match(c.html,/Cyan Beach \(Expert\)/);
+ assert.ok(c.html.includes(c.COOKING_ART.backgrounds['Cyan Beach EX']));
+ assert.ok(c.html.includes(c.COOKING_ART.islands['Cyan Beach EX']));
 });
 
 test('one island sheet stages bonus, pot and random berries and commits only on Apply',()=>{

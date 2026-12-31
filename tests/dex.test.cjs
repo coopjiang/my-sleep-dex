@@ -23,7 +23,7 @@ function fixture(motion=true){
    matchMedia:()=>({matches:motion}),addEventListener(){},scrollTo(){}
  });
  c.window=c;
- for(const name of ['dex','yields','teams','zh','translate','box-zh','production','box-store','box-names','img/box-art','img/full-art','img/cooking-art','visuals','island-view','app']){
+ for(const name of ['dex','yields','teams','zh','translate','box-zh','production','box-store','box-names','img/box-art','img/full-art','img/cooking-art','visuals','island-view','page-toolbar','app']){
    if(name==='app')c.localize=()=>{};
    vm.runInContext(fs.readFileSync(require.resolve('../'+name+'.js'),'utf8'),c);
  }
@@ -239,8 +239,8 @@ test('National Dex sorting uses the displayed species and keeps Box order for al
  vm.runInContext(fs.readFileSync(require.resolve('../box.js'),'utf8'),c);
  visit('box');
  const order=()=>Array.from(result.innerHTML.matchAll(/data-box="detail" data-i="(\d+)"/g),m=>Number(m[1]));
- assert.match(tools.innerHTML,/value="dex"[^>]*>National Dex ↑/);
- assert.equal(vm.runInContext("lang='zh';tr('National Dex ↑')",c),'全国图鉴编号 ↑');
+ assert.match(tools.innerHTML,/value="dex"[^>]*>National Pokédex ↑/);
+ assert.equal(vm.runInContext("lang='zh';tr('National Pokédex ↑')",c),'全国图鉴编号 ↑');
  await change('bx-order','dex');
  assert.deepEqual(order(),[1,9,11,10,0,3,5,2,4,8,6,7]);
  project=true;
@@ -264,6 +264,6 @@ test('all Box Shiny portraits use the same complete catalog as the Pokédex',()=
    controls:()=>'',ratingCard:()=>'',isCompact:()=>false};
  vm.runInContext(fs.readFileSync(require.resolve('../box.js'),'utf8'),c);
  visit('box');
- const ids=Array.from(result.innerHTML.matchAll(/src="img\/full\/shiny\/([^"]+)\.png"/g),m=>m[1]);
+ const ids=Array.from(result.innerHTML.matchAll(/src="img\/full\/shiny\/([^"?]+)\.png(?:\?v=[a-f0-9]{12})?"/g),m=>m[1]);
  assert.deepEqual(ids,Array.from(c.DEX,([id])=>id));
 });

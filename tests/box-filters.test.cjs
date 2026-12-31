@@ -34,7 +34,7 @@ function fixture(lang='en',storage=new Map()){
    icon:()=>'',Visual:{skill:()=>'',item:()=>''},bookText:String
  });
  c.window=c;
- for(const name of ['dex','yields','production','img/box-art','dex-mew','dex-pickers','box-filters'])
+ for(const name of ['dex','yields','production','img/box-art','dex-mew','dex-pickers','box-widgets','box-filters'])
    vm.runInContext(fs.readFileSync(require.resolve('../'+name+'.js'),'utf8'),c);
  c.food=c.YIELDS;c.monName=id=>Object.fromEntries(c.DEX)[id];
  const helpers=[
@@ -51,11 +51,26 @@ function fixture(lang='en',storage=new Map()){
  const open=(tab='')=>c.BoxFilters.open({ui,filterRows,resetFilters,tab,apply:patch=>Object.assign(ui,patch)});
  const edit=()=>{
    if(sheet.open)sheet.close();
-   strip.outerHTML=c.BoxFilters.bar(ui);
+   strip.outerHTML=c.BoxFilters.bar(ui,filterRows);
    gestures.start('pr');
  };
  const action=(bq,widget)=>events.click({target:{closest:()=>({dataset:{bq},closest:()=>({dataset:{widget}})})}});
- const range=pr=>{c.BoxPrRange={open:({apply})=>apply(pr)};action('pr','pr')};
+ const range=pr=>{
+   c.BoxPrRange={open:({apply})=>apply(pr)};
+   c.BoxWidgets={...c.BoxWidgets,open:opts=>{
+     assert.equal(opts.setting.title,'Edit PR range');
+     opts.setting.open({value:opts.setting.value,apply:next=>opts.apply('2x1',[],next)});
+   }};
+   action('size','pr');
+ };
+ const resize=(id,shape,pins=[])=>{
+   c.BoxWidgets={...c.BoxWidgets,open:opts=>{
+     assert.equal(opts.id,id);
+     assert.ok(c.BoxWidgets.sizes(id).includes(shape));
+     opts.apply(shape,pins);
+   }};
+   action('size',id);
+ };
  const outside=()=>{
    const flags=[];
    events.clickCapture({target:{closest:()=>null},preventDefault(){flags.push('prevent')},stopImmediatePropagation(){flags.push('stop')}});
@@ -65,7 +80,7 @@ function fixture(lang='en',storage=new Map()){
  const shortcut=id=>Object.assign(ui,c.BoxFilters.change(ui,id));
  const press=(bf,value='')=>handlers.click({target:{closest:()=>({dataset:{bf,value:String(value)}})}});
  open();
- return {ui,open,edit,action,add,range,outside,background,strip,gestures,gallery,handlers,shortcut,press,head,body,sheet,helpers,events,c,filters:c.BoxFilters,count:k=>parseInt(counts[k].textContent),total:()=>parseInt(apply.textContent.match(/\d+/)[0]),update:c.BoxFilters.update};
+ return {ui,open,edit,action,add,range,resize,filterRows,outside,background,strip,gestures,gallery,handlers,shortcut,press,head,body,sheet,helpers,events,c,filters:c.BoxFilters,count:k=>parseInt(counts[k].textContent),total:()=>parseInt(apply.textContent.match(/\d+/)[0]),update:c.BoxFilters.update};
 }
 
 test('Box combines all 18 berry/type pairs and counts a helper once per ingredient',()=>{
@@ -91,6 +106,179 @@ test('Box combines all 18 berry/type pairs and counts a helper once per ingredie
 });
 
 const quickKey='my-sleep-dex.box.quick-filters';
+const optionsFor=(html,id)=>Array.from(html.matchAll(/data-v="([^"]+)" data-option="([^"]+)"/g))
+ .filter(([,key])=>key===id).map(([, ,value])=>value);
+
+test('Box squares fill the strip and the three default toolbar rows, including eight columns on iPhone 15 Pro Max',()=>{
+ const {c}=fixture();
+ for(const [width,expected] of [[278,5],[284,6],[332,7],[344,7],[379.99,7],[380,8],[384,8],[426,8],[655,13]]){
+   const {columns,gap,side}=c.BoxWidgets.geometry(width);
+   assert.equal(columns,expected);
+   assert.equal(gap,4);
+   assert.ok(side>=44&&side<54);
+   assert.ok(Math.abs(columns*side+(columns-1)*gap-width)<.001);
+   const spans=c.BoxWidgets.toolbarSpans(columns);
+   assert.equal(spans.specialty,columns);
+   assert.equal(spans.levels+spans.forms+spans.filter,columns);
+   assert.equal(spans.search+spans.sort+3,columns); // Add, View and More take one square each.
+   if(width===384){
+     assert.equal(side,44.5);
+     assert.deepEqual({...spans},{specialty:8,levels:4,forms:3,filter:1,search:2,sort:3});
+   }
+ }
+});
+
+test('resizing remeasures the open preview and the same strip without changing the saved controls',()=>{
+ const storage=new Map();
+ const {c,filters}=fixture('en',storage);
+ const style=()=>({getPropertyValue(k){return this[k]},setProperty(k,v){this[k]=v}});
+ const popup={style:style()},viewport={width:'384px'};
+ const panel={style:style(),querySelector:()=>viewport};
+ c.document.querySelector=()=>popup;
+ c.getComputedStyle=el=>el;
+ for(const width of [384,344,278,384]){
+   viewport.width=width+'px';
+   filters.measure(panel);
+   assert.equal(popup.style['--bq-side'],panel.style['--bq-side']);
+   assert.equal(popup.style['--bq-gap'],'4px');
+   assert.equal(+panel.style['--bq-columns'],c.BoxWidgets.geometry(width).columns);
+   assert.equal(parseFloat(popup.style['--bq-side']),c.BoxWidgets.geometry(width).side);
+ }
+ assert.equal(storage.size,0);
+});
+
+test('the unified toolbar migrates shortcut layouts once and remembers mixed order, sizes, removals and re-added controls',()=>{
+ const ids=['specialty','levels','forms','filter','search','add','sort','layout','more'];
+ const primary=Object.fromEntries(ids.map(id=>[id,{label:id,art:'',html:'<button>'+id+'</button>'}]));
+ const legacy={items:['berry','pr'],pr:{min:81,max:96},sizes:{berry:'2x1'},pins:{berry:['15','18']}};
+ const storage=new Map([[quickKey,JSON.stringify(legacy)]]);
+ const order=html=>Array.from(html.matchAll(/data-widget="([^"]+)"/g),m=>m[1]);
+ const load=lang=>{
+   const box=fixture(lang,storage);
+   box.strip.outerHTML=box.filters.bar(box.ui,box.filterRows,primary);
+   return box;
+ };
+ const before=load('en');
+ assert.deepEqual(order(before.strip.outerHTML),[...ids,...legacy.items]);
+ before.edit();
+ before.gestures.move(ids.length,1);
+ before.action('remove','filter');
+ before.resize('layout','2x1');
+ assert.deepEqual(JSON.parse(storage.get(quickKey)),legacy);
+ before.action('done');
+ const items=['specialty','berry','levels','forms','search','add','sort','layout','more','pr'];
+ assert.deepEqual(JSON.parse(storage.get(quickKey)),{...legacy,version:2,items,sizes:{berry:'2x1',layout:'2x1'}});
+ const next=load('zh');
+ assert.deepEqual(order(next.strip.outerHTML),items);
+ assert.deepEqual(optionsFor(next.strip.outerHTML,'berry'),legacy.pins.berry);
+ assert.match(next.strip.outerHTML,/data-widget="layout" data-size="2x1"/);
+ next.edit();
+ next.add('filter');
+ next.action('done');
+ assert.deepEqual(order(load('en').strip.outerHTML),[...items,'filter']);
+});
+
+test('widget sizes and pin order are staged with the layout, survive reload and reset with defaults',()=>{
+ const storage=new Map();
+ const {edit,action,resize,strip,gestures,ui}=fixture('en',storage);
+ const pins=['15','18','1','2'];
+ edit();resize('berry','2x2',pins);resize('pr','4x1');gestures.move(2,0);
+ assert.match(strip.outerHTML,/data-widget="berry" data-size="2x2"/);
+ assert.deepEqual(optionsFor(strip.outerHTML,'berry'),pins);
+ assert.equal(ui.berry.size,0);
+ assert.equal(storage.size,0);
+ action('cancel');
+ assert.match(strip.outerHTML,/data-widget="berry" data-size="1x1"/);
+ assert.equal(storage.size,0);
+ edit();resize('berry','2x2',pins);resize('pr','4x1');gestures.move(2,0);action('done');
+ const saved=storage.get(quickKey);
+ assert.deepEqual(JSON.parse(saved),{items:['berry','pr','bfs'],pr:{min:90,max:100},
+   sizes:{berry:'2x2',pr:'4x1'},pins:{berry:pins}});
+ const next=fixture('zh',storage);
+ const html=next.filters.bar(next.ui,next.filterRows);
+ assert.match(html,/data-widget="berry" data-size="2x2"[^]*data-widget="pr" data-size="4x1"/);
+ assert.deepEqual(optionsFor(html,'berry'),pins);
+ next.edit();next.resize('berry','2x1',['1','2']);next.action('cancel');
+ assert.equal(storage.get(quickKey),saved);
+ assert.deepEqual(optionsFor(next.strip.outerHTML,'berry'),pins);
+ next.edit();next.action('add');next.press('reset-quick');next.outside();
+ assert.deepEqual(JSON.parse(storage.get(quickKey)),{items:['pr','bfs','berry'],pr:{min:90,max:100}});
+});
+
+test('malformed preferences are sanitized and single-action controls have no resize handle',()=>{
+ const storage=new Map([[quickKey,JSON.stringify({
+   items:['shiny','swap','bfs','pr','berry'],
+   sizes:{shiny:'4x1',swap:'2x1',bfs:'2x2',pr:'bogus',berry:'4x1',ingredient:'2x2'},
+   pins:{pr:['18'],berry:['18','18','bad','999','15','1','2','3'],ingredient:['5']}
+ })]]);
+ const {edit,strip,action,c}=fixture('en',storage);
+ edit();
+ assert.equal(strip.outerHTML.match(/data-bq="size"/g).length,2);
+ for(const id of ['shiny','swap','bfs']){
+   assert.ok(strip.outerHTML.includes('data-widget="'+id+'" data-size="1x1"'));
+   assert.deepEqual([...c.BoxWidgets.sizes(id)],['1x1']);
+ }
+ assert.match(strip.outerHTML,/data-widget="pr" data-size="2x1"/);
+ assert.doesNotMatch(strip.outerHTML,/>Shiny<|>BFS<|>Swap<|>换技<|>异色</);
+ assert.match(strip.outerHTML,/aria-label="Shiny only"/);
+ assert.deepEqual(optionsFor(strip.outerHTML,'berry'),['18','15','1','2']);
+ action('done');
+ const saved=JSON.parse(storage.get(quickKey));
+ assert.deepEqual(saved.sizes,{berry:'4x1'});
+ assert.deepEqual(saved.pins,{berry:['18','15','1','2']});
+});
+
+test('pinned ingredients communicate selection without counts or changing the saved pins',()=>{
+ const storage=new Map([[quickKey,JSON.stringify({items:['ingredient'],sizes:{ingredient:'2x1'},
+   pins:{ingredient:['1','2','5','4']}})]]);
+ const {ui,c,filters,filterRows,open,press,head}=fixture('en',storage);
+ const render=()=>filters.bar(ui,filterRows);
+ const saved=storage.get(quickKey);
+ const before=render();
+ assert.deepEqual(optionsFor(before,'ingredient'),['1','2']);
+ assert.doesNotMatch(before,/data-bq-count/);
+ ui.ingredient.add('1');
+ assert.match(render(),/data-option="1" aria-pressed="true"/);
+ ui.ingredient.clear();
+ ui.berry.add('18');ui.ingredient.add('5');
+ const original=ui.ingredient;
+ Object.assign(ui,c.BoxWidgets.toggle('ingredient','2',ui));
+ assert.deepEqual([...original],['5']);
+ assert.deepEqual([...ui.ingredient],['5','2']);
+ const after=render();
+ assert.match(after,/data-option="2" aria-pressed="true"/);
+ assert.doesNotMatch(after,/data-bq-count|<small>/);
+ assert.match(after,/data-cx="pick-filter" data-v="ingredient"[^>]*is-set/);
+ open('ingredient');assert.match(head.innerHTML,/data-value="ingredient-2"/);
+ assert.match(head.innerHTML,/data-value="ingredient-5"/);press('cancel');
+ Object.assign(ui,c.BoxWidgets.toggle('ingredient','2',ui));
+ assert.deepEqual([...ui.ingredient],['5']);
+ assert.equal(storage.get(quickKey),saved);
+});
+
+test('expanded PR ranges preserve custom bounds alongside the active threshold and respect Unrated',()=>{
+ const storage=new Map([[quickKey,JSON.stringify({items:['pr','status'],pr:{min:80,max:95},
+   sizes:{pr:'4x1',status:'2x1'}})]]);
+ const {ui,filters,c,filterRows}=fixture('en',storage);
+ const toggle=(key,value)=>Object.assign(ui,c.BoxWidgets.toggle(key,value,ui));
+ const render=()=>filters.bar(ui,filterRows);
+ const html=render();
+ assert.deepEqual(optionsFor(html,'status'),['rated','missing']);
+ assert.equal(optionsFor(html,'pr').length,4);
+ assert.doesNotMatch(html,/data-bq-count/);
+ toggle('pr','80-95');assert.deepEqual([ui.min,ui.maxPR],[80,95]);
+ assert.match(render(),/data-option="80-95" aria-pressed="true"/);
+ assert.doesNotMatch(render(),/data-bq-count|<small>/);
+ toggle('pr','80-95');assert.deepEqual([ui.min,ui.maxPR],[0,null]);
+ ui.min=84;ui.maxPR=99;ui.swap=true;
+ const ranges=optionsFor(render(),'pr');
+ assert.equal(new Set(ranges).size,4);
+ assert.ok(ranges.includes('84-99')&&ranges.includes('80-95'));
+ toggle('status','missing');assert.deepEqual([ui.min,ui.maxPR,ui.swap,ui.status],[0,null,false,'missing']);
+ toggle('pr','80-95');assert.deepEqual([ui.min,ui.maxPR,ui.status],[80,95,'rated']);
+ toggle('status','rated');assert.equal(ui.status,'any');
+});
+
 test('scroll locking is scoped to editing and lets the popup scroll',()=>{
  const {edit,events,c,action}=fixture();
  edit();
@@ -204,7 +392,7 @@ test('a PR range is a staged preference, persisted with the layout but separate 
  shortcut('pr');open();assert.equal(total(),1);press('cancel');
  shortcut('pr');open();assert.equal(total(),3);press('cancel');
  const next=fixture('zh',storage);
- assert.match(next.filters.bar(next.ui),/携带食材/);
+ assert.match(next.filters.bar(next.ui),/食材栏位/);
  next.shortcut('pr');
  assert.deepEqual([next.ui.min,next.ui.maxPR],[80,95]);
  next.open();next.press('min',90);next.press('apply');
@@ -330,4 +518,140 @@ test('multi-selects match any within each group, intersect groups and never muta
  assert.equal(total(),3);
  press('clear');press('apply');
  assert.deepEqual([ui.berry.size,ui.ingredient.size,ui.skills.size],[0,0,0]);
+});
+
+test('expanded controls never show result counts or run extra Box queries',()=>{
+ const layout={items:['berry','ingredient','skills','target','status','pr'],
+   sizes:{berry:'4x1',ingredient:'2x2',skills:'4x2',target:'4x1',status:'2x1',pr:'2x1'},
+   pins:{berry:['18','15','1','2'],ingredient:['1','2','5','4'],skills:['2','8','1','5']}};
+ const {ui,c,filters,filterRows}=fixture('en',new Map([[quickKey,JSON.stringify(layout)]]));
+ const check=()=>{
+   let calls=0;
+   const html=filters.bar(ui,f=>{calls++;return filterRows(f)});
+   assert.doesNotMatch(html,/data-bq-count|<small>/);
+   assert.equal(calls,0);
+ };
+ check();
+ for(const [id,key] of [['berry','18'],['ingredient','2'],['skills','2'],['pr','90-100'],['target','total'],['status','rated']]){
+   Object.assign(ui,c.BoxWidgets.toggle(id,key,ui));
+   check();
+   Object.assign(ui,c.BoxWidgets.toggle(id,key,ui));
+   check();
+ }
+});
+
+test('Berry and Ingredient pins use only pictures, with the name on the button for assistive technology',()=>{
+ for(const lang of ['en','zh'])for(const size of ['2x1','4x1','2x2']){
+   const layout={items:['berry','ingredient'],sizes:{berry:size,ingredient:size},
+     pins:{berry:['18','15','1','2'],ingredient:['1','2','5','4']}};
+   const {ui,filters,filterRows}=fixture(lang,new Map([[quickKey,JSON.stringify(layout)]]));
+   ui.berry.add('18');
+   ui.ingredient.add('2');
+   const html=filters.bar(ui,filterRows);
+   for(const kind of ['berry','ingredient']){
+     const group=html.split('data-widget="'+kind+'"')[1].split('role="group"')[1].split('</div>')[0];
+     const buttons=[...group.matchAll(/<button ([^>]+)>(.*?)<\/button>/gs)];
+     assert.equal(buttons.length,size==='2x1'?3:5);
+     for(const [,attrs,body] of buttons){
+       assert.match(attrs,/aria-label="[^"]+"/);
+       assert.equal(body.replace(/<[^>]*>/g,'').trim(),'');
+       if(attrs.includes('data-option='))assert.match(body,/<img /);
+     }
+     assert.match(group,/aria-pressed="true"/);
+     assert.match(group,/data-cx="pick-filter"/);
+   }
+ }
+});
+
+test('corner dragging snaps to the available footprints and resists jitter at a boundary',()=>{
+ const {BoxWidgets:w}=fixture().c,grid=w.geometry(384);
+ const berry=w.resizePlan('berry','2x1',grid);
+ for(const [dx,dy,shape] of [
+   [0,0,'2x1'],[0,24,'2x1'],[0,36,'2x2'],[0,26,'2x2'],[0,0,'2x1'],
+   [80,0,'4x1'],[90,6,'4x1'],[0,0,'2x1'],[-48,0,'1x1'],[0,0,'2x1']
+ ])assert.equal(berry(dx,dy).shape,shape);
+ assert.equal(w.resizePlan('ingredient','1x1',grid)(0,65).shape,'2x2');
+ assert.equal(w.resizePlan('skills','2x1',grid)(0,58).shape,'4x2');
+ assert.equal(w.resizePlan('skills','4x2',grid)(-114,-56).shape,'1x1');
+ assert.equal(w.resizePlan('pr','2x1',grid)(0,86).shape,'4x1');
+ assert.equal(w.resizePlan('sort','2x1',grid)(50,0).shape,'auto');
+ assert.equal(w.resizePlan('sort','auto',grid)(-50,0).shape,'2x1');
+ assert.equal(w.resizePlan('specialty','auto',grid)(-110,0).shape,'5x1');
+ assert.equal(w.resizePlan('search','auto',grid)(-49,0).shape,'1x1');
+ assert.equal(w.resizePlan('search','auto',grid)(85,0).shape,'4x1');
+ assert.equal(w.resizePlan('layout','1x1',grid)(49,0).shape,'2x1');
+ assert.equal(w.resizePlan('forms','auto',grid)(-100,0).shape,'2x1');
+ for(const id of ['levels','bfs','filter','add','more','unknown'])
+   assert.equal(w.resizePlan(id,w.size({},id),grid),undefined);
+});
+
+test('all draggable sizes are reachable, with stable Auto aliases across phone and desktop grids',()=>{
+ const {BoxWidgets:w}=fixture().c;
+ for(const width of [264,315,345,384,430,590,1024]){
+   const grid=w.geometry(width);
+   for(const id of ['search','sort','forms','specialty','pr','status','target','berry','ingredient','skills','layout']){
+     const sizes=w.sizes(id);
+     const footprint=shape=>shape==='auto'?w.toolbarSpans(grid.columns)[id]+'x1':shape;
+     for(const start of sizes){
+       const fn=w.resizePlan(id,start,grid),seen=new Set();
+       for(const dy of [-110,0,110]){
+         for(let dx=-260;dx<=260;dx+=10){
+           const {shape}=fn(dx,dy);
+           assert.ok(sizes.includes(shape));
+           seen.add(footprint(shape));
+         }
+       }
+       assert.equal(fn(0,0).shape,start);
+       assert.deepEqual(seen,new Set(sizes.map(footprint)),[width,id,start].join(' '));
+     }
+   }
+ }
+});
+
+test('resizing a pinned control previews locally, rolls back interruptions and saves only on Done',()=>{
+ const original=JSON.stringify({items:['berry','pr'],sizes:{berry:'2x1'},pins:{berry:['18','15']}});
+ const storage=new Map([[quickKey,original]]);
+ const {c,edit,strip,gestures,action,ui}=fixture('en',storage);
+ c.getComputedStyle=()=>({gridAutoRows:'44.5px',columnGap:'4px',gridTemplateColumns:'44px '.repeat(8).trim()});
+ c.BoxFilterReorder.animate=(_,change)=>change();
+ const list={scrollTop:0,getBoundingClientRect:()=>({top:0,bottom:320})};
+ function setup(){
+   edit();
+   const face={},button={setAttribute(k,v){this[k]=v}};
+   const tile={isConnected:true,parentElement:list,dataset:{size:'2x1',widget:'berry'},
+     getBoundingClientRect:()=>({top:30,bottom:120}),querySelector:s=>s==='.bq-face'?face:button};
+   return {tile,face,button,drag:()=>gestures.beginResize(tile)};
+ }
+ const a=setup();
+ const first=a.drag();
+ first.preview(0,59);
+ assert.equal(a.tile.dataset.resizing,'2 × 2');
+ assert.equal(a.tile.dataset.size,'2x2');
+ const pins=optionsFor(a.face.innerHTML,'berry');
+ assert.equal(pins.length,4);
+ assert.deepEqual(pins.slice(0,2),['18','15']);
+ first.finish(false);
+ assert.equal(a.tile.dataset.size,'2x1');
+ assert.equal(a.tile.dataset.resizing,undefined);
+ assert.deepEqual(optionsFor(a.face.innerHTML,'berry'),['18','15']);
+ const second=a.drag();
+ second.preview(-60,0);
+ second.finish(true);
+ assert.equal(a.tile.dataset.size,'1x1');
+ assert.match(a.button['aria-label'],/1 × 1/);
+ action('cancel');
+ assert.equal(storage.get(quickKey),original);
+ assert.match(strip.outerHTML,/data-widget="berry" data-size="2x1"/);
+ const b=setup(),third=b.drag();
+ third.preview(122,0);
+ third.finish(true);
+ assert.equal(storage.get(quickKey),original);
+ assert.equal(ui.berry.size,0);
+ action('done');
+ const saved=JSON.parse(storage.get(quickKey));
+ assert.deepEqual(saved.sizes,{berry:'4x1'});
+ assert.deepEqual(saved.pins.berry,pins);
+ assert.deepEqual(saved.items,['berry','pr']);
+ const reopened=fixture('en',storage);
+ assert.deepEqual(optionsFor(reopened.filters.bar(reopened.ui,reopened.filterRows),'berry'),pins);
 });

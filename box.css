@@ -5,8 +5,8 @@ nav {gap:clamp(12px,1.48vw,22px)}
 #tools:has([data-box]) .seg button {padding-inline:12px}
 [data-page=box] #tools,[data-page=ingredients] #tools:has([data-box]) {justify-content:flex-start}
 [data-page=box] #tools .primary {margin-left:auto}
-#tools [id^=bx-],.bxform :is(select,.ds-trigger),.bxform input,.bag-grid input,#bx-json {font:inherit;font-size:.92rem;font-weight:700;color:var(--ink);border:1px solid #d6dfec;border-radius:12px;background:#fff;padding:8px 10px;height:44px;min-width:0}
-#tools [id^=bx-]{padding-inline:10px 22px;appearance:none;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23546178' stroke-width='1.75' fill='none'/%3E%3C/svg%3E") no-repeat right 5px center/16px}
+#tools:has(#bx-berry) [id^=bx-],.bxform :is(select,.ds-trigger),.bxform input,.bag-grid input,#bx-json {font:inherit;font-size:.92rem;font-weight:700;color:var(--ink);border:1px solid #d6dfec;border-radius:12px;background:#fff;padding:8px 10px;height:44px;min-width:0}
+#tools:has(#bx-berry) [id^=bx-]{padding-inline:10px 22px;appearance:none;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23546178' stroke-width='1.75' fill='none'/%3E%3C/svg%3E") no-repeat right 5px center/16px}
 .btn.primary,.btn.primary:hover {background:#31579a;color:white;border:1px solid #31579a}
 .btn.primary:hover {background:#254483}
 .btn.danger,.textBtn.danger {color:#ae4040}
@@ -115,7 +115,7 @@ nav {gap:clamp(12px,1.48vw,22px)}
  .box-caption {font-size:.81rem}
  .bag-grid {grid-template-columns:minmax(0,1fr)}
  [data-page=training] #tools .seg {width:100%;flex-wrap:wrap}
- #tools [id^=bx-] {font-size:.83rem;max-width:46%;height:41px}
+ #tools:has(#bx-berry) [id^=bx-] {font-size:.83rem;max-width:46%;height:41px}
 }
 @media(max-width:620px){
  .box-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -138,7 +138,7 @@ nav {gap:clamp(12px,1.48vw,22px)}
  [data-page=box] #tools:has([data-box]) .primary span {font-size:.78rem}
  [data-page=box] #tools:has([data-box]) .btn:not(.primary) {height:42px}
  [data-page=box] #tools {gap:7px}
- [data-page=box] #tools [id^=bx-] {width:30%;padding-left:7px}
+ [data-page=box] #tools:has(#bx-berry) [id^=bx-] {width:30%;padding-left:7px}
  [data-page=box] #tools:not(:has(#bx-order)) .primary {order:1;flex:auto}
  [data-page=ingredients] #tools:has([data-box]) .seg {width:100%;font-size:.78rem}
  [data-page=ingredients] #tools:has([data-box]) .seg button {padding-inline:3px}
@@ -181,7 +181,7 @@ img.main {background:#6485bf;border-radius:50%;padding:3px}
  [data-page=box] #tools:has(#bx-berry) {display:grid;grid-template-columns:minmax(0,1fr) auto auto}
  [data-page=box] #tools:has(#bx-berry) .seg {width:100%}
  [data-page=box] #tools:has(#bx-berry) .search {width:100%}
- [data-page=box] #tools [id^=bx-] {max-width:none;width:100%}
+ [data-page=box] #tools:has(#bx-berry) [id^=bx-] {max-width:none;width:100%}
  [data-page=box] #tools:has(#bx-berry) .btn {justify-self:stretch}
  [data-page=box] #lead {font-size:.85rem}
 }
@@ -198,21 +198,13 @@ img.main {background:#6485bf;border-radius:50%;padding:3px}
 @media(max-width:365px){
  .talents {gap:4px}
  .talents img {width:19px;height:19px}
- [data-page=box] #tools [id^=bx-] {width:29%;font-size:.78rem;padding-right:16px}
+ [data-page=box] #tools:has(#bx-berry) [id^=bx-] {width:29%;font-size:.78rem;padding-right:16px}
  [data-page=box] #tools:has([data-box]) .seg {font-size:.76rem}
  [data-page=box] #tools:has([data-box]) .btn.primary span {font-size:.72rem}
  .eats img.item {width:20px;height:20px}
  .eats em {margin:0 1px}
 }
 
-/* Keep the level, search and favorite controls together on narrow screens. */
-[data-page=ingredients] #tools:has(#bx-min){display:grid;grid-template-columns:auto minmax(0,1fr) auto}
-[data-page=ingredients] #tools:has(#bx-min) :is(.search,#bx-min-trigger){width:100%;min-width:0;max-width:none}
-[data-page=ingredients] #tools:has(#bx-min) input{min-width:0}
-@media(max-width:375px){
- [data-page=ingredients] #tools:has(#bx-min){gap:5px}
- [data-page=ingredients] #tools:has(#bx-min) .starred{font-size:0;gap:0;width:42px;padding:0;justify-content:center}
-}
 /* The overview compares ingredients, the detail compares individual helpers. */
 .bx-ranks,.bx-places{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .bx-ranks .panel{position:relative;border-radius:16px}

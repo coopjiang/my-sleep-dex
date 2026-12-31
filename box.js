@@ -3,12 +3,12 @@ window.Box=(()=>{
 const store=BoxStore, art=BOX_ART, skills=Production.skills;
 const get=()=>store.live, list=()=>get().pokemon;
 let tab='all', friendFilter='all', order=null, filter=0, minimum=0, pending=null;
-const boxSorts={level:'Level ↓',dex:'National Dex ↑',name:'A–Z',order:'Box order',strength:'Strength ↓',yield:'Daily yield ↓'};
+const boxSorts={level:'Level ↓',dex:'National Pokédex ↑',name:'A–Z',order:'Box order',strength:'Strength ↓',yield:'Daily yield ↓'};
 function boxOrder(){
   if(order&&(Object.hasOwn(boxSorts,order)||Object.hasOwn(Ratings.sorts(),order)))return order;
   return Ratings.preview()&&list().some(p=>Ratings.entry(p).record)?'pr':'level';
 }
-const tabsBox={all:'All',shiny:'Shiny',candy:'Candy & Friendship Level',bag:'Bag'};
+const tabsBox={all:'All',shiny:'Shiny',candy:'Candy & Friendship Level',bag:'Ingredients Pocket'};
 const palette=['#b6b8a8','#f49b6d','#70b3e4','#f1c549','#82be70','#6dcfd3','#e38a74','#be89cc','#ddb36c','#a5a1ee','#f589ad','#aec55b','#c4ab71','#9684c8','#8091e0','#a39b99','#9bbac1','#e59ac8'];
 const unlocks=[10,25,50,70,80], steps=[1,30,60];
 const special='Only the supplied slots are shown. Missing slot positions are unknown.';
@@ -46,24 +46,24 @@ function boxToolbar(){
   const have=list().length>0;
   if(state.page==='box'){
     if(location.hash==='#box/ratings')history.replaceState(null,'','#box');
-    window.BoxSyncUI?.mount(tools);
     if(window.BoxUI)return BoxUI.toolbar(tab);
     const inBox=tab==='all'||tab==='shiny';
     tools.innerHTML=group(tabsBox,tab,'tab')+search(inBox?'Pokémon, skill, nature or ingredient':tab==='bag'?'Search ingredients':'Search Pokémon')+
       (inBox?select('bx-berry','Berry',{0:'All Berries',...art.berry},filter)+select('bx-order','Sort',{...Ratings.sorts(),...boxSorts},boxOrder()):'')+
       (inBox?button('add','Add','plus'):'')+button('io','Import / Export','upload','btn primary');
-    $('#lead').innerHTML=have?`${list().length} Pokémon · ${new Set(list().map(p=>p.id)).size} <span>forms</span> · ${list().filter(p=>p.shiny).length} Shiny`:'Browse your Pokémon, their skills and daily production.';
+    $('#lead').innerHTML=have?`${list().length} Pokémon · ${new Set(list().map(p=>Visual.dexNumber(p.id))).size} <span>species</span> · ${list().filter(p=>p.shiny).length} Shiny`:'Browse your Pokémon, their skills and daily production.';
   }
   if(state.page==='ingredients'&&have){
-    tools.innerHTML=select('bx-min','Minimum level',{0:'Current',30:'Min Lv. 30',50:'Min Lv. 50',60:'Min Lv. 60',70:'Min Lv. 70'},minimum)+
-      search('Search')+`<button class="btn starred" aria-label="Saved" data-action="favorites" aria-pressed="${state.fav}">${icon('star')} Saved</button>`;
+    const level=select('bx-min','Minimum level',{0:'Current',30:'Min Lv. 30',50:'Min Lv. 50',60:'Min Lv. 60',70:'Min Lv. 70'},minimum);
+    const favorites=PageToolbar.favorite('favorites',state.fav,'Saved');
+    PageToolbar.mount(PageToolbar.lookup('Search',`<div class="cx-picker">${level}${icon('down',16)}</div>`+favorites));
   }
   if(state.page==='box'||isRanking()&&state.page==='ingredients')$('.about').innerHTML=icon('cal',18)+`<span>${have?get().date:'Local'}</span>`+icon('info',17);
 }
 function searchable(p,original){
   // A Mint changes the effective nature for a rating, not the nature in the Box.
   const mint=p.mint?'Neutralizing Mint '+uiText['Neutralizing Mint']:'';
-  return [names[p.id],p.id,p.nature,original.nature,mint,art.berry[p.berry],art.type[p.type],skillsName(p.mainSkill),
+  return [names[p.id],window.BoxNames?.searchAlias?.(p.id),p.id,p.nature,original.nature,mint,art.berry[p.berry],art.type[p.type],skillsName(p.mainSkill),
     ...p.ingredients.map(f=>food[f-1].name),...p.subSkills.map(s=>art.subSkill[s])].join(' ');
 }
 function card({p,i,item}){
@@ -112,7 +112,7 @@ function view(){
 }
 function inventory(){
  const quantities=Object.values(get().inventory);
- return `<div class="box-caption"><span><span>Ingredient Inventory</span> · <span id="stock-count">${quantities.length}</span> / ${food.length}</span><strong>Σ ${quantities.length?fmt(quantities.reduce((s,x)=>s+x,0)):'—'}</strong></div>`+note('Stock is optional. An empty field means unknown. Team simulations keep zero starting ingredients.')+
+ return `<div class="box-caption"><span><span>Ingredients Pocket</span> · <span id="stock-count">${quantities.length}</span> / ${food.length}</span><strong>Σ ${quantities.length?fmt(quantities.reduce((s,x)=>s+x,0)):'—'}</strong></div>`+note('Stock is optional. An empty field means unknown. Team simulations keep zero starting ingredients.')+
  `<form id="bag-form"><div class="bag-grid">${food.map(f=>`<label ${!matches(f.name)?'hidden':''}>${ing(f.id)}<b>${f.name}</b>${Visual.meter(get().inventory[f.id]||0,Math.max(1,...quantities),'mint-measure')}<input type="number" min="0" max="1000000" inputmode="numeric" placeholder="—" name="${f.id}" value="${get().inventory[f.id]??''}"></label>`).join('')}</div><div class="form-actions">${button('save-bag','Save changes','check','btn primary')}</div></form>`;
 }
 const helperName=id=>lang==='zh'&&window.BoxNames?.mon(id)||monName(id);
@@ -136,7 +136,7 @@ function records(i,secondary=false){
  const p=list()[i], e=Production.estimate(p), st=p.stats;
  const panel=!secondary&&window.BoxUI?.ratingDetail?.(i);
  const history=ratingHistory(i);
- const vals=[['Ingredient Rate',st&&st.ingredientRate!=null?st.ingredientRate+'%':null],['Main Skill Rate',st&&st.skillRate!=null?st.skillRate+'%':null],['Strength',st?.strength?.toLocaleString('en-US')],['Berries',st?.berries],['Berry Strength',st?.berryStrength],['Ingredient Strength',st?.ingredientStrength],['Main Skill Triggers',st?.triggers],['Frequency',st?.frequency],['Helps',st?.helps],['Carry Limit',st?.carry]];
+ const vals=[['Ingredient Finding',st&&st.ingredientRate!=null?st.ingredientRate+'%':null],['Main Skill Chance',st&&st.skillRate!=null?st.skillRate+'%':null],['Strength',st?.strength?.toLocaleString('en-US')],['Berries',st?.berries],['Berry Strength',st?.berryStrength],['Ingredient Strength',st?.ingredientStrength],['Main Skill Triggers',st?.triggers],['Frequency',st?.frequency],['Helps',st?.helps],['Carry Limit',st?.carry]];
  const top=secondary?`<div class="bd-return">${button('back','Back','','textBtn',i)}</div>`:
  `${Visual.stage(p.id,p.shiny,false)}<div class="profileline"><strong>Lv. ${p.level}</strong>${button('edit','Edit','','textBtn',i)}</div>
  <div data-rating-summary="${i}">${panel||''}</div>${window.BoxUI?.projectionDetail?.(i)||''}`;
@@ -210,7 +210,7 @@ function score(r,peak){
 function ranking(){
  const {groups,count}=ingredientRanks('live',minimum);
  const peak=Math.max(1,...groups.map(g=>g.rows[0]?.value||0));
- const visible=groups.filter(f=>(!state.fav||memory.stars.includes('f'+f.id))&&matches(f.name,ingredientName(f.id),...f.rows.flatMap(r=>[names[r.p.id],window.BoxNames?.mon(r.p.id)||''])));
+ const visible=groups.filter(f=>(!state.fav||memory.stars.includes('f'+f.id))&&matches(f.name,ingredientName(f.id),...f.rows.flatMap(r=>[names[r.p.id],window.BoxNames?.mon(r.p.id)||'',window.BoxNames?.searchAlias?.(r.p.id)])));
  return `<div class="box-caption"><span>${count} / ${list().length} <span>Pokémon</span> · <span>Per day</span></span>${button('csv','Export CSV','download','textBtn')}</div>
  ${!visible.length?blank('No matching ingredients'):`<div class="bx-ranks">${visible.map(f=>`<div class="panel">
    <button type="button" class="bx-leader" ${action('rank',f.id)} aria-haspopup="dialog">
@@ -354,7 +354,7 @@ function previewHelper(index,draft){
 // Family inventory is shared across helpers. Keep it outside the rated build
 // and stage it before the first async step so a retry cannot save half an edit.
 function stageFamily(id,{row,count,friendship}){
- const invalid=()=>saveMessage('请核对家族糖果数量和友好等级。','Check the family Candy count and Friendship Levels.');
+ const invalid=()=>saveMessage('请核对宝可梦的糖果数量和友情等级。','Check the Candy count and Friendship Levels.');
  if(!row.family.includes(id)||count===undefined||!friendship||typeof friendship!=='object'||Array.isArray(friendship))throw invalid();
  const levels={...get().friendship};
  for(const [key,value] of Object.entries(friendship)){
@@ -381,7 +381,7 @@ async function saveDetail(index,original,draft,onProgress=()=>{},familyEdit){
    const previous=list(),adding=index===-1;
    const stale=()=>previous!==list()||(!adding&&list()[index]!==original)||!store.current||
      (familyEdit!==undefined&&!get().candy.includes(familyEdit?.row)&&!store.candyRows().includes(familyEdit?.row));
-   const conflict=()=>saveMessage('Box 已在别处更新，请重新打开后再试。','Box changed elsewhere. Reopen it before updating.');
+   const conflict=()=>saveMessage('宝可梦盒已在别处更新，请重新打开后再试。','Box changed elsewhere. Reopen it before updating.');
    if(stale())throw conflict();
    let next;
    try{next=stageHelper(original,draft)}
@@ -428,7 +428,7 @@ async function saveDetail(index,original,draft,onProgress=()=>{},familyEdit){
    const pokemon=previous.slice(),i=adding?pokemon.length:index;
    pokemon[i]=next;
    try{store.replace({...get(),...familyPatch,date:store.today(),pokemon})}
-   catch{throw saveMessage('保存失败。请检查浏览器存储空间，或查看其他页面是否已修改 Box。','Could not save. Check browser storage or changes made in another tab.')}
+   catch{throw saveMessage('保存失败。请检查浏览器存储空间，或查看其他页面是否已修改宝可梦盒。','Could not save. Check browser storage or changes made in another tab.')}
    list().forEach((current,j)=>BoxRanks.reuse(j===i&&rate?next:previous[j],current));
    onProgress({stage:'refresh',done:++done,total});
    applied();
@@ -521,14 +521,14 @@ function transfer(){
  <a href="tools/box-export/README.md" target="_blank">RaenonX · JSON</a> · <a href="tools/box-export.zip" download>Box Export (.zip)</a></details>`,icon('box',32));
 }
 function review(entry){
- const labels={pokemon:'Pokémon Box',candy:'Candy',friendship:'Friendship Level',inventory:'Bag',cooking:'Cooking settings'};
+ const labels={pokemon:'Pokémon Box',candy:'Candy',friendship:'Friendship Level',inventory:'Ingredients Pocket',cooking:'Cooking settings'};
  const sections=entry.fields?.map(k=>tr(labels[k])).join(' · ');
  pending=entry.data;
  const rec=pending.pokemon.filter(p=>p.stats).length, estimate=store.rank(pending.pokemon,'local').count;
  show('Review import',`<p>${pending.date} · ${list().length} → ${pending.pokemon.length} Pokémon</p>
  ${sections?note(sections):''}<div class="bx-preview">${pending.pokemon.slice(0,6).map(p=>portrait(p,56)).join('')}</div>
  <div class="bx-metrics bg">${meta('RaenonX · Box',rec)}${meta('Local estimate',estimate)}${meta('Shiny',pending.pokemon.filter(p=>p.shiny).length)}
- ${meta('Candy families',pending.candy.length)}${meta('Friendship Level',Object.keys(pending.friendship).length)}${meta('Bag',Object.keys(pending.inventory).length)}</div>
+ ${meta('Kinds of Candy',pending.candy.length)}${meta('Friendship Level',Object.keys(pending.friendship).length)}${meta('Ingredients Pocket',Object.keys(pending.inventory).length)}</div>
  ${entry.preserved?.length?note('Sections missing from this backup keep their previous values.'):''}
  ${note(entry.partial?'Only the supplied tracker data will change. Your Pokémon Box is preserved.':'This will replace your current Box. Up to three previous versions are kept in this browser.')}
  ${syncing()?note('Saving this version also updates your other paired devices.'):manualSync()?note('This version will be shared with your other paired devices on the next sync.'):''}

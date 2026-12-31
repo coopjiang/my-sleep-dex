@@ -159,13 +159,19 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
 .bd-progress-fields label{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:4px;color:#415b80;font-size:12px}
 .bd-progress-fields input{width:100%}
 .bd-met label{display:block;cursor:text}
-.bd-met input[data-bd-input]{flex:1;width:100%;letter-spacing:-.04em;padding-inline:2px}
+.bd-date.bd-met>b{flex-shrink:1;min-width:5.8em}
+.bd-met .bd-met-parts{display:grid;align-items:center;grid-template-columns:minmax(50px,1.6fr) 8px minmax(31px,1fr) 8px minmax(31px,1fr);
+ flex:1;background:#f1f5fb;border-radius:10px;color:#253d62}
+.bd-met .bd-met-parts i{font-style:normal;text-align:center;color:#8b9db7;font-size:13px}
+.bd-met input[data-met-part]{width:100%;letter-spacing:-.035em;padding-inline:1px;caret-color:var(--pick-ink)}
+.bd-met input[data-met-part]::placeholder{font-size:12px;color:var(--bd-muted)}
+.bd-met input[data-met-part]::selection{color:var(--pick-ink);background:#ccdefb}
 .bd-met button{flex:none;width:36px;height:36px;border-radius:11px;background:#e7f8ef;display:grid;place-items:center}
 .bd-met button:is(:hover,[aria-expanded=true]){background:#cff3df}
 @media (prefers-reduced-motion:no-preference){
  .bd-detail{--bd-slide:260ms cubic-bezier(.22,.68,.18,1)}
  .bd-expander{transition:grid-template-rows var(--bd-slide)}
- .bd-clip{transition:opacity .14s ease-out,transform var(--bd-slide),visibility .14s}
+ .bd-expander>.bd-clip{transition:opacity .14s ease-out,transform var(--bd-slide),visibility .14s}
  .bd-expander:not([inert])>.bd-clip{transition-delay:55ms,0s,0s}
  .bd-editor{transition:opacity .15s ease-out 80ms,transform .19s ease-out 60ms,visibility 0s}
  .bd-editor[inert]{transition:opacity .1s ease-in,transform .14s ease-in,visibility 0s .11s}
@@ -192,6 +198,7 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
 .bd-date>span{display:flex;align-items:center;gap:7px;font-weight:840;font-size:15px;color:#3d4449}
 .bd-date svg{color:#169956}
 .bd-met>span,.bd-sleep>span{flex:1;min-width:0;gap:5px}
+.bd-date.bd-met>span{min-width:169px}
 .bd-sleep{margin-bottom:7px}
 .bd-sleep label{flex:1;min-width:0;display:flex;align-items:center;gap:4px;font-size:12px;color:#526884}
 .bd-sleep label:first-child{flex:1.46}

@@ -17,8 +17,7 @@ dialog.box-focus.bcp{
 .bcp .bf-grid small,.bcp .bf-skills small{font-weight:800;color:var(--bf-muted)}
 .bcp button.bf-zero[aria-pressed=false]{opacity:.55}
 .bcp .bf-berry button{min-height:49px;gap:7px}
-.bcp .bf-ingredient button{min-height:71px}
-.bcp .bf-ingredient button>span{font-size:12px}
+.bcp .bf-ingredient button{min-height:49px}
 .bcp :is(.bf-status,.bf-target) button[aria-pressed=true] small{color:inherit}
 .bcp .bf-target button{padding:6px;text-wrap:balance}
 .bcp-search{flex:none;padding:0 var(--bf-pad)}
@@ -31,12 +30,21 @@ dialog.box-focus.bcp{
 .bcp .bf-foot{gap:7px;padding:11px var(--bf-pad) 13px}
 .bcp .bf-foot button{min-height:44px;font-weight:850}
 .bcp .bf-foot button[data-pick=cancel]{flex:0 0 28%;background:#eef3fb;color:#42608e}
+/* Pin numbers follow the user's selection order, even in a filtered skill list. */
+.bcp-pins .bcp-selected{white-space:nowrap}
+.bcp-pins button:disabled{opacity:.48;cursor:default}
+.bcp-pins .bf-skills button{padding-right:11px}
+.bcp-pins .bf-skills button>span{margin-right:auto}
+.bcp-pins [data-pick=option][aria-pressed=true]::after{
+ content:attr(data-order);display:grid;place-items:center;flex:none;
+ width:19px;height:19px;border-radius:50%;box-shadow:0 0 0 1.5px white;
+ color:white;background:var(--bf-blue);font-size:12px;line-height:1;font-weight:850
+}
 @media(max-width:380px){
  .bcp .bf-grid{gap:5px}
  .bcp .bf-berry button,.bcp .bf-pair{gap:3px}
  .bcp .bf-pair img{width:21px;height:21px}
  .bcp .bf-berry small{font-size:12px}
- .bcp .bf-ingredient button>span{font-size:11.5px}
 }
 @media(max-height:460px){
  .bcp .bf-title{min-height:42px;padding-block:0}

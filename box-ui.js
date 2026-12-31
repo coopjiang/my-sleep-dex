@@ -35,9 +35,9 @@ const projecting=()=>ui.sort==='projection'&&!!window.BoxRanks;
 const isFood=k=>['food','ingA','ingB'].includes(k)||k.startsWith('food-');
 function outputLabel(key,short=false){
  const labels={
-   skill:short?t('发动次数','Skill Triggers'):t('主技能发动次数','Main Skill Triggers'),'fx-food':t('技能食材','Main Skill Ingredients'),'fx-berries':t('技能树果','Main Skill Berries'),
-   regular:short?t('总能量','Strength'):t('总能量（普通树果）','Total Strength (Regular)'),
-   favorite:short?t('偏好总能量','Fav. Strength'):t('总能量（偏好树果）','Total Strength (Favorite)'),
+   skill:short?t('发动次数','Main Skill Triggers'):t('主技能发动次数','Main Skill Triggers'),'fx-food':t('技能食材','Main Skill Ingredients'),'fx-berries':t('技能树果','Main Skill Berries'),
+   regular:short?t('总能量','Strength'):t('总能量（一般树果）','Total Strength (Regular)'),
+   favorite:short?t('喜欢的树果','Fav. Strength'):t('总能量（喜欢的树果）','Total Strength (Favorite)'),
    berry:t('树果能量','Berry Strength'),berryCount:t('树果数量','Berry Count'),
    food:t('食材总数','Ingredient Count'),ingA:t('食材 A','Ingredient A'),ingB:t('食材 B','Ingredient B')
  };
@@ -170,9 +170,9 @@ function modelNote(rows){
  const n=rows.filter(r=>r.deferred).length,partial=rows.filter(r=>(r.run||r.item.model)?.knownSlotsOnly).length,blank=rows.filter(r=>(r.run||r.item.model)?.neutral).length;
  const note=[t('每日预期','Daily estimate')];
  const metric=projecting()?ui.output:uniformSort()?ui.metric:'auto';
- if(metric!=='auto')note.push(isFood(metric)?t('自然技能等级','Natural Main Skill level'):t('满级主技能','Max Main Skill'));
- note.push(t('同种族 PR','Species PR')+' · '+metricText());
- if(rows.some(r=>(r.run||r.item.model)?.omitRibbon))note.push(t('进化不计缎带','Evolved without ribbons'));
+ if(metric!=='auto')note.push(isFood(metric)?t('自然主技能等级','Natural Main Skill level'):t('满级主技能','Max Main Skill'));
+ note.push(t('同种 PR','Species PR')+' · '+metricText());
+ if(rows.some(r=>(r.run||r.item.model)?.omitRibbon))note.push(t('进化不计睡饱饱奖章','Evolved without the Good-Night Ribbon'));
  if(n)note.push(t(`${n} 只未选进化分支，保留原形态`,`${n} kept in Box form pending branch choice`));
  if(partial)note.push(t(`${partial} 只仅计已录槽位`,`${partial} use recorded slots only`));
  if(blank)note.push(t(`${blank} 只性格按中性`,`${blank} use neutral nature`));
@@ -180,7 +180,7 @@ function modelNote(rows){
 }
 function assumptions(){
  return t('完全强化按最终进化形态和满级主技能预览。只升级当前对比等级已解锁的副技能，保留空槽和未解锁的技能，不重复同名同级技能。没有指定进化分支时保留原形态。预览不消耗种子，也不会修改盒中记录。','Fully Upgraded previews the final evolution with its Main Skill at MAX. Only unlocked Sub Skills are upgraded. Empty and locked slots stay in place, and the same tier cannot appear twice. Unresolved branches keep their Box form. This preview uses no seeds and never changes the saved Pokémon.')+
-   ' '+t('能量和技能产出按满级主技能评分，食材按自然主技能等级。进化后默认不计睡眠缎带。未记录进化次数时，持有上限按最大进化次数计算，自然成长按已记录的主技能等级扣除种子和副技能加成后推定。缺失性格按中性处理。','Strength and skill rankings use the maximum Main Skill level. Ingredient Count uses the natural Main Skill level. Evolution omits the Good-Night Ribbon by default. If evolution history is missing, maximum carry assumes full evolution depth, and natural growth is inferred from the recorded level minus seeds and Sub Skill bonuses. Unknown Natures are treated as neutral.');
+   ' '+t('能量和技能产出按满级主技能评分，食材按自然主技能等级。进化后默认不计睡饱饱奖章。未记录进化次数时，持有上限按最大进化次数计算，自然成长按已记录的主技能等级扣除种子和副技能加成后推定。缺失性格按中性处理。','Strength and skill rankings use the maximum Main Skill level. Ingredient Count uses the natural Main Skill level. Evolution omits the Good-Night Ribbon by default. If evolution history is missing, Carry Limit assumes full evolution depth, and natural growth is inferred from the recorded level minus seeds and Sub Skill bonuses. Unknown Natures are treated as neutral.');
 }
 function projectionDetail(i,context){
  const p=data()[i],r=context?context.run:modelRow(p,Production.specialty(p.id)).run;
@@ -188,8 +188,8 @@ function projectionDetail(i,context){
  const active=context?.key??selectedKey(p,Ratings.plan(p),r?.level);
  if(!r)return '';
  const stat=(key,v)=>`<div class="${key===active?'cx-best':''}">${outputIcon(key,18,r)}<span>${enc(outputLabel(key))}</span><b>${outputValue(key,v)}</b></div>`;
- const flags=[r.omitRibbon?t('模拟进化未计缎带','Simulated evolution omits ribbon'):'',deferred?t('未选分支，保留原形态','Pending branch · Box form'):'',r.knownSlotsOnly?t('仅用已记录槽位','Recorded slots only'):'',r.neutral?t('未填性格，按中性','Unknown nature · neutral'):'',r.assumedEvolution?t('进化次数按技能等级推定上限','Estimated evolution upper bound'):''].filter(Boolean);
- const ribbon=p.ribbon?`<p>${image('ribbon',p.ribbon)}${t('睡眠缎带','Good-Night Ribbon')} ${p.ribbon} · ${r.omitRibbon?t('本次模拟未计入','Excluded for this evolution'):t('持有上限 +','Carry +')+[0,1,3,6,8][p.ribbon]}</p>`:'';
+ const flags=[r.omitRibbon?t('模拟进化未计睡饱饱奖章','Simulated evolution omits the Good-Night Ribbon'):'',deferred?t('未选分支，保留原形态','Pending branch · Box form'):'',r.knownSlotsOnly?t('仅用已记录槽位','Recorded slots only'):'',r.neutral?t('未填性格，按中性','Unknown nature · neutral'):'',r.assumedEvolution?t('进化次数按技能等级推定上限','Estimated evolution upper bound'):''].filter(Boolean);
+ const ribbon=p.ribbon?`<p>${image('ribbon',p.ribbon)}${t('睡饱饱奖章','Good-Night Ribbon')} ${p.ribbon} · ${r.omitRibbon?t('本次模拟未计入','Excluded for this evolution'):t('持有上限 +','Carry Limit +')+[0,1,3,6,8][p.ribbon]}</p>`:'';
  const choice=r.id==='151'?`<p>${t('十项全能','Versatile')} Lv. ${r.skillLevel} → ${enc(t(DexPickers.skillAlias(String(r.effectSkill)),Production.skills[r.effectSkill]))} Lv. ${r.effectSkillLevel}</p>`:'';
  const foods=Object.entries(r.ingredients).filter(([,n])=>n>0).map(([id,n])=>stat('food-'+id,n)).join('');
  const effects=Object.entries(r.effects).map(([k,v])=>stat('fx-'+k,v)).join('');
@@ -197,7 +197,7 @@ function projectionDetail(i,context){
   <h3>${image('dex',r.id)}${enc(speciesName(r.id))} · Lv. ${r.level}<small>${t('每日预期','Per day')}</small></h3>
   <p>${Visual.skill(r.effectSkill,19)} ${enc(t(DexPickers.skillAlias(String(r.effectSkill)),Production.skills[r.effectSkill]))} · MAX Lv. ${r.effectSkillLevel}</p>${choice}${ribbon}
   <div class="cx-stat-grid">${['regular','favorite','berry','berryCount','skill'].map(k=>stat(k,r[k])).join('')}${effects}</div>
-  <p>${t('食材 · 自然技能等级','Ingredients · Natural Main Skill')} Lv. ${Math.min(r.naturalSkillLevel,r.effectSkillLevel)}</p>
+  <p>${t('食材 · 自然主技能等级','Ingredients · Natural Main Skill')} Lv. ${Math.min(r.naturalSkillLevel,r.effectSkillLevel)}</p>
   <div class="cx-stat-grid">${['food','ingA','ingB'].map(k=>stat(k,r[k])).join('')}${foods}</div>
   ${flags.length?`<p>${flags.join(' · ')}</p>`:''}
   <details><summary>${t('排名条件','Ranking settings')}</summary><p>${assumptions()}</p></details></section>`;
@@ -291,7 +291,7 @@ function cardRows(p,i){
 }
 // The translated index is only needed while a text search is active.
 function searchText({p,displayed,id,item,dex,origDex,berry,skill,record:r}){
- const text=[names[id],names[p.id],window.BoxNames?.mon(id),window.BoxNames?.mon(p.id),window.BoxNames?.nature(p.nature),window.DexPickers?.skillAlias(String(skill)),p.nature,item.row?.verifiedNature,p.mint?'Neutralizing Mint 薄荷':'',art.berry[berry],art.type[r?.type||p.type],Production.skills[skill],Production.skills[r?.mainSkill],Production.skills[p.mainSkill],...p.ingredients.flatMap(k=>[food[k-1]?.name,window.DexPickers?.foodLabel?.(k,'zh')]),...displayed.subSkills.flatMap(k=>[art.subSkill[k],window.BoxNames?.sub?.(k)]).filter(Boolean)];
+ const text=[names[id],names[p.id],window.BoxNames?.mon(id),window.BoxNames?.mon(p.id),window.BoxNames?.searchAlias?.(id),window.BoxNames?.searchAlias?.(p.id),window.BoxNames?.nature(p.nature),window.DexPickers?.skillAlias(String(skill)),p.nature,item.row?.verifiedNature,p.mint?'Neutralizing Mint 薄荷':'',art.berry[berry],art.type[r?.type||p.type],Production.skills[skill],Production.skills[r?.mainSkill],Production.skills[p.mainSkill],...p.ingredients.flatMap(k=>[food[k-1]?.name,window.DexPickers?.foodLabel?.(k,'zh')]),...displayed.subSkills.flatMap(k=>[art.subSkill[k],window.BoxNames?.sub?.(k)]).filter(Boolean)];
  return block([...text,...text.map(x=>tr(x)),dex,origDex,Number(dex),Number(origDex)].join(' '));
 }
 let subscribed=false;
@@ -320,27 +320,26 @@ const paths={
   sort:'M7 4v16m-4-4 4 4 4-4M17 20V4m-4 4 4-4 4 4',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   list:'M3 4h4v4H3zM3 16h4v4H3zM11 6h10M11 18h10',dots:'M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0m7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0m7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
   next:'M9 6l6 6-6 6',lock:'M6 10h12v10H6zM8 10V7a4 4 0 0 1 8 0v3m-4 4v2',
-  pencil:'M4 16 16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4',
   reset:'M3 10a9 9 0 1 1 1 7M3 4v6h6',bond:'M5 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6m13-12a4 4 0 1 0 0 8 4 4 0 1 0 0-8M7 15l8-7'
 };
 const glyph=(id,n=17)=>paths[id]?`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[id]}"/></svg>`:icon(id,n);
 const btn=(k,v,text,chosen,css='',desc='')=>`<button type="button" data-cx="${k}" data-v="${v}" class="${css}" ${chosen==null?'':'aria-pressed="'+chosen+'"'} ${desc?'aria-label="'+enc(desc)+'" title="'+enc(desc)+'"':''}>${text}</button>`;
 const specialty=()=>({any:t('全部专长','All specialties'),Berries:t('树果','Berries'),Skills:t('技能','Skills'),Ingredients:t('食材','Ingredients'),All:t('全部','All')});
-const targets=()=>({any:t('不限','Any'),total:t('树果 · 总能量','Berries · strength'),skill:t('技能 · 发动次数','Skills · Main Skill Triggers'),ingA:t('食材 A','Ingredient A'),ingB:t('食材 B','Ingredient B'),manual:t('手动选择','Manual')});
+const targets=()=>({any:t('不限','Any'),total:t('树果 · 总能量','Berries · Total Strength'),skill:t('技能 · 发动次数','Skills · Main Skill Triggers'),ingA:t('食材 A','Ingredient A'),ingB:t('食材 B','Ingredient B'),manual:t('手动选择','Manual')});
 const measures=()=>({auto:t('按专长','By specialty'),total:t('总能量','Total Strength'),berry:t('树果能量','Berry Strength'),
  ...(localEnabled()?{berryCount:t('树果数量','Berry Count')}:{}),skill:t('主技能发动次数','Main Skill Triggers'),
  ...(localEnabled()?{food:t('食材总数','Ingredient Count')}:{}),ingA:t('食材 A 数量','Ingredient A'),ingB:t('食材 B 数量','Ingredient B')});
 const sym={auto:'rank-master',total:'strength',berry:'berry',berryCount:'berry',skill:'skillproc',food:'ingredient',ingA:'ingredient',ingB:'ingredient'};
 const getSorts=()=>({
  projection:[outputLabel(ui.output),t('按每日产出排名','Rank by daily output'),-1],
- pr:[t('PR','PR'),t('同种族中的百分位','Percentile within the species'),-1],
+ pr:[t('PR','PR'),t('同种宝可梦中的百分位','Percentile within the species'),-1],
  value:[t('每日产出','Output'),t('按所选指标的每日产出','Daily result for the selected metric'),-1],
- ratio:[t('巅峰达成率','% of peak'),t('每日产出 ÷ 同种族最高产出','Daily output divided by the species peak'),-1],
- peak:[t('种族巅峰','Species peak'),t('同条件下同种族的最高产出','Best result for that species and scenario'),-1],
- gain:[t('偏好树果能量增益','Favorite Berry Strength Gain'),t('偏好树果与普通树果的总能量差','Favorite minus regular total strength'),-1],
- prgain:[t('偏好 PR 增益','Favorite Δ PR'),t('偏好树果 PR 减去普通树果 PR','Favorite PR minus regular PR'),-1],
+ ratio:[t('巅峰达成率','% of peak'),t('每日产出 ÷ 同种最高产出','Daily output divided by the species peak'),-1],
+ peak:[t('同种最高产出','Species peak'),t('同等条件下该种宝可梦的最高产出','Best result for that species and scenario'),-1],
+ gain:[t('喜欢的树果能量增益','Favorite Berry Strength Gain'),t('喜欢的树果与一般树果的总能量差','Favorite minus regular total strength'),-1],
+ prgain:[t('树果加成 Δ PR','Favorite Δ PR'),t('喜欢的树果 PR 减去一般树果 PR','Favorite PR minus regular PR'),-1],
  alt:[t('树果数量 S 增益','Berry Finding S Gain'),t('保留树果数量 S 与替换后的产出差','With Berry Finding S minus tested alternative'),-1],
- dex:[t('全国图鉴编号','National Dex'),t('按显示形态，地区与活动形态共用编号','Displayed species, including form variants'),1],
+ dex:[t('全国图鉴编号','National Pokédex'),t('按显示形态，地区与活动形态共用编号','Displayed species, including form variants'),1],
  name:[t('英文名称','Name'),t('按显示名称的英文字母顺序','Alphabetical by displayed name'),1],
  registered:[t('相遇的日子','Date Met'),t('未记录登记日期的宝可梦排在最后，保留原顺序。同一天按添加顺序排列。','Undated Pokémon stay in their original order at the end. Ties use the order added.'),-1],
  order:[t('原始顺序','Original order'),t('按导入时的顺序排列','Order in the original collection'),1],
@@ -433,24 +432,27 @@ function tokens(f=ui){
  return z;
 }
 const detailMode=()=>t('自定形态','Custom');
-function head(count){
- const n=data().length,s=data().filter(p=>p.shiny).length,filters=tokens();
- const narrowed=roster()&&(filters.length||ui.spec.size||state.q.trim()||count!==n);
- $('h1').textContent=t('宝可梦盒子','Pokémon Box');
- const parts=narrowed?[count+' / '+n+' '+t('只','Pokémon'),...filters]:
-   [n+' '+t('只','Pokémon'),new Set(data().map(p=>p.id)).size+' '+t('种形态','forms'),glyph('sparkle',14)+' '+s+' '+t('只异色','Shiny')];
- $('#lead').innerHTML=parts.map(s=>`<span>${s}</span>`).join('<i>·</i>');
+// The displayed National Dex number groups alternate sizes and costumes,
+// including in evolution previews. Raw helpers have no precomputed number.
+// The collapsed dock reuses this localized line rather than filtering again.
+function head(rows){
+ const n=rows.length,species=new Set(rows.map(r=>r.dex??Visual.dexNumber(r.id))).size;
+ const result=t(`${n} 只 · ${species} 种`,`${n} Pokémon · ${species} species`);
+ const shiny=rows.filter(r=>(r.p||r).shiny).length;
+ const filters=roster()?tokens():[];
+ const detail=filters.length?filters:[glyph('sparkle',14)+' '+shiny+' '+t('只异色','Shiny')];
+ $('h1').textContent=t('宝可梦盒','Pokémon Box');
+ $('#lead').innerHTML=`<span data-box-results>${result}</span>`+detail.map(s=>`<i>·</i><span class="cx-lead-extra">${s}</span>`).join('');
 }
 
-const specIcons={Berries:'berry',Skills:'mainSkill',Ingredients:'ingredient',All:'all3'};
-const candyTitle=()=>enc(t('糖果与友好等级','Candy & Friendship Level'));
+const candyTitle=()=>enc(t('糖果与友情等级','Candy & Friendship Level'));
 function tabsHTML(){
  if(!roster())return `<div class="cx-candy-nav"><button type="button" data-box="tab" data-i="all">${glyph('next',17)} Box</button>${Visual.item('candy',23)}<span>${candyTitle()}</span></div>`;
- const labels=specialty();
- return `<div class="cx-tabs" role="group" aria-label="${t('专长','Specialty')}">${btn('all','',t('不限','Any'),!ui.spec.size,'cx-spec',labels.any)}${Object.entries(specIcons).map(([key,src])=>{
-    const label=labels[key],active=ui.spec.has(key);
-    return btn('spec',key,`<img src="img/specialty/${src}.webp" width="23" height="23" alt=""><span>${label}</span>`,active,'cx-spec',(key==='All'?t('「全部」专长','All specialty'):label+t('专长',' specialty'))+(active?t('，再次点击取消',' · tap again to clear'):''));
- }).join('')}</div>`;
+ return PageToolbar.specialties((key,html,label)=>{
+   if(key==='any')return btn('all','',html,!ui.spec.size,'cx-spec',specialty().any);
+   const active=ui.spec.has(key);
+   return btn('spec',key,html,active,'cx-spec',(key==='All'?t('「全部」专长','All specialty'):label+t('专长',' specialty'))+(active?t('，再次点击取消',' · tap again to clear'):''));
+ });
 }
 const downMark=()=>glyph('next',14).replace('<svg ','<svg class="cx-down" ');
 const formText=mode=>mode==='base'?t('原形态','Box Form'):mode==='full'?t('最终进化','Fully Evolved'):
@@ -471,7 +473,7 @@ function sortTitle(){
 function formRail(mode){
  const options=['full','upgraded'].map(value=>{
    const label=formText(value);
-   return btn('form',value,`<span>${label}</span>`,mode===value,'',toggleLabel(label,mode===value));
+   return btn('form',value,`<span data-short="${value==='full'?t('进化','Evo'):t('强化','Max')}">${label}</span>`,mode===value,'',toggleLabel(label,mode===value));
  });
  return `<div class="cx-rail cx-form" role="group" aria-label="${t('进化与强化','Evolution and upgrades')}">${options.join('')}</div>`;
 }
@@ -485,29 +487,22 @@ function levelRail(draft){
  const levels=choices.map(x=>btn('level',x,x,level===x,'',toggleLabel('Lv. '+x,level===x))).join('');
  const title=t('快捷等级','Quick levels'),customize=t('自定义快捷等级','Customize quick levels');
  const rail=`class="cx-rail cx-level" role="group" aria-label="${t('对比等级','Compare level')}"`;
- if(teams)return `<div ${rail}>${btn('compare','',(levels?'Lv.':title)+downMark(),null,'cx-extra',customize)}${levels}</div>`;
  const hint=t('长按修改显示的等级','Touch and hold to customize quick levels');
  const caption=levels?`<span class="cx-level-unit" aria-hidden="true">${t('等级','Level')}</span>`:'';
  const content=levels||btn('custom-levels','',title,null,'cx-empty-levels',customize);
- const toggle=draft?`<button type="button" class="cx-level-edit" aria-haspopup="dialog" aria-label="${customize}" aria-expanded="${draft.open}">${glyph('pencil',14)}</button>`:'';
- const face=draft?`<span class="cx-level-face" inert aria-hidden="true">${content}</span>`:content;
- return `<div ${rail} data-bq-levels aria-keyshortcuts="F2 Shift+F10" title="${hint}">${caption}${face}${toggle}</div>`;
-}
-function comparisonControls(filters){
- const mode=activeMode();
- return `<div class="cx-compare-bar${mode==='mixed'?' cx-custom':''}">${levelRail()}${formRail(mode)}${filters}</div>`;
+ return `<div ${rail} data-bq-levels aria-keyshortcuts="F2 Shift+F10" title="${hint}">${caption}${content}</div>`;
 }
 function compactSortTitle(title){
  if(projecting())return ({
-   'fx-food':t('技能食材','Skill Ing.'),'fx-berries':t('技能树果','Skill Berries'),
-   'fx-heal':t('活力回复','Energy Rec.'),'fx-team':t('队友活力','Team Energy'),
-   'fx-self':t('自身活力','Self Energy'),'fx-tasty':t('大成功率','Tasty %'),
+   'fx-food':t('主技能食材','Ingredients'),'fx-berries':t('主技能树果','Berries'),
+   'fx-heal':t('活力回复量','Energy Recovery'),'fx-team':t('队友活力','Team Energy'),
+   'fx-self':t('自身活力','Self Energy'),'fx-tasty':t('漂亮成功几率','Extra Tasty Rate'),
    'fx-checks':t('技能判定','Skill Checks')
  })[ui.output]||outputLabel(ui.output,true);
  return ({
-   pr:'PR',gain:t('偏好增益','Fav. gain'),prgain:t('偏好 PR 增益','Fav. Δ PR'),alt:t('树果 S 增益','BFS gain'),
+   pr:'PR',gain:t('树果加成','Fav. gain'),prgain:t('树果加成 Δ PR','Fav. Δ PR'),alt:t('树果数量 S','Berry Finding S'),
    level:t('当前等级','Level'),order:t('原始顺序','Original'),dex:t('图鉴编号','Dex #'),
-   yield:t('导入食材','Imported Ing.'),strength:t('导入能量','Imported Strength')
+   yield:t('导入食材','Ingredients'),strength:t('导入能量','Imported Strength')
  })[ui.sort]||title;
 }
 function sortAndLayout(){
@@ -516,53 +511,38 @@ function sortAndLayout(){
  const choice=btn('sort','',`<small>${t('排序','Sort')}</small>${icon}<strong>${enc(title)}</strong>${compact===title?'':'<b>'+enc(compact)+'</b>'}`+downMark(),null,'cx-sort-choice',desc);
  const reverse=btn('reverse','',glyph(dir>0?'up':'down',19),null,'cx-reverse',dir>0?t('当前升序，切换到降序','Ascending, switch to descending'):t('当前降序，切换到升序','Descending, switch to ascending'));
  const layout=`<div class="cx-layout">${btn('layout','grid',glyph('grid',17),ui.layout==='grid','',t('卡片','Cards'))}${btn('layout','list',glyph('list',17),ui.layout==='list','',t('列表','List'))}</div>`;
- return `<div class="cx-sort-control">${choice}${reverse}</div>${layout}`;
+ return {sort:`<div class="cx-sort-control">${choice}${reverse}</div>`,layout};
 }
 function controls(tab){
  ui.tab=tab;
- configure();head(data().length);
- const tags=tokens(),n=tags.length+[ui.berry,ui.ingredient,ui.skills].reduce((count,set)=>count+Math.max(0,set.size-1),0);
- const placeholder=roster()?t('搜索名称或编号','Name or Dex #'):t('搜索宝可梦家族','Search families');
- const query=`<label class="cx-search">${icon('search',18)}<input id="query" type="search" placeholder="${placeholder}" aria-label="${roster()?t('搜索名称、图鉴号、性格、技能或食材','Search by name, Dex number, nature, skill or ingredient'):placeholder}" autocomplete="off">${roster()?`<span aria-hidden="true">${t('搜索','Search')}</span>`:''}</label>`;
- const search=roster()?`<div class="cx-box-search">${query}<button type="button" class="cx-search-cancel">${t('取消','Cancel')}</button></div>`:query;
+ configure();
+ if(!roster()||!data().length)head(data());
+ const tags=tokens();
+ const placeholder=roster()?t('搜索名称或编号','Name or Dex #'):t('搜索宝可梦','Search Pokémon');
+ const label=roster()?t('搜索名称、图鉴号、性格、技能或食材','Search by name, Dex number, nature, skill or ingredient'):placeholder;
  const addLabel=t('添加宝可梦','Add Pokémon');
  const add=`<button type="button" data-box="add" class="cx-add" aria-haspopup="dialog" aria-label="${addLabel}" title="${addLabel}">${icon('plus',21)}<span>${addLabel}</span></button>`;
- const filters=btn('filter','',glyph('filter',18)+t('筛选','Filter')+(n?'<span>'+n+'</span>':''),null,'cx-filter'+(n?' has-filters':''),[t('筛选','Filter'),...tags].join(' · '));
+ const filters=btn('filter','',glyph('filter',18)+'<b>'+t('筛选','Filter')+'</b>',null,'cx-filter'+(tags.length?' has-filters':''),[t('筛选','Filter'),...tags].join(' · '));
  const menu=btn('menu','',glyph('dots',21),null,'cx-icon',t('更多操作','More actions'));
- const shortcuts=roster()?window.BoxFilters?.bar?.(ui)??'':'';
- tools.innerHTML=`<div class="cx-top">${tabsHTML()}${roster()?comparisonControls(filters):''}<div class="cx-lookup">${search}${roster()?add+sortAndLayout()+menu:''}</div></div>${shortcuts}`;
- $('#query').value=state.q;
+ if(roster()&&window.BoxFilters){
+   const {sort,layout}=sortAndLayout();
+   const widget=(label,art,html)=>({label,art,html});
+   const controls={
+     specialty:widget(t('专长','Specialty'),icon('star',19),tabsHTML()),
+     levels:widget(t('快捷等级','Quick levels'),icon('up',20),levelRail()),
+     forms:widget(t('进化与强化','Evolution and upgrades'),glyph('next',18),formRail(activeMode())),
+     filter:widget(t('筛选','Filter'),glyph('filter',18),filters),
+     search:widget(t('搜索','Search'),icon('search',18),PageToolbar.searchField(placeholder,label)),
+     add:widget(addLabel,icon('plus',19),add),
+     sort:widget(t('排序','Sort'),icon('sort',18),sort),
+     layout:widget(t('显示方式','View'),glyph('grid',17),layout),
+     more:widget(t('更多操作','More actions'),glyph('dots',19),menu)
+   };
+   PageToolbar.mount('',BoxFilters.bar(ui,filterRows,controls));
+ }else PageToolbar.mount(tabsHTML()+PageToolbar.lookup(placeholder,'',label));
+ const query=$('#query');
+ if(query)query.value=state.q;
 }
-
-// Keep the same input mounted while its width changes, including during IME input.
-document.addEventListener('focusin',e=>{
- if(state.page==='box'&&e.target.id==='query')e.target.closest('.cx-box-search')?.classList.add('is-searching');
-});
-function endBoxSearch(group){
- group.classList.remove('is-searching');
- // The container query only lays out Cancel in the compact toolbar.
- if(!group.querySelector('.cx-search-cancel').offsetWidth)return;
- const input=group.querySelector('input');
- input.blur();
- if(input.value||state.q){
-   input.value=state.q='';
-   render();
- }
-}
-// Wait for click so a swipe does not dismiss search and the user's original
-// target (including a result card) can still handle the same tap.
-document.addEventListener('click',e=>{
- if(state.page!=='box')return;
- const group=tools.querySelector('.cx-box-search.is-searching');
- if(group&&!group.querySelector('.cx-search').contains(e.target))endBoxSearch(group);
-},true);
-document.addEventListener('keydown',e=>{
- if(state.page!=='box'||e.key!=='Escape'||e.isComposing)return;
- const group=e.target.closest('.cx-box-search.is-searching');
- if(!group||!group.querySelector('.cx-search-cancel').offsetWidth)return;
- e.preventDefault();
- endBoxSearch(group);
-});
 
 const colors=['#d3c9b5','#ffb58a','#83c1fc','#ffcb54','#92d281','#89ddd5','#faad95','#c89eda','#e5bb86','#b0bcff','#ffa2c7','#bdd662','#d1bb9a','#aaa5e3','#96c0f9','#afb1c5','#a7c5ca','#f5b3d4'];
 const image=(folder,index,title='')=>`<img src="img/${folder}/${index}.webp" width="22" height="22" alt="" loading="lazy" title="${enc(title)}">`;
@@ -626,9 +606,9 @@ function effectsFor(p){
  if(!effects)return [{kind:'unknown',mark:'?',label:t('未记录性格，效果未知','Unknown effects · No nature recorded')}];
  if(!effects.up)return [{kind:'even',mark:'=',label:t('没有性格带来的特色','No stat changes')}];
  const labels={
-  speed:t('帮手速度','speed of help'),mood:t('活力回复量','energy recovery'),
-  ingredient:t('食材发现率','ingredient finding'),mainSkill:t('主技能发动几率','main skill chance'),
-  exp:t('EXP获得量','EXP gains')
+  speed:t('帮忙速度','Speed of Help'),mood:t('活力回复量','Energy Recovery'),
+  ingredient:t('食材发现率','Ingredient Finding'),mainSkill:t('主技能发动几率','Main Skill Chance'),
+  exp:t('EXP获得量','EXP Gains')
  };
  return ['up','down'].map(kind=>{
   const stat=effects[kind],name=labels[stat];
@@ -717,13 +697,13 @@ function cardState(r){
  const unknownSkill=p.skillLevelUnknown&&!ui.upgraded&&!projecting();
  const skillLv='Lv. '+(unknownSkill?'—':level);
  const maxed=!unknownSkill&&(model?level===model.effectSkillLevel:!!record?.maxSkillLevel);
- const label=run?t('产出排名第 '+r.rank+' 名','Output rank '+r.rank):t('全国图鉴编号','National Dex')+' #'+dex;
+ const label=run?t('产出排名第 '+r.rank+' 名','Output rank '+r.rank):t('全国图鉴编号','National Pokédex')+' #'+dex;
  const number=run?`<span class="cx-rank" data-rank="${r.rank}">#${r.rank}</span>`:'#'+dex;
  const num=`<span class="cx-number" role="img" aria-label="${label}${p.shiny?t(' · 异色',' · Shiny'):''}" title="${label}">${number}${p.shiny?glyph('sparkle',15):''}</span>`;
- const prTitle=row?[t('同种族 PR','Species PR'),item.key?outputLabel(item.key):run?outputLabel(ui.output):measures()[row.metric],!item.key&&!run&&row.fav?t('偏好树果','Favorite Berry'):'','Lv. '+(lv==='—'?lv:row.level)].filter(Boolean).join(' · '):
+ const prTitle=row?[t('同种 PR','Species PR'),item.key?outputLabel(item.key):run?outputLabel(ui.output):measures()[row.metric],!item.key&&!run&&row.fav?t('喜欢的树果','Favorite Berry'):'','Lv. '+(lv==='—'?lv:row.level)].filter(Boolean).join(' · '):
    item.pending?t('评分中','Rating…'):item.locked?t('此等级尚未解锁','Locked at this level'):t('暂无对应的 PR','No matching PR');
  const rating=`<span class="cx-ring" title="${enc(prTitle)}">${badge}</span>`;
- const name=speciesName(id),detail=name+' · Lv. '+lv+' · '+p.nature;
+ const name=speciesName(id),detail=name+' · Lv. '+lv+' · '+natureName(p.nature);
  const type=record?.type||p.type,evolved=!!record&&record.id!==p.id;
  // A different saved build, form or language requires a full diff.
  const fixed=[lang,id,dex,berry,type,evolved,r.deferred,r.spec,r.skill,knownSlots(r),knownIngredients(r)].join('|');
@@ -746,7 +726,7 @@ function card(r,state){
 function visibleRows(){
  configure();
  const rows=sorted(filterRows());
- head(rows.length);
+ head(rows);
  return rows;
 }
 function content(){
@@ -836,7 +816,15 @@ function updateGrid(host){
  if(active!==document.activeElement&&grid.contains(active))active.focus({preventScroll:true});
  return true;
 }
-const refresh=()=>{if(state.page==='box'){toolbar();render()}};
+const refresh=()=>{
+ if(state.page!=='box')return;
+ const scroll=tools?.querySelector?.('.bq-controls')?.scrollTop;
+ toolbar();render();
+ if(scroll){
+   const grid=tools.querySelector('.bq-controls');
+   if(grid)grid.scrollTop=scroll;
+ }
+};
 function heading(s,lead=''){return `<h3>${lead}${s}</h3>`}
 const rowsOf=(key,choices,current)=>`<div class="cx-choice">${Object.entries(choices).map(([v,l])=>btn(key,v,l,String(current)===v)).join('')}</div>`;
 const headSheet=label=>`<div class="cx-sheet-head"><h2 id="cx-title">${label}</h2>${btn('close','',glyph('close',20),null,'cx-icon',t('关闭','Close'))}</div>`;
@@ -893,7 +881,7 @@ function ratingOptions(draft,i,original=false){
      {title:t('食材','Ingredients'),rows:foods}]};
 }
 function sortLabel(k){
- const labels={pr:t('同种族 PR','Species PR'),auto:measures().auto,skill:t('主技能发动次数','Main Skill Triggers'),
+ const labels={pr:t('同种 PR','Species PR'),auto:measures().auto,skill:t('主技能发动次数','Main Skill Triggers'),
  'fx-food':t('技能食材','Main Skill Ingredients'),'fx-berries':t('技能树果','Main Skill Berries'),alt:t('树果数量 S 增益','Berry Finding S Gain')};
  return labels[k]||getSorts()[k]?.[0]||outputLabel(k);
 }
@@ -925,10 +913,10 @@ function sortResults(){
  if(parts.length){
    const aliases={
      registered:'相遇 登记 注册 添加 日期 最新 最近 registered registration added date met newest oldest',
-     regular:'strength normal 普通 能量 regular',favorite:'strength 偏好 能量 favorite',
+     regular:'strength normal 普通 能量 regular',favorite:'strength 喜欢 偏好 能量 favorite',
      skill:'proc trigger 发动 技能 触发',berry:'树果 berry',berryCount:'树果 berry',
      'fx-heal':'活力 治疗 恢复 heal','fx-team':'活力 治疗 恢复 heal teammates','fx-self':'活力 治疗 恢复 heal',
-     'fx-tasty':'美味 几率 料理 chance','fx-pot':'锅 料理 cooking','fx-shards':'dream shards 碎片 碎夢',dex:'图鉴 number 编号',alt:'bfs'
+     'fx-tasty':'漂亮成功 美味 几率 料理 chance','fx-pot':'锅 料理 cooking','fx-shards':'dream shards 碎片 碎夢',dex:'图鉴 number 编号',alt:'bfs'
    };
    const matches=[...new Set(mode?metrics:catalog)].filter(k=>{
      const id=k.startsWith('food-')?+k.slice(5):null;
@@ -939,9 +927,9 @@ function sortResults(){
    return group('',matches,'cx-pick-list')||tip(t('没有匹配的排序项','No matching sort options'));
  }
  if(mode==='rating')return group('',metrics,'cx-pick-list');
- if(mode)return group('',metrics,'cx-pick-list')+tip(t('PR 在同种族、同等级中比较。按专长时，每只宝可梦使用自己的主要指标。','PR compares the same species and level. By specialty uses each helper’s primary metric.'));
+ if(mode)return group('',metrics,'cx-pick-list')+tip(t('PR 按同种宝可梦的相同形态和等级比较。按专长时，每只宝可梦使用自己的主要指标。','PR compares the same species, form and level. By specialty uses each helper’s primary metric.'));
  if(tab==='common')return group('',boxes.common,'cx-pick-list')+tip(ui.sort==='registered'?all.registered[1]:t('总能量包含树果、料理和主技能提供的能量。','Total Strength includes Berries, cooking and applicable Main Skills.'));
- if(tab==='power')return group(t('总能量','Total Strength'),boxes.power.slice(0,2))+group(t('仅树果','Berries only'),boxes.power.slice(2))+tip(t('偏好总能量按卡比兽偏好该树果时的产出比较。','Favorite totals assume Snorlax prefers the helper’s berry.'));
+ if(tab==='power')return group(t('总能量','Total Strength'),boxes.power.slice(0,2))+group(t('仅树果','Berries only'),boxes.power.slice(2))+tip(t('喜欢的树果按卡比兽喜欢该树果时的产出比较。','Favorite totals assume Snorlax prefers the helper’s berry.'));
  if(tab==='ability')return group(t('发动与能量','Triggers & Strength'),skill.slice(0,4))+group(t('活力回复','Energy Recovery'),skill.slice(4,7))+group(t('收集与料理','Collecting & cooking'),skill.slice(7,11))+
    `<details class="cx-fold" ${skill.slice(11).includes(ui.output)?'open':''}><summary>${t('其他技能产出','Other effects')}<span>4 ${glyph('next',17)}</span></summary>${group('',skill.slice(11))}</details>`;
  if(tab==='food')return group(t('每日数量','Per day'),boxes.food.slice(0,3),'cx-pick-totals')+group(t('按单种食材','One ingredient'),boxes.food.slice(3),'cx-pick-food')+
@@ -949,7 +937,7 @@ function sortResults(){
  const current=edit.rating;
  return btn('sort-sub','rating',sortIcon(current)+t('当前指标','Metric')+`<strong>${enc(sortLabel(current))}</strong>`+glyph('next',15),null,'cx-metric-link')+
    group(t('评分表现','Performance'),other.slice(0,5),'cx-pick-basic')+
-   group(t('整理 Box','Organize Box'),other.slice(5,7),'cx-pick-basic')+
+   group(t('整理宝可梦盒','Organize Box'),other.slice(5,7),'cx-pick-basic')+
    group(t('导入时记录','Imported stats'),other.slice(7),'cx-pick-basic')+
    tip(t('增益按总能量对照。无对应记录的排在最后。','Gains compare total strength. Missing values go last.'));
 }
@@ -957,7 +945,7 @@ function sortPanel(){
  const byTime=ui.sort==='registered'&&!edit.mode&&edit.tab==='common';
  const directions=byTime?[t('最新优先','Newest first'),t('最早优先','Oldest first')]:[t('从高到低','Descending'),t('从低到高','Ascending')];
  const labels={common:t('常用','Top'),power:t('能量','Strength'),ability:t('技能','Skills'),food:t('食材','Ingredients'),other:t('其他','More')};
- const title=edit.mode?btn('sort-back','',glyph('next',18),null,'cx-sort-back',t('返回','Back'))+(edit.mode==='pr'?t('同种族 PR','Species PR'):t('评分指标','Metric')):t('排序','Sort by');
+ const title=edit.mode?btn('sort-back','',glyph('next',18),null,'cx-sort-back',t('返回','Back'))+(edit.mode==='pr'?t('同种 PR','Species PR'):t('评分指标','Metric')):t('排序','Sort by');
  const top=headSheet(title)+`<div class="cx-sort-head">
    <label class="cx-search">${icon('search',17)}<input type="search" id="cx-find" aria-label="${t('搜索排序项','Find sort option')}" placeholder="${t('搜索排序项，如梦之碎片','Search, e.g. Dream Shards')}" autocomplete="off" value="${enc(edit.query)}"></label>
    ${edit.mode?'':`<div class="cx-sort-tabs">${Object.entries(labels).map(([k,v])=>btn('sort-tab',k,v,k===edit.tab)).join('')}</div>`}
@@ -999,24 +987,15 @@ function quickLevelEditor(selected=edit.quickLevels,compact=false){
 }
 // Keep the level choices local to this popup until Done. The toolbar editor
 // still owns the final save, together with the PR preset and widget order.
-function editQuickLevels(open){
- const draft={open:false,quickLevels:ui.quickLevels,level:ui.level};
+function editQuickLevels(){
+ const draft={quickLevels:ui.quickLevels,level:ui.level};
  const rail=()=>tools.querySelector('[data-bq-levels]');
- const paint=()=>{rail().outerHTML=levelRail(draft)};
- function show(){
-   if(draft.open)return;
-   draft.open=true;
-   const anchor=rail(),pending={quickLevels:draft.quickLevels};
-   const toggle=anchor.querySelector('.cx-level-edit');
-   toggle.setAttribute('aria-expanded','true');
+ function choose({anchor,value,apply}){
+   const pending={quickLevels:value};
    const title=t('快捷等级','Quick levels');
    const html=`<div class="bq-level-body">${quickLevelEditor(pending.quickLevels,true)}</div>`;
    const popup=BoxFocus.open({anchor,html,label:title,className:'bq-level-picker',onClose(accepted){
-     draft.open=false;
-     if(!anchor.isConnected)return;
-     if(accepted){draft.quickLevels=pending.quickLevels;paint()}
-     else toggle.setAttribute('aria-expanded','false');
-     rail()?.querySelector('.cx-level-edit')?.focus({preventScroll:true});
+     if(accepted&&anchor.isConnected)apply(pending.quickLevels);
    }});
    popup.dialog.addEventListener('click',e=>{
      const b=e.target.closest('button');
@@ -1030,18 +1009,26 @@ function editQuickLevels(open){
      root.querySelector(`[data-v="${v}"]`)?.focus({preventScroll:true});
    });
  }
- paint();
- if(open)show();
  return {
-   click:show,
-   finish(save,focus,patch){
+   choose,
+   get value(){return draft.quickLevels},
+   set value(levels){draft.quickLevels=levels},
+   finish(save,focus,patch,removed=[]){
      const changed=save&&saveQuickLevels(draft);
      if(changed){
        ui.quickLevels=draft.quickLevels;
        ui.level=draft.level;
      }
      if(patch)Object.assign(ui,patch);
-     if(changed||patch)refresh();
+     // End a temporary preview when its only control is removed. Keep the
+     // configured presets, and leave filters reachable through Filter intact.
+     if(save&&removed.length){
+       if(removed.includes('specialty'))ui.spec.clear();
+       if(removed.includes('search'))state.q='';
+       if(removed.includes('levels'))ui.level='now';
+       if(removed.includes('forms'))setForm(ui,'base');
+     }
+     if(changed||patch||save&&removed.length)refresh();
      else if(rail())rail().outerHTML=levelRail();
      if(focus)(rail()?.querySelector('[aria-pressed=true]')||rail()?.querySelector('button'))?.focus({preventScroll:true});
    }
@@ -1055,7 +1042,7 @@ function comparePanel(){
   ${fold(t('按专长分别设置','Forms by specialty'),heading(t('树果专长','Berries'))+rowsOf('fruit',{evolved:t('最终 · MAX','Final · MAX'),max:t('原形态 · MAX','Base · MAX'),box:t('原技能等级','Box skill')},edit.fruit)+
     heading(t('技能、食材和「全部」专长','Skills, Ingredients and All'))+rowsOf('others',{final:formText('full'),box:formText('base')},edit.others),activeForm(edit)==='mixed'||edit.fruit==='box')}
   <div class="cx-compare-more">
-   ${switcher('keep-ribbon',image('ribbon',4)+t('进化后保留缎带','Keep ribbon after evolution'),edit.keepRibbon)}
+   ${switcher('keep-ribbon',image('ribbon',4)+t('进化后保留睡饱饱奖章','Keep Good-Night Ribbon after evolution'),edit.keepRibbon)}
    ${fold(t('对比规则与例外','Rules & exceptions'),`<p>${assumptions()}</p><p>${modelNote(baseRows())}</p>`)}
   </div>
  </div><div class="cx-sheet-foot">${btn('compare-reset','',t('重置','Reset'),null,'cx-neutral')}${btn('apply','',t('应用对比','Apply comparison'),null,'cx-primary')}</div>`;
@@ -1063,19 +1050,19 @@ function comparePanel(){
 function explain(){
  const pairs=lang==='zh'?[
  ['专长和异色','可同时选择多个专长，再次点按取消。「全部」（All）是一个独立专长。未选择时显示所有专长。在「筛选」中开启「仅看异色」，可与任一专长叠加。'],
- ['形态和等级','未选进化路线的个体保留原形态。切换形态不会修改你的 Box。'],
- ['按专长','树果和「全部」看总能量，技能看预计触发次数。食材的前两槽相同看 A，不同看 B。Lv. 30 前默认看 A。'],
+ ['形态和等级','顶部按全国图鉴编号统计种数，同种宝可梦的不同形态只计一种。预览不会修改你的宝可梦盒。未选进化路线的个体保留原形态。'],
+ ['按专长','树果和「全部」看总能量，技能看预计主技能发动次数。食材的前两槽相同看 A，不同看 B。Lv. 30 前默认看 A。'],
  ['等级','长按等级栏可选择最多四个快捷等级。再次点击选中的等级或形态，即可分别还原。'],
- ['PR 与产出','左上角在产出排名时显示筛选后的名次，平时显示全国图鉴编号。右上角是该形态和等级下的同种族百分位 PR。产出排名时，PR 和卡片下方的日产出使用同一指标。无可比产出时显示 PR —。'],
+ ['PR 与产出','左上角在产出排名时显示筛选后的名次，平时显示全国图鉴编号。右上角是该形态和等级下的同种百分位 PR。产出排名时，PR 和卡片下方的日产出使用同一指标。无可比产出时显示 PR —。'],
  ['搜索与排序','输入 #0025 查全国图鉴号，也可搜进化前后名称。缺失值置底，同分保留原序。']]:
  [['Specialty and Shiny','Choose one or more specialties. Tap a selected specialty again to clear it. All is a specialty. Select Any to include every specialty. Choose Shiny only in Filter to combine it with any specialty.'],
- ['Form and level','Unresolved routes keep their Box form. Previewing an evolution never edits your Box.'],
- ['By specialty','Berries and All use total strength. Skills use triggers. Ingredients use A before Lv. 30 or when the first two slots match, and B otherwise.'],
+ ['Form and level','The species count groups forms by National Pokédex number. Previews leave your Pokémon Box unchanged. Unresolved routes keep the saved form.'],
+ ['By specialty','Berries and All use Total Strength. Skills use Main Skill Triggers. Ingredients use A before Lv. 30 or when the first two slots match, and B otherwise.'],
  ['Levels','Touch and hold Level to choose up to four shortcuts. Tap the selected level or form again to use each Pokémon’s own level or form.'],
- ['PR and output','The top left shows the rank within filtered results when sorting by daily output, and the National Dex number otherwise. The top right shows the percentile for this species, form and level. In output rankings, PR uses the same metric as the daily output below. PR — means no comparable output.'],
- ['Search and sort','Search either form by name or use #0025 for the National Dex. Missing values go last and ties keep the original order.']];
+ ['PR and output','The top left shows the rank within filtered results when sorting by daily output, and the National Pokédex number otherwise. The top right shows the percentile for this species, form and level. In output rankings, PR uses the same metric as the daily output below. PR — means no comparable output.'],
+ ['Search and sort','Search either form by name or use #0025 for the National Pokédex number. Missing values go last and ties keep the original order.']];
  pairs.unshift([t('每日产出排名','Daily output rankings'),assumptions()],
-  [t('睡眠缎带','Good-Night Ribbon'),t('和同一只宝可梦累计睡眠 200、500、1,000、2,000 小时，持有上限分别增加 1、3、6、8。部分还可进化的宝可梦在 500 和 2,000 小时时还会加快帮忙速度。','After 200, 500, 1,000 or 2,000 hours of sleep together, maximum carry rises by 1, 3, 6 or 8. Some unevolved helpers also help faster at 500 and 2,000 hours.')],
+  [t('睡饱饱奖章','Good-Night Ribbon'),t('和同一只宝可梦累计睡眠 200、500、1,000、2,000 小时，持有上限分别增加 1、3、6、8。部分还可进化的宝可梦在 500 和 2,000 小时时还会加快帮忙速度。','After 200, 500, 1,000 or 2,000 hours of sleep together, Carry Limit rises by 1, 3, 6 or 8. Some unevolved helpers also help faster at 500 and 2,000 hours.')],
   [t('并列与排名','Ties and ranks'),t('按筛选后的个体重排名次，相同产出并列。特定食材或技能效果仅列出可计算该项的个体。梦幻默认使用已装备技能，可分别切换或按所选指标取最优。','Ranks update after filtering. Equal output shares a rank. Specific Main Skill effects and ingredients include only applicable helpers. Mew uses its saved skill, a chosen effect or the best choice for this sort.')]);
  return headSheet(t('评分与排序','Ratings and sorting'))+`<div class="cx-sheet-body cx-rules">${pairs.map(([title,body])=>heading(title)+`<p>${body}</p>`).join('')}</div>`;
 }
@@ -1090,7 +1077,7 @@ function open(which,p){
    edit={tab:'common',mode:'',dir:direction(),query:'',dirPicked:false,rating};
  }
  const first=kind==='effects'?effectPanel(p):kind==='compare'?comparePanel():kind==='sort'?sortPanel():kind==='rules'?explain():
- headSheet(t('Box 操作','Box actions'))+`<div class="cx-sheet-body cx-menu"><button type="button" data-box="tab" data-i="candy">${Visual.item('candy',22)}${candyTitle()}</button>${btn('compare','',glyph('filter',20)+t('对比条件','Comparison'))}<button type="button" data-box="io">${icon('upload',20)}${t('导入或导出','Import or export')}</button>${Ratings.csvRowCount?btn('csv','',icon('download',20)+t('导出评分档案 CSV','Export rating archive as CSV')):''}${btn('rules','',icon('info',20)+t('评分与排序说明','Ratings and sorting'))}${btn('reset','',glyph('reset',20)+t('还原默认视图','Reset view'))}</div>`;
+ headSheet(t('宝可梦盒操作','Box actions'))+`<div class="cx-sheet-body cx-menu"><button type="button" data-box="tab" data-i="candy">${Visual.item('candy',22)}${candyTitle()}</button>${btn('compare','',glyph('filter',20)+t('对比条件','Comparison'))}<button type="button" data-box="io">${icon('upload',20)}${t('导入或导出','Import or export')}</button>${Ratings.csvRowCount?btn('csv','',icon('download',20)+t('导出评分档案 CSV','Export rating archive as CSV')):''}${btn('rules','',icon('info',20)+t('评分与排序说明','Ratings and sorting'))}${btn('reset','',glyph('reset',20)+t('还原默认视图','Reset view'))}</div>`;
  sheet.innerHTML=first;
  if(!sheet.open)sheet.showModal();
  sheet.scrollTop=0;
@@ -1150,6 +1137,12 @@ document.addEventListener('click',e=>{
    return paintSheet(k,v);
  }
  switch(k){
+  case 'widget-choice':{
+   const key=b.dataset.option;
+   Object.assign(ui,BoxWidgets.toggle(v,key,ui));refresh();
+   if(e.detail===0)tools.querySelector(`.bq-bar [data-v="${v}"][data-option="${key}"]`)?.focus({preventScroll:true});
+   return;
+  }
   case 'shortcut':{
    Object.assign(ui,BoxFilters.change(ui,v));refresh();
    if(e.detail===0)tools.querySelector(`.bq-bar [data-v="${v}"]`)?.focus({preventScroll:true});
@@ -1213,7 +1206,7 @@ document.addEventListener('click',e=>{
  }
  if(state.page==='teams'&&(k==='level'||k==='apply')){
    render();
-   if(k==='apply'||e.detail===0)result.querySelector(k==='apply'?'.cx-extra':`[data-cx="level"][data-v="${v}"]`)?.focus({preventScroll:true});
+   if(k==='apply'||e.detail===0)tools.querySelector(k==='apply'?'[data-bq-levels] button':`[data-cx="level"][data-v="${v}"]`)?.focus({preventScroll:true});
    return;
  }
  refresh();
@@ -1237,5 +1230,5 @@ window.addEventListener('hashchange',()=>{
  if(sheet.open)sheet.close();
  if(window.location?.hash==='#box/outputs'&&!projecting())ui.sort='projection';
 });
-return Object.freeze({comparisonLevel,levelRail,editQuickLevels,teamTraits,upgradeHelper,ratingLabel,ratingOptions,ratingPreview,selectedRun,toolbar:controls,view:content,updateGrid,reset,invalidate,projectionDetail,ratingDetail,savedScore,ratingScore,detailContext,setMew});
+return Object.freeze({comparisonLevel,levelRail,showTeamLevels:()=>open('compare'),editQuickLevels,teamTraits,upgradeHelper,ratingLabel,ratingOptions,ratingPreview,selectedRun,toolbar:controls,view:content,updateGrid,reset,invalidate,projectionDetail,ratingDetail,savedScore,ratingScore,detailContext,setMew});
 })();

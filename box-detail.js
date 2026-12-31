@@ -37,7 +37,7 @@ window.BoxDetail=(()=>{
    const h=number(Math.floor(sleepMinutes/60)),m=String(sleepMinutes%60).padStart(2,'0');
    return t(`${h}小时${m}分`,`${h} h ${m} min`);
  }
- const ribbonIcon=({ribbon})=>ribbon?image('ribbon',ribbon,24,t('睡眠缎带','Good-Night Ribbon')+' Lv. '+ribbon):'';
+ const ribbonIcon=({ribbon})=>ribbon?image('ribbon',ribbon,24,t('睡饱饱奖章','Good-Night Ribbon')+' Lv. '+ribbon):'';
  function dateText(day){
    if(!day)return t('未登记','Not set');
    const [year,month,d]=day.split('-').map(Number);
@@ -53,7 +53,7 @@ window.BoxDetail=(()=>{
  function changes(){
    const {original,draft}=session;
    const fields={
-     id:t('形态','Form'),ratingKey:t('卡片评分','Card rating'),
+     id:t('宝可梦','Pokémon'),ratingKey:t('卡片评分','Card rating'),
      level:t('等级','Level'),shiny:t('异色','Shiny'),ribbon:sleepLabel(),
      ingredients:t('食材','Ingredients'),subSkills:t('副技能','Sub Skill'),
      mewChoice:t('主技能','Main Skill'),skillLevel:t('主技能等级','Main Skill level'),
@@ -175,7 +175,7 @@ window.BoxDetail=(()=>{
    function link(ids,back){
      const multi=ids.length>1;
      const label=multi?t('选择进化形态','Choose evolution'):
-       (back?t('退化为','Change back to '):t('进化为','Evolve to '))+displayName(ids[0]);
+       (back?t('切换回','Change back to '):t('进化为','Evolve to '))+displayName(ids[0]);
      const art=ids.slice(0,2).map(id=>Visual.full(id,p.shiny,'bd-form-art',true)).join('');
      const arrow=multi?mark('fork',19):mark('arrow',17);
      return `<button type="button" class="bd-form-link bd-${back?'prior':'next'}"
@@ -249,7 +249,7 @@ window.BoxDetail=(()=>{
    </div></div></div>`;
  }
  const candyLabel=row=>bookText(displayName(row.family[0]))+t('的糖果',' Candy');
- const friendshipLabel=()=>t('友好等级','Friendship Level');
+ const friendshipLabel=()=>t('友情等级','Friendship Level');
  const badgeName=rank=>({bronze:t('铜徽章','Bronze Badge'),silver:t('银徽章','Silver Badge'),gold:t('金徽章','Gold Badge')})[rank];
  function friendship(id){
    const edited=session.family?.friendship;
@@ -265,7 +265,7 @@ window.BoxDetail=(()=>{
  function friendField(id){
    const value=friendship(id),name=bookText(displayName(id));
    return `<div class="bd-friend${badge('friendship',id)}">
-     <label for="bd-current-friend">${friendIcon(id,FriendBadges.rank(id,value))}<span>${t('友好等级','Friendship')}</span></label>
+     <label for="bd-current-friend">${friendIcon(id,FriendBadges.rank(id,value))}<span>${t('友情等级','Friendship')}</span></label>
      ${numeric('friendship',value,name+' · '+friendshipLabel(),0,1e6,`data-id="${id}" id="bd-current-friend"`)}
    </div>`;
  }
@@ -284,7 +284,7 @@ window.BoxDetail=(()=>{
    const row=candy[idx],count=session.family?session.family.count:row?.count;
    session.shownCandy=row;
    const amount=Visual.candy(p.id,18)+`<span data-bd-count>${count==null?'—':fmt(count)}</span>`;
-   const label=t('家族糖果','Family Candy');
+   const label=row?candyLabel(row):t('糖果','Candy');
    const owned=idx<0?`<span class="bd-candy" title="${label}">${amount}</span>`:
      `<button type="button" class="bd-candy${badge('candy')}" ${disclosure('candy')} data-i="${idx}" aria-label="${label} ${count??''}">${amount}${mark('next',12)}</button>`;
    const spec=Production.specialty(p.id),[zh,en,img]=specialties[spec];
@@ -319,12 +319,12 @@ window.BoxDetail=(()=>{
    const upgraded=scenario?`<b>${scenario}</b>`:'';
    const status=previewing()?`<b class="bd-preview">${t('预览','Preview')}</b>`:
      session.changes.length?`<b>${t('更新前','Before update')}</b>`:'';
-   const place=rank?`${t('Box 排名','Box rank')} <b>#${rank}</b> / ${count}`:
+   const place=rank?`${t('宝可梦盒排名','Box rank')} <b>#${rank}</b> / ${count}`:
      !c.visible&&state.page==='box'?t('不符合当前条件','Outside current filters'):'';
    return `<span class="bd-metric">${metricIcon(c)}${bookText(label)} ${context}${upgraded}${status}</span>
      <span class="bd-value">${bookText(value??'—')} <small>/ ${t('天','day')}</small></span>
      ${place?`<span class="bd-rank">${place}</span>`:''}
-     <span class="bd-pr">${RatingView.donut(pr,62)}<span>${pending&&!Number.isFinite(pr)?t('评分中…','Rating…'):t('同种族','Species')}</span></span>
+     <span class="bd-pr">${RatingView.donut(pr,62)}<span>${pending&&!Number.isFinite(pr)?t('评分中…','Rating…'):t('同种','Species')}</span></span>
      ${session.comparing?'':`<span class="bd-rating-next">${mark('next',15)}</span>`}`;
  }
  function summary(c){
@@ -373,7 +373,8 @@ window.BoxDetail=(()=>{
    1:['萌绿之岛','Greengrass Isle'],2:['天青沙滩','Cyan Beach'],3:['灰褐洞窟','Taupe Hollow'],
    4:['白花雪原','Snowdrop Tundra'],5:['宝蓝湖畔','Lapis Lakeside'],
    6:['黄金旧发电厂','Old Gold Power Plant'],7:['琥褐溪谷','Amber Canyon'],
-   10001:['萌绿之岛 EX','Greengrass Isle EX'],10002:['天青沙滩 EX','Cyan Beach EX']
+   10001:['萌绿之岛EX','Greengrass Isle (Expert)','Greengrass Isle EX'],
+   10002:['天青沙滩EX','Cyan Beach (Expert)','Cyan Beach EX']
  };
  const rankNames=[null,['普通','Basic'],['超级','Great'],['高级','Ultra'],['大师','Master']];
  const rankLabel=([,tier,n])=>t(...rankNames[tier])+' '+n;
@@ -396,12 +397,12 @@ window.BoxDetail=(()=>{
    const icons=[];
    const cards=data.byId[id].map(row=>{
      const [area,tier,n]=row;
-     const name=t(...areas[area]);
-     const art=COOKING_ART.islands[areas[area][1]];
-     const ex=name.endsWith(' EX')?'<i aria-hidden="true">EX</i>':'';
+     const [zh,en,expertArt]=areas[area],name=t(zh,en);
+     const art=COOKING_ART.islands[expertArt||en];
+     const ex=expertArt?'<i aria-hidden="true">EX</i>':'';
      icons.push(`<span title="${name}"><img width="32" height="32" src="${art}" alt="${name}">${ex}</span>`);
      const badge=tier?`<span class="bd-min-rank"><img alt="" src="img/islands/rank-${rankNames[tier][1].toLowerCase()}.png" width="19" height="19">${n}</span>`:'';
-     const contents=`<img width="39" height="39" src="${art}" alt=""><b>${name.replace(' EX',' <i>EX</i>')}</b>${badge}`;
+     const contents=`<img width="39" height="39" src="${art}" alt=""><b>${name.replace(/(EX|\(Expert\))$/, '<i>$1</i>')}</b>${badge}`;
      if(!tier)return `<span class="bd-island" data-area="${area}">${contents}</span>`;
      const label=name+' · '+rankLabel(row);
      return `<button type="button" class="bd-island" data-bd="area" data-area="${area}" title="${label}" aria-label="${label}" aria-pressed="false">${contents}</button>`;
@@ -424,10 +425,28 @@ window.BoxDetail=(()=>{
    group.querySelector('small').hidden=selected;
    group.querySelector('.bd-threshold').innerHTML=selected?rankInfo(row):'';
  }
+ function metDate(day=''){
+   const values=day.split('-');
+   const part=(name,index,label,placeholder)=>`<input type="text" id="bd-met-${name}" data-bd-input="registeredOn" data-met-part="${name}"
+     value="${values[index]??''}" aria-label="${label}" placeholder="${placeholder}" maxlength="${placeholder.length}"
+     inputmode="numeric" enterkeyhint="${name==='day'?'done':'next'}" autocomplete="off" spellcheck="false">`;
+   return `<div class="bd-date bd-met${badge('registeredOn')}" role="group" aria-labelledby="bd-met-label">
+     <b><label id="bd-met-label" for="bd-met-day">${t('相遇的日子','Date Met')}</label></b>
+     <span>
+       <input id="bd-met-date" type="hidden" data-bd-input="registeredOn" value="${day}">
+       <span class="bd-met-parts">
+         ${part('year',0,t('年','Year'),'YYYY')}<i aria-hidden="true">/</i>
+         ${part('month',1,t('月','Month'),'MM')}<i aria-hidden="true">/</i>
+         ${part('day',2,t('日','Day'),'DD')}
+       </span>
+       <button type="button" data-bd="calendar" aria-label="${t('打开日历','Open calendar')}" aria-haspopup="dialog" aria-expanded="false">${mark('calendar',19)}</button>
+     </span>
+   </div>`;
+ }
  function nature(p){
    const stats={
-     speed:t('帮手速度','Speed of help'),mood:t('活力回复量','Energy recovery'),ingredient:t('食材发现率','Ingredient finding'),
-     mainSkill:t('主技能发动几率','Main skill chance'),exp:t('EXP获得量','EXP gains')
+     speed:t('帮忙速度','Speed of Help'),mood:t('活力回复量','Energy Recovery'),ingredient:t('食材发现率','Ingredient Finding'),
+     mainSkill:t('主技能发动几率','Main Skill Chance'),exp:t('EXP获得量','EXP Gains')
    };
    const effects=Production.natureEffects(p);
    const chips=effects?.up?
@@ -435,10 +454,7 @@ window.BoxDetail=(()=>{
      `<span>${p.mint?t('净白薄荷 · 无加减','Neutralizing Mint · Neutral'):effects?t('没有性格带来的特色','This nature has no effect'):mark('next',17)}</span>`;
    return `<div class="bd-heading">${t('能力详情','Additional Stats')}</div>
      <button ${edit('nature')} class="bd-nature${badge('nature')}"><span class="bd-nature-name"><b>${t('性格','Nature')}</b>${p.nature==='Unknown'&&session.adding?t('选择性格','Choose Nature'):natureName(p.nature)}</span><span class="bd-effects">${chips}</span></button>
-     <div class="bd-date bd-met${badge('registeredOn')}"><b><label for="bd-met-date">${t('相遇的日子','Date Met')}</label></b>
-       <span><input id="bd-met-date" type="text" data-bd-input="registeredOn" value="${p.registeredOn??''}" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" spellcheck="false">
-       <button type="button" data-bd="calendar" aria-label="${t('打开日历','Open calendar')}" aria-haspopup="dialog" aria-expanded="false">${mark('calendar',19)}</button></span>
-     </div>
+     ${metDate(p.registeredOn)}
      ${session.adding?'':encounters(p.id)}
      ${sleepFields(p)}`;
  }
@@ -507,7 +523,7 @@ window.BoxDetail=(()=>{
    return `${metricIcon(c)}<span>${bookText(c.value??'—')}</span><strong>PR ${pr}</strong>`;
  }
  function actions(p){
-   const label=t('还原到原形态','Restore original');
+   const label=t('还原到原来的宝可梦','Restore original');
    const backLabel=session.adding?` aria-label="${t('返回选择宝可梦','Back to Pokémon selection')}"`:'';
    return `<div class="bd-actions">
      <button data-action="close" class="bd-back"${backLabel}>${mark('back',18)}${!session.adding&&state.page==='box'?'Box':t('返回','Back')}</button>
@@ -670,13 +686,14 @@ window.BoxDetail=(()=>{
      node.remove();
    }
  }
+ function leaveAdd(){
+   // The close handler returns this history entry to the picker.
+   session.returnToPicker=!!window.SpeciesPicker;
+   dialog.close();
+ }
  function back(){
    if(!hasChild()&&session?.adding&&dialog.open&&window.SpeciesPicker){
-     const leave=()=>{
-       session.returnToPicker=true;
-       dialog.close();
-     };
-     if(canLeave(leave))leave();
+     if(canLeave(leaveAdd))leaveAdd();
      return true;
    }
    if(!hasChild())return false;
@@ -689,7 +706,7 @@ window.BoxDetail=(()=>{
  }
  function updateCandyButton(button,count){
    button.querySelector('[data-bd-count]').textContent=count==null?'—':fmt(count);
-   button.setAttribute('aria-label',t('家族糖果','Family Candy')+' '+(count??''));
+   button.setAttribute('aria-label',candyLabel(session.shownCandy)+' '+(count??''));
  }
  // Family values belong to shared inventory, never to the helper or its PR.
  // Keep just the delta until the card's Update, including explicit clears.
@@ -771,19 +788,64 @@ window.BoxDetail=(()=>{
    refreshControls(host);
    if(!session.adding&&previous!==ribbon)update();
  }
+ // Keep partial input out of the draft. The calendar and records both use
+ // a single ISO day, while the three fields can be edited in any order.
+ function editMet(host,input){
+   const fields=Array.from(host.querySelectorAll('[data-met-part]'));
+   const iso=input.dataset.metPart?host.querySelector('#bd-met-date'):input;
+   if(input===iso){
+     iso.value=iso.value.replace(/^(\d{4})(\d\d)(\d\d)$/,'$1-$2-$3');
+     const parts=iso.value.split('-');
+     fields.forEach((field,i)=>{field.value=parts[i]??''});
+   }
+   const [y,m,d]=fields.map(field=>field.value);
+   let value=iso.value;
+   if(input!==iso)value=y||m||d?[y,m.padStart(2,'0'),d.padStart(2,'0')].join('-'):'';
+   const valid=!value||value>='0001-01-01'&&BoxStore.validDay(value);
+   let invalid=-1;
+   if(!valid){
+     if(!/^\d{4}$/.test(y)||+y===0)invalid=0;
+     else if(!/^\d{1,2}$/.test(m)||+m<1||+m>12)invalid=1;
+     else invalid=2;
+   }
+   const message=t('请输入有效的年月日','Enter a valid year, month and day');
+   fields.forEach((field,i)=>{
+     field.setCustomValidity(i===invalid?message:'');
+     field.setAttribute('aria-invalid',String(i===invalid));
+   });
+   iso.setCustomValidity(valid?'':message);
+   if(!valid)return;
+   iso.value=value;
+   return iso;
+ }
+ // Handle whole-date pastes before a two-digit field can truncate them.
+ document.addEventListener('paste',e=>{
+   if(!e.target.dataset?.metPart)return;
+   const raw=e.clipboardData?.getData('text/plain')?.trim();
+   if(!raw||/^\d{1,4}$/.test(raw)&&raw.length<=e.target.maxLength)return;
+   e.preventDefault();
+   const date=raw.match(/^(\d{4})([-/]?)(\d{2})\2(\d{2})$/);
+   if(!date)return;
+   const fields=e.target.closest('.bd-met').querySelectorAll('[data-met-part]');
+   fields.forEach((field,i)=>{field.value=[date[1],date[3],date[4]][i]});
+   inlineInput({target:e.target});
+   e.target.select();
+ });
+ document.addEventListener('focusout',({target})=>{
+   if(['month','day'].includes(target.dataset?.metPart)&&/^[1-9]$/.test(target.value))target.value='0'+target.value;
+ });
  // Keep the focused input in place during multi-digit entry and while
  // a mobile numeric keyboard is open.
  function inlineInput(e){
-   const input=e.target,key=input.dataset?.bdInput;
+   let input=e.target;
+   const key=input.dataset?.bdInput;
    if(!key||!session||session.saving||!dialog.open||input.disabled)return;
    const host=input.closest('[data-bd-index]');
    if(!host||session.comparing&&!['registeredOn','candy','friendship'].includes(key))return;
    if(key==='hours'||key==='minutes')return editSleep(host);
    if(key==='registeredOn'){
-     // Phone number pads lack hyphens. Accept a pasted ISO day or 8 digits.
-     input.value=input.value.replace(/^(\d{4})(\d\d)(\d\d)$/,'$1-$2-$3');
-     input.setCustomValidity(!input.value||input.value>='0001-01-01'&&BoxStore.validDay(input.value)?
-       '':t('请输入有效日期（YYYY-MM-DD）','Enter a valid date (YYYY-MM-DD)'));
+     input=editMet(host,input);
+     if(!input)return;
    }
    input.setAttribute('aria-invalid',String(!input.validity.valid));
    if(!input.validity.valid)return;
@@ -837,6 +899,12 @@ window.BoxDetail=(()=>{
    if(e.target.dataset?.bdInput)e.target.select();
  });
  document.addEventListener('keydown',e=>{
+   const part=e.target.dataset?.metPart;
+   if(part&&part!=='day'&&['Enter','/','-'].includes(e.key)){
+     e.preventDefault();
+     if(e.target.reportValidity())e.target.closest('.bd-met').querySelector(part==='year'?'#bd-met-month':'#bd-met-day').focus();
+     return;
+   }
    if(e.key==='Enter'&&e.target.dataset?.bdInput){
      e.preventDefault();
      if(e.target.reportValidity())e.target.blur();
@@ -869,8 +937,10 @@ window.BoxDetail=(()=>{
    session.editorSlide?.cancel();
    if(session.panels[other])showPanel(host,other,false);
    showPanel(host,field,open);
+   const to=wrap?.offsetHeight;
+   // iOS needs the focus call inside the tap, before the reveal animation.
+   if(open&&session.adding)host.querySelector(`[data-bd-input="${field}"]`)?.focus({preventScroll:true});
    if(!wrap)return;
-   const to=wrap.offsetHeight;
    if(reduced?.matches||!wrap.animate||from===to)return panelSettled(panel);
    const slide=session.editorSlide=wrap.animate([{height:from+'px'},{height:to+'px'}],
      {duration:260,easing:'cubic-bezier(.22,.68,.18,1)'});
@@ -939,15 +1009,20 @@ window.BoxDetail=(()=>{
      queueHeader();
    }
  }
+ function pendingChanges(){
+   // An incomplete edit (e.g. clearing just the day) isn't in the valid draft yet.
+   const count=session.changes.length+(session.pendingFoods?1:0);
+   return count||(session.adding&&$('#modal')?.querySelector('[data-bd-input]:invalid')?1:0);
+ }
  function busy(){
-   return !!(session&&dialog.open&&(session.views.length||$('#modal .bd-detail'))&&(session.saving||session.changes.length||session.pendingFoods||window.BoxPickers?.active()));
+   return !!(session&&dialog.open&&(session.views.length||$('#modal .bd-detail'))&&(session.saving||pendingChanges()||window.BoxPickers?.active()));
  }
  // Defer just the requested action. Back, Escape and outside taps close
  // this sheet without resolving it or changing the draft underneath.
  function canLeave(onDiscard=()=>dialog.close()){
    if(!busy())return true;
    if(session.saving||window.BoxPickers?.active())return false;
-   const {draft,changes}=session,n=changes.length+(session.pendingFoods?1:0);
+   const {draft}=session,n=pendingChanges();
    if(!n)return true;
    if(dialog.querySelector('.bd-discard[open]'))return false;
    const owner=session,node=document.createElement('dialog');
@@ -977,7 +1052,7 @@ window.BoxDetail=(()=>{
      check:t('正在检查配置','Checking build'),
      rating:level?t(`正在评分 · Lv. ${level}`,`Rating Lv. ${level}`):t('正在计算评分','Updating ratings'),
      save:t('正在保存','Saving changes'),
-     refresh:t('正在更新 Box','Refreshing Box')
+     refresh:t('正在更新宝可梦盒','Refreshing Box')
    })[stage];
    const percent=total?Math.min(100,Math.floor(100*done/total)):0;
    bar.className='bd-controls bd-progress';
@@ -1018,15 +1093,11 @@ window.BoxDetail=(()=>{
    host.querySelectorAll('button,input').forEach(b=>b.disabled=true);
    progress({stage:'check',done:0,total:1});
    try{
-     const {rated,index}=await Box.saveDetail(i,adding?undefined:original,draft,progress,active.family);
-     // Paint the completed progress bar before replacing it with the new card.
-     if(rated)await new Promise(resolve=>setTimeout(resolve,100));
+     const {rated}=await Box.saveDetail(i,adding?undefined:original,draft,progress,active.family);
+     // Only updates repaint an existing card. Add goes straight back to selection.
+     if(rated&&!adding)await new Promise(resolve=>setTimeout(resolve,100));
      if(session!==active||!dialog.open||!host.isConnected)return;
-     if(adding){
-       open(index,{originalView:true});
-       toast(t('已添加到 Box','Added to Box'));
-       return;
-     }
+     if(adding)return leaveAdd();
      open(i,{...viewOptions(),scroll});
      feedback(before,savedContext(),rated,list.length);
    }catch(err){
@@ -1053,7 +1124,7 @@ window.BoxDetail=(()=>{
    const rows=pieces.map(([label,n,color])=>`<div class="bd-portion"><i style="background:${color}"></i>
      ${label}<span>${(100*n/value).toFixed(1)}%</span><b>${number(n)}</b></div>`);
    return `<div class="bd-chart" data-bd-fav="${fav}">
-     <div class="bd-choice">${[t('普通树果','Regular Berries'),t('偏好树果','Favorite Berries')].map((v,i)=>
+     <div class="bd-choice">${[t('一般树果','Regular Berries'),t('喜欢的树果','Favorite Berries')].map((v,i)=>
        `<button data-bd="berry" data-mode="${i}" aria-pressed="${!!i===fav}">${v}</button>`).join('')}</div>
      <div class="bd-value">${Visual.item('strength',22)}${number(value)} <small>/ ${t('天','day')} · Lv. ${run.level}</small></div>
      <div class="bd-bar">${bar.join('')}</div>${rows.join('')}</div>`;
@@ -1073,7 +1144,7 @@ window.BoxDetail=(()=>{
  // Safari's edge gesture navigates session history. Give the card one
  // same-URL entry, without exposing the Pokémon or draft in the address.
  const root=document.querySelector?.('dialog[aria-labelledby=dialogTitle]');
- let cardURL,touch;
+ let cardURL,touch,swipePrompt;
  root?.addEventListener('scroll',queueHeader,{passive:true});
  window.addEventListener?.('resize',sizeHeader,{passive:true});
  reduced?.addEventListener?.('change',sizeHeader);
@@ -1081,7 +1152,8 @@ window.BoxDetail=(()=>{
  function rememberCard(){
    if(!root?.open||cardURL||(!mobile()&&!session?.adding)||!window.history?.pushState)return;
    try{
-     history.pushState({...history.state,dexCard:true},'');
+     // Picking a species transfers the existing entry to this card.
+     if(!session.selection||!history.state?.dexCard)history.pushState({...history.state,dexCard:true},'');
      cardURL=location.href;
    }catch{/* The sticky Back button also works without History API access. */}
  }
@@ -1092,36 +1164,33 @@ window.BoxDetail=(()=>{
    if(sheet){sheet.close();return}
    if(!back()&&canLeave())root.close();
  }
- window.addEventListener?.('popstate',()=>{
+ window.addEventListener?.('popstate',event=>{
    if(!cardURL||history.state?.dexCard)return;
    const here=cardURL===location.href;
-   cardURL=undefined;
+   // Native navigation may arrive before touchend or just after the app
+   // handled it. Never dismiss the prompt opened by that same swipe.
+   const duplicate=swipePrompt&&event?.timeStamp-swipePrompt.time<500&&
+     root.querySelector('.bd-discard[open]')===swipePrompt.node;
+   touch=swipePrompt=cardURL=undefined;
    // An actual route change still belongs to the app's hashchange guard.
    if(!here||!session||!root?.open)return;
-   dismissCard();
+   if(!duplicate)dismissCard();
    // A nested sheet closed or the user kept their draft.
    if(root.open)rememberCard();
  });
  root?.addEventListener('close',()=>{
    if(root.open)return;
    const reopen=session?.returnToPicker,selection=session?.selection;
-   clearChildren();session=touch=undefined;
+   clearChildren();session=touch=swipePrompt=undefined;
    const unwind=cardURL&&location.href===cardURL&&history.state?.dexCard;
    cardURL=undefined;
-   if(reopen){
-     const url=location.href;
-     const resume=()=>{if(!root.open&&location.href===url)SpeciesPicker.open(add,selection)};
-     // Wait for a button dismissal to unwind the card entry first. A browser
-     // Back gesture has already done this by the time the dialog closes.
-     if(unwind)window.addEventListener('popstate',resume,{once:true});
-     else resume();
-   }
-   if(unwind)history.back();
+   if(reopen)SpeciesPicker.open(add,selection);
+   else if(unwind)history.back();
  });
  // An interior swipe works in standalone mode too. Leave screen edges,
  // controls, nested sheets, pinch gestures and vertical scrolling to iOS.
  root?.addEventListener('touchstart',e=>{
-   touch=undefined;
+   touch=swipePrompt=undefined;
    if(!session||!mobile()||e.touches.length!==1||e.target.closest('dialog')!==root||
       e.target.closest('input,textarea,select,[contenteditable=true]'))return;
    const {clientX:x,clientY:y}=e.touches[0];
@@ -1131,14 +1200,17 @@ window.BoxDetail=(()=>{
  root?.addEventListener('touchend',e=>{
    const start=touch;
    touch=undefined;
-   if(!start||e.touches.length||e.changedTouches.length!==1||e.timeStamp-start.time>750||
+   if(!start||e.defaultPrevented||e.cancelable===false||e.touches.length||e.changedTouches.length!==1||e.timeStamp-start.time>750||
       Math.abs(start.top-root.scrollTop)>8)return;
    const p=e.changedTouches[0],dx=Math.abs(p.clientX-start.x),dy=Math.abs(p.clientY-start.y);
    if(dx<Math.max(76,Math.min(130,innerWidth*.22))||dy>dx*.35)return;
    if(e.cancelable)e.preventDefault();
    dismissCard();
+   const node=root.querySelector('.bd-discard[open]');
+   if(node)swipePrompt={node,time:e.timeStamp};
  },{passive:false});
  document.addEventListener('click',e=>{
+   if(e.target.dataset?.metPart){e.target.select();return}
    const button=e.target.closest('[data-bd]');
    if(!button)return;
    const action=button.dataset.bd,mode=button.dataset.mode;
@@ -1161,6 +1233,7 @@ window.BoxDetail=(()=>{
      inlineInput({target:input});
      return;
    }
+   if(action==='return')return button.closest('.bd-review')?.close();
    const invalid=host.querySelector('[data-bd-input]:invalid');
    if(invalid&&action!=='discard'){invalid.reportValidity();return}
    if(action==='expand')return togglePanel(host,button.dataset.field);

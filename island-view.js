@@ -8,32 +8,32 @@ window.IslandView = (() => {
   Object.assign(uiText, {
     'Greengrass Isle':'萌绿之岛','Cyan Beach':'天青沙滩','Taupe Hollow':'灰褐洞窟',
     'Snowdrop Tundra':'白花雪原','Lapis Lakeside':'宝蓝湖畔','Old Gold Power Plant':'黄金旧发电厂',
-    'Amber Canyon':'琥褐溪谷','Greengrass Isle EX':'萌绿之岛 EX','Cyan Beach EX':'天青沙滩 EX',
-    'Curries/Stews':'咖喱／浓汤','Salads':'沙拉','Desserts/Drinks':'甜点／饮料',
+    'Amber Canyon':'琥褐溪谷','Greengrass Isle (Expert)':'萌绿之岛EX','Cyan Beach (Expert)':'天青沙滩EX',
+    'Curries/Stews':'咖哩、浓汤','Salads':'沙拉','Desserts/Drinks':'点心、饮料',
     'Est. Weekly Strength':'预计每周能量','Current lineup':'当前阵容','Fixed':'固定队伍',
-    'Island settings':'岛屿设置','Favorite Berries':'偏好树果','Area bonus':'岛屿加成','Pot Capacity':'锅子容量',
+    'Area':'营地','Favorite Berries':'喜欢的树果','Area bonus':'营地奖励','Expert bonus':'EX营地奖励','Pot Capacity':'锅子容量',
     'Positive integer':'正整数',
     'Berries + Main Skills':'树果与主技能','Recipes':'食谱','Cooking':'料理','No complete recipes':'尚无法凑齐食谱',
     'No eligible Pokémon':'没有符合条件的宝可梦','Main Skill MAX':'主技能满级',
     'Daily Energy':'每日活力','Avg. help speed':'平均帮忙速度','Help speed':'帮忙速度',
     'Skills ±':'技能增减','Bedtime':'睡前','8 h 30 min sleep':'睡眠 8 小时 30 分',
     'Net Energy from Main Skills':'主技能带来的活力净变化','Energy at bedtime':'睡前活力',
-    'EX effects excluded':'未计 EX 效果',
+    'Expert mode effects excluded':'未计EX模式效果',
     'Basic':'普通','Great':'超级','Ultra':'高级','Master':'大师','Done':'完成',
     'Fully Evolved':'最终进化','Fully Upgraded':'完全强化',
     'Total Strength':'总能量','Dish Strength':'料理能量','Est. Weekly Dish Strength':'预计每周料理能量',
     'Optimize for':'优先目标','Form':'形态','Recipe teams':'按料理配队','Dish type':'料理类型',
     'Weekly Dish Strength':'每周料理能量','meals':'份','Sun.':'周日','Different recipes':'不同料理','Most variety':'多种料理配队',
     'Dish level':'料理等级','Base Strength per meal':'每份基础能量','Increase level':'升一级','Decrease level':'降一级',
-    'Dish or ingredient':'料理或食材','Sunday only':'仅限周日','Larger pot required':'需扩大锅容量',
+    'Dish or ingredient':'料理或食材','Sunday only':'仅限周日','Larger pot required':'需扩大锅子容量',
     'Coverage':'覆盖率','Produced / needed':'产出 / 需求','Shortfall':'缺口',
-    'Ingredient coverage':'食材覆盖率','Pot required':'每餐锅容量','Sunday pot':'周日锅容量',
-    'Decrease capacity':'减小锅容量','Increase capacity':'增大锅容量','Default':'默认',
+    'Ingredient coverage':'食材覆盖率','Pot required':'每餐锅子容量','Sunday pot':'周日锅子容量',
+    'Decrease capacity':'减小锅子容量','Increase capacity':'增大锅子容量','Default':'默认',
     'Recipe preview':'料理试算','Fits on weekdays':'平日可容纳','Sunday only · 3 meals':'仅限周日 · 3 餐',
     'Full week · 21 meals':'全周 · 21 餐','No starting ingredients':'起始食材为 0',
     'Surplus ingredients cannot fill a shortage of another ingredient.':'一种食材的余量不能填补其他食材的缺口。',
     'Sort recipes':'料理排序','Most meals':'可做餐数','Lowest coverage':'覆盖率从低到高',
-    'Largest pot first':'所需锅容量从大到小',
+    'Largest pot first':'所需锅子容量从大到小',
     'No matching recipes':'没有匹配的食谱','Apply':'应用','Cancel':'取消','Fixed Berries':'固定树果'
   });
 
@@ -51,12 +51,13 @@ window.IslandView = (() => {
   }
   function dishTabs(key,active){
     const recipeOnly=key==='category';
-    return `<div class="iv-choices seg${recipeOnly?' iv-categories':''}" role="group" aria-label="Dish type">${modes.map((label,j)=>
-      recipeOnly&&!j?'':action(key,img(modeArt[j],j?36:27)+'<span>'+label+'</span>',`data-id="${j}" aria-pressed="${active===j}"`)).join('')}</div>`;
+    const caption=label=>!recipeOnly&&lang==='en'?label.replace('/','/<wbr>'):label;
+    return `<div class="iv-choices ${recipeOnly?'seg iv-categories':'cx-rail'}" role="group" aria-label="Dish type">${modes.map((label,j)=>
+      recipeOnly&&!j?'':action(key,img(modeArt[j],j?36:27)+'<span>'+caption(label)+'</span>',`data-id="${j}" aria-pressed="${active===j}"`)).join('')}</div>`;
   }
   function toggle(key,label,entries,value,rail='iv-rail seg'){
     return `<div class="${rail}" role="group" aria-label="${label}">${Object.entries(entries).map(([id,name])=>
-      action(key,name,`data-id="${id}" aria-pressed="${value===id}"`)).join('')}</div>`;
+      action(key,key==='form'?'<span>'+name+'</span>':name,`data-id="${id}" aria-pressed="${value===id}"`)).join('')}</div>`;
   }
   const favorites={};
   const settings=()=>BoxStore.live.cooking||{};
@@ -86,7 +87,7 @@ window.IslandView = (() => {
     '<span class="iv-unknown" aria-hidden="true">?</span>').join('')}</span>`;
   function islandTile(a,j){
     return action('choose',`<span class="iv-bonus">+${draft.bonuses[a.key]||0}%</span>
-      <span class="iv-tick">${icon('check',14)}</span>${maps(a.name)}
+      <span class="iv-tick">${icon('check',14)}</span>${maps(a.artKey)}
       <b>${a.name}</b>${trio(berries(a))}`,`data-id="${j}" aria-pressed="${j===draft.current}"`);
   }
   function numberField(key,label,value){
@@ -108,7 +109,7 @@ window.IslandView = (() => {
       <div class="iv-fixed">${a.berries.map(k=>`<div>${fruit(k,42)}<b>${BOX_ART.berry[k]}</b>
         <span>${img('img/type/'+k+'.webp',16)}${BOX_ART.type[k]}</span></div>`).join('')}</div>`;
     return `<div class="iv-adjustments">
-      ${numberField('bonus','Area bonus',draft.bonuses[a.key]||0)}
+      ${numberField('bonus',a.ex?'Expert bonus':'Area bonus',draft.bonuses[a.key]||0)}
       ${numberField('pot','Pot Capacity',draft.pot)}
     </div>${a.random?`<div class="iv-choose"><b>Favorite Berries</b><strong aria-live="polite">${set.length} / 3</strong></div>
       <div class="iv-fruit-list" role="group" aria-label="Favorite Berries">${Object.entries(BOX_ART.berry).map(([k,name])=>
@@ -117,8 +118,8 @@ window.IslandView = (() => {
   }
   function openPicker(){
     draft={current,pot:capacity(),bonuses:{...settings().bonuses},favorites:{...favorites}};
-    show('Island',`<div class="iv-config">
-      <div class="iv-picker iv-areas" role="group" aria-label="Island">${LiveTeams.areas.map(islandTile).join('')}</div>
+    show('Area',`<div class="iv-config">
+      <div class="iv-picker iv-areas" role="group" aria-label="Area">${LiveTeams.areas.map(islandTile).join('')}</div>
       <div class="iv-edit">${controls()}</div>
       <div class="iv-error" role="alert"></div>
       <div class="iv-actions">${action('cancel','Cancel')}${action('apply','Apply')}</div>
@@ -515,21 +516,23 @@ window.IslandView = (() => {
     const factor=1+bonus()/100,total=plan.strength*factor;
     const part=(name,iconName,value)=>`<div>${Visual.item(iconName,19)}<small>${name}</small><b>${amount(value*factor)}</b></div>`;
     return `<section class="iv-live">
+      <div class="iv-controls" data-toolbar-rows>
       <div class="iv-options">
-        ${action('area',maps(a.name)+'<b>'+a.name+'</b>'+trio(plan.berries)+'<span class="iv-bonus">+'+bonus()+'%</span>'+icon('down',17),'aria-haspopup="dialog"')}
+        ${action('area',maps(a.artKey)+'<b>'+a.name+'</b>'+trio(plan.berries)+'<span class="iv-bonus">+'+bonus()+'%</span>'+icon('down',17),'aria-haspopup="dialog"')}
       </div>
-      <div class="iv-projection">
+      <div class="cx-compare-bar">
         ${BoxUI.levelRail()}
         ${toggle('form','Form',forms,form,'cx-rail cx-form')}
       </div>
       ${dishTabs('mode',mode)}
+      </div>
       ${!plan.team.length?blank('No eligible Pokémon'):`<article class="panel iv-card iv-summary">
         ${mode?toggle('goal','Optimize for',{total:'Total Strength',dish:'Dish Strength'},goal):''}
         <div class="iv-top">
           <div><small>${dishFirst?'Est. Weekly Dish Strength':'Est. Weekly Strength'}</small><strong>${amount(dishFirst?plan.cooking*factor:total)}</strong></div>
-          <div>${dishFirst?`<span class="iv-total"><span>Total Strength</span> ${amount(total)}</span>`:ranking(Math.round(total))}<small>Main Skill MAX</small>${a.ex?'<small>EX effects excluded</small>':''}</div>
+          <div>${dishFirst?`<span class="iv-total"><span>Total Strength</span> ${amount(total)}</span>`:ranking(Math.round(total))}<small>Main Skill MAX</small>${a.ex?'<small>Expert mode effects excluded</small>':''}</div>
         </div>
-        ${lineup(plan.team,a.name)}
+        ${lineup(plan.team,a.artKey)}
         <div class="iv-totals">${part('Berries','berry',plan.berry)}${part('Main Skills','skillproc',plan.skill)}${mode?part('Cooking','ingredient',plan.cooking):''}</div>
         ${energyPanel(plan.team)}
         ${mode?cooking(plan.meals):''}
@@ -601,7 +604,7 @@ window.IslandView = (() => {
     render();
     if(iv==='apply'||event.detail===0){
       const target=iv==='apply'?'[data-iv="area"]':`[data-iv="${iv}"][data-id="${id}"]`;
-      result.querySelector(target)?.focus({preventScroll:true});
+      (tools.querySelector(target)||result.querySelector(target))?.focus({preventScroll:true});
     }
   });
   document.addEventListener('focusin',event=>{

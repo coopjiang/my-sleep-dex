@@ -40,12 +40,12 @@ window.BOX_ART={
     "18": "Fairy"
   },
   "mainSkill": {
-    "1": "Charge Strength S (#)",
+    "1": "Charge Strength S",
     "2": "Charge Strength M",
-    "3": "Dream Shard Magnet S (#)",
+    "3": "Dream Shard Magnet S",
     "4": "Energizing Cheer S",
-    "5": "Charge Strength S (#1 ~ #2)",
-    "6": "Dream Shard Magnet S (#1 ~ #2)",
+    "5": "Charge Strength S",
+    "6": "Dream Shard Magnet S",
     "7": "Charge Energy S",
     "8": "Energy for Everyone S",
     "9": "Extra Helpful S",

@@ -31,8 +31,10 @@ function page(initial={},lang='en'){
    async emit(type,target=this){
      for(const f of this.listeners[type]||[])await f({target,preventDefault(){}});
    }
-   setAttribute(name,value){this.attr[name]=value}
-   getAttribute(name){return this.attr[name]}
+   setAttribute(name,value){(this.attr[name]??={}).value=value}
+   getAttribute(name){return this.attr[name]?.value}
+   hasAttribute(name){return Object.hasOwn(this.attr,name)}
+   getAttributeNode(name){return this.attr[name]}
    append(child){this.children.push(child);child.parent=this}
    before(child){this.parent.children.splice(this.parent.children.indexOf(this),0,child);child.parent=this.parent}
    remove(){this.parent.children.splice(this.parent.children.indexOf(this),1);this.parent=null}
@@ -43,6 +45,7 @@ function page(initial={},lang='en'){
    matches(sel){
      return sel.split(',').some(q=>q===this.tag||q==='#'+this.id||
        (q.startsWith('.')&&this.className?.split(' ').includes(q.slice(1)))||
+       (q==='[title]'&&this.hasAttribute('title'))||
        (q==='[hidden]'&&this.hidden)||(q==='dialog[open]'&&this.tag==='dialog'&&this.open)||
        (q==='[data-sync-panel]'&&this.id==='sync-panel')||
        (q==='button[data-sync]'&&!!this.dataset.sync)||(q==='[data-sync="'+this.dataset.sync+'"]')||
@@ -68,6 +71,8 @@ function page(initial={},lang='en'){
    const textNodes=body.all.map(n=>n.firstChild).filter(Boolean);
    return {nextNode:()=>textNodes.shift()};
  };
+ const header=append(body,'header');
+ const about=append(header,'button','about'),switcher=append(header,'span','switcher');
  const tools=append(body,'section','tools'),modal=append(body,'dialog');
  const ctx=vm.createContext({
    BoxSync,document,tools,NodeFilter:{SHOW_TEXT:4},state:{page:'box'},tabs:{box:['Box']},
@@ -86,20 +91,50 @@ function page(initial={},lang='en'){
  const load=file=>vm.runInContext(source(file),ctx);
  for(const file of ['translate','box-zh','sync-ui'])load(file);
  const ui=ctx.BoxSyncUI;
- ui.mount(tools);
+ ui.mount(switcher);
  const find=sel=>document.querySelector(sel);
  const button=name=>find('[data-sync="'+name+'"]');
  const field=name=>find('#sync-'+name);
  const click=name=>find('[data-sync-panel]').emit('click',button(name));
  const submit=async()=>{await find('form').emit('submit');await new Promise(r=>setImmediate(r))};
- return {ui,ctx,document,modal,body,tools,load,append,BoxSync,publish,calls,downloads,urls,
+ return {ui,ctx,document,modal,body,header,about,switcher,tools,load,append,BoxSync,publish,calls,downloads,urls,
    click,button,find,field,submit,scans:()=>scans};
 }
 
+test('all eight phases have distinct cloud marks in the header and dialog, with localized status',()=>{
+ const t=page();
+ const button=t.button('open');
+ t.ui.open();
+ const drawings=new Set();
+ for(const [phase,label] of Object.entries({loading:'Checking…',off:'Off',manual:'Manual',
+   pending:'Changes pending',syncing:'Syncing…',synced:'Synced',conflict:'Needs review',error:'Sync paused'})){
+   t.publish({phase});
+   const art=button.querySelector('.sync-cloud');
+   assert.equal(art.getAttribute('aria-hidden'),'true');
+   assert.equal(art.innerHTML,t.modal.querySelector('.sync-cloud').innerHTML);
+   assert.equal(button.querySelector('.sync-caption').textContent,label);
+   assert.equal(button.getAttribute('title'),'Box sync · '+label);
+   drawings.add(art.innerHTML);
+ }
+ assert.equal(drawings.size,8);
+ vm.runInContext("lang='zh';localize()",t.ctx);
+ assert.equal(button.getAttribute('title'),'宝可梦盒同步 · 同步已暂停');
+ t.publish({phase:'synced'});
+ assert.equal(button.getAttribute('title'),'宝可梦盒同步 · 已同步');
+ assert.equal(t.modal.querySelector('.sync-caption').textContent,'已同步');
+ vm.runInContext("lang='en';localize()",t.ctx);
+ assert.equal(button.getAttribute('title'),'Box sync · Synced');
+ t.publish({phase:'unexpected'});
+ assert.equal(button.getAttribute('title'),'Box sync · Sync paused');
+ assert.deepEqual(t.calls,[]);
+});
+
 test('no provider or network hides permission fields, retries, and leaves an offline-first Box usable',async()=>{
  const t=page({provider:null,phase:'loading'});
- t.ui.mount(t.tools);
+ t.ui.mount(t.switcher);
  assert.equal(t.body.querySelectorAll('.sync-home').length,1);
+ assert.deepEqual(t.header.children,[t.about,t.button('open'),t.switcher]);
+ assert.equal(t.button('open').getAttribute('aria-haspopup'),'dialog');
  assert.equal(t.ui.enabled(),false);
  await t.button('open').emit('click');
  assert.ok(t.find('form').hidden&&t.button('retry').hidden);
@@ -177,8 +212,10 @@ test('GitHub credentials are masked, supplied per device and never copied with t
  assert.equal(revealed.value,'');
 });
 
-test('both auto-sync switches reflect this browser without disconnecting or blocking manual sync',async()=>{
+test('the fixed header shows sync status and the dialog controls auto-sync without blocking manual sync',async()=>{
  const t=page({},'zh');
+ assert.equal(t.button('auto'),undefined);
+ await t.button('open').emit('click');
  const toggle=t.button('auto');
  assert.equal(toggle.hidden,true);
  t.publish({connected:true,phase:'syncing'});
@@ -187,20 +224,23 @@ test('both auto-sync switches reflect this browser without disconnecting or bloc
  assert.equal(toggle.getAttribute('aria-checked'),'true');
  assert.equal(toggle.textContent,'自动同步');
  await toggle.emit('click');
- assert.equal(t.modal.open,undefined);
+ assert.equal(t.modal.open,true);
  assert.equal(t.ui.enabled(),false);
+ await t.modal.close();
  t.ui.open();
  const control=t.modal.querySelector('.sync-auto');
  assert.equal(control.getAttribute('aria-checked'),'false');
  t.publish({phase:'manual'});
+ assert.equal(t.button('open').querySelector('.sync-status').dataset.phase,'manual');
  assert.match(t.modal.textContent,/修改只保存在本机/);
  await t.click('sync');
  assert.equal(control.getAttribute('aria-checked'),'false');
  vm.runInContext("lang='en';localize()",t.ctx);
- assert.equal(toggle.textContent,'Auto-sync');
+ assert.equal(control.textContent,'Auto-sync');
+ assert.match(t.button('open').textContent,/Box sync/);
  await control.emit('click');
  assert.equal(t.ui.enabled(),true);
- assert.equal(toggle.getAttribute('aria-checked'),'true');
+ assert.equal(control.getAttribute('aria-checked'),'true');
  assert.deepEqual(t.calls,[['auto',false],['sync'],['auto',true]]);
 });
 
@@ -237,7 +277,7 @@ test('sync scope distinguishes GitHub data from relay-only Box sync in both lang
  t.ui.open();
  const scope=t.find('.sync-scope');
  assert.match(scope.textContent,/Only changed categories sync/);
- assert.match(scope.textContent,/Pokémon and Date Met, Candy, Friendship Levels, Bag and cooking settings are stored separately/);
+ assert.match(scope.textContent,/Pokémon and Date Met, Candy, Friendship Levels, Ingredients Pocket and cooking settings are stored separately/);
  assert.match(scope.textContent,/dish levels, Area Bonuses and pot capacity/);
  assert.match(scope.textContent,/Box ratings and favorites sync both ways. Historical ratings are read-only/);
  assert.doesNotMatch(scope.textContent,/\.enc/);
@@ -248,15 +288,15 @@ test('sync scope distinguishes GitHub data from relay-only Box sync in both lang
  assert.match(t.find('.sync-confirm').textContent,/local Box, favorites and all cloud files will be kept/);
  vm.runInContext("lang='zh';localize()",t.ctx);
  assert.match(scope.textContent,/相遇的日子/);
- assert.match(scope.textContent,/料理等级、岛屿加成和锅子容量/);
+ assert.match(scope.textContent,/料理等级、营地奖励和锅子容量/);
  assert.match(scope.textContent,/只同步有变化的类别/);
- assert.match(scope.textContent,/Box 评分和收藏双向同步。历史评分只读/);
+ assert.match(scope.textContent,/宝可梦盒评分和收藏双向同步。历史评分只读/);
  assert.doesNotMatch(scope.textContent,/配队|食材产量|培养计划|任务|笔记/);
  assert.match(t.find('.sync-confirm').textContent,/移除同步凭证及加密评分缓存/);
  await t.click('cancel');
  t.publish({provider:'relay'});
  assert.doesNotMatch(scope.textContent,/\.enc/);
- assert.match(scope.textContent,/同步宝可梦、糖果、友好度等级、背包、料理等级、岛屿加成和锅子容量/);
+ assert.match(scope.textContent,/同步宝可梦、糖果、友情等级、食材包包、料理等级、营地奖励和锅子容量/);
  assert.match(scope.textContent,/收藏保留在本机/);
  assert.deepEqual(t.calls,[]);
 });
@@ -274,7 +314,7 @@ test('synced rating count is shown only for paired GitHub devices with a valid c
  assert.equal(row.hidden,true);
  assert.match(t.find('.sync-error').textContent,/Box synced\. Could not verify the encrypted ratings/);
  vm.runInContext("lang='zh';localize()",t.ctx);
- assert.match(t.find('.sync-error').textContent,/Box 已同步。加密评分未通过验证/);
+ assert.match(t.find('.sync-error').textContent,/宝可梦盒已同步。加密评分未通过验证/);
  t.publish({phase:'error',error:'ratingsModel'});
  assert.ok(row.hidden);
  assert.match(t.find('.sync-error').textContent,/不支持云端的评分版本/);

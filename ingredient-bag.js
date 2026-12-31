@@ -55,7 +55,7 @@ window.IngredientBag=(()=>{
    undo.textContent=stale?t('舍弃并重新加载','Discard and reload'):t('撤销更改','Undo edits');
    save.querySelector('span').textContent=tr(sync?.connected&&sync.autoSync!==false?'Save and sync':'Save changes');
    let text='';
-   if(stale)text=t('背包已在别处更改。请核对草稿，再重新加载。','Bag changed elsewhere. Review your draft before reloading.');
+   if(stale)text=t('食材包包已在别处更改。请核对草稿，再重新加载。','Ingredients Pocket changed elsewhere. Review your draft before reloading.');
    else if(outcome==='error')text=t('未能保存。请检查浏览器存储权限和可用空间。','Could not save. Check browser storage and available space.');
    else if(bad)text=t('请输入 0 到 1,000,000 的整数。','Enter a whole number from 0 to 1,000,000.');
    else if(dirty)text=t('更改尚未保存','Unsaved changes');
@@ -90,7 +90,7 @@ window.IngredientBag=(()=>{
    if(baseline!==snapshot()&&!isEditing())load();
    if(!panel.isConnected)tools.after(panel);
    if(entering)panel.open=lastRoute==='#ingredients/bag'||isEditing();
-   find('summary b').textContent=t('食材背包','Ingredient Bag');
+   find('summary b').textContent=t('食材包包','Ingredients Pocket');
    find('.cx-bag-head p').textContent=t('未知库存留空','Leave unknown counts blank');
    filter();totals();
  }

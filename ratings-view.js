@@ -193,12 +193,12 @@ window.RatingView=(()=>{
    if(!s)return '';
    const on=v=>v?'ON':'OFF';
    const line=(en,zh)=>translated(en.filter(Boolean).join(' · '),zh.filter(Boolean).join(' · '));
-   const map=line([s.map,s.area===null?'No island':s.area,s.event&&'Event Bonus '+s.event,
+   const map=line([s.map,s.area===null?'No Area Bonus':s.area,s.event&&'Event Bonus '+s.event,
      s.camp!=null&&'Good Camp Ticket '+on(s.camp),!compact&&s.cooking&&'Cooking Mode '+s.cooking],
-     [s.map,s.area===null?'无岛屿加成':s.area,s.event&&'活动加成 '+s.event,s.camp!=null&&'好露营券 '+on(s.camp),
+     [s.map,s.area===null?'无营地奖励':s.area,s.event&&'活动加成 '+s.event,s.camp!=null&&'好露营券 '+on(s.camp),
       !compact&&s.cooking&&'料理模式 '+s.cooking]);
    if(compact)return map?'<small>'+map+'</small>':'';
-   const pool=line([s.pool,s.lockedGold!=null&&'Locked Gold Subskill Count '+s.lockedGold,
+   const pool=line([s.pool,s.lockedGold!=null&&'Locked Gold Sub Skill Count '+s.lockedGold,
      s.fullySeeded!=null&&'Fully Seeded '+on(s.fullySeeded),s.upgradeSelf!=null&&'Fully Upgrade Self '+on(s.upgradeSelf)],
      [s.pool,s.lockedGold!=null&&'锁定金色副技能数 '+s.lockedGold,s.fullySeeded!=null&&'种子全满 '+on(s.fullySeeded),
       s.upgradeSelf!=null&&'自身完全升级 '+on(s.upgradeSelf)]);
@@ -324,24 +324,24 @@ window.RatingView=(()=>{
  });
  document.addEventListener('change',e=>{if(e.target.matches('select[data-rv]'))preview(e.target)});
  Object.assign(uiText,{
-   'Select the rated Berry above to view its results.':'此偏好未评分，可点另一种树果查看对应的结果。',
+   'Select the rated Berry above to view its results.':'此条件下暂无评分，可切换树果条件查看。',
    'No saved result for this build.':'此配置暂无历史记录。',
    'Daily output from Pokébox. No PR at this level.':'Pokébox 每日产出，此等级暂无 PR。',
    'No PR at this level. Select a recorded level or metric.':'此等级暂无 PR，可切换等级或指标。',
-   'Species peak is one of the strongest builds for this metric and level. Its ingredients and Main Skill level can differ from yours.':'同种族巅峰展示该等级、该指标下的一组最强配置。食材和主技能等级可能与你的不同。',
-   'Rank':'排名','Species comparison':'同种族对比','Intra-Species':'同种族',
+   'Species peak is one of the strongest builds for this metric and level. Its ingredients and Main Skill level can differ from yours.':'同种最高产出显示该等级、该指标下的一组最强配置。食材和主技能等级可能与你的不同。',
+   'Rank':'排名','Species comparison':'同种对比','Intra-Species':'同种',
    'Rating metric':'评分指标','Rating details':'评分详情',
-   'Output unit':'产出单位','Rating date':'评分日期','Neutralizing Mint':'净白薄荷','Neutral':'中性','Original Box number':'原 Box 编号',
+   'Output unit':'产出单位','Rating date':'评分日期','Neutralizing Mint':'净白薄荷','Neutral':'中性','Original Box number':'原宝可梦盒编号',
    'times/day':'次/天','ingredients/day':'个/天','strength/day':'能量/天',
-   'Your build':'当前配置','Species peak':'同种族巅峰','Peak':'巅峰',
-   'Regular Berry':'普通树果','Favorite Berry':'偏好树果','Favorite Berry effect':'偏好树果加成',
+   'Your build':'当前配置','Species peak':'同种最高产出','Peak':'巅峰',
+   'Regular Berry':'一般树果','Favorite Berry':'喜欢的树果','Favorite Berry effect':'喜欢的树果加成',
    'of peak':'巅峰达成率','% of peak':'达成率','Not rated':'未评分',
-   'Level comparison':'各等级对比','Imported Box stats':'导入的 Box 数据',
-   'These values retain the original Box settings. Compare builds using the ratings above.':'这里保留导入时的设置，可能含岛屿或活动加成。对比配置时请使用上方相同条件下的数值。',
+   'Level comparison':'各等级对比','Imported Box stats':'导入的宝可梦盒数据',
+   'These values retain the original Box settings. Compare builds using the ratings above.':'这里保留导入时的设置，可能含营地奖励或活动加成。对比配置时请使用上方相同条件下的数值。',
    'Sub Skill preview':'模拟更换副技能','With swap':'更换后','Swap effect':'相对当前配置',
    'Preview only. Your Pokémon Box stays unchanged.':'仅供模拟，不会修改 Pokémon Box。',
    'Build unavailable':'未记录配置','Rating level':'评估等级','Current level':'当前等级',
-   'PR ranks this Pokémon within its species. % of peak compares its output with the best at this level.':'PR 是同种族中的百分位。达成率是当前配置的产出除以同等级、同条件下的巅峰产出。'
+   'PR ranks this Pokémon within its species. % of peak compares its output with the best at this level.':'PR 是同种宝可梦中的百分位。达成率是当前配置的产出除以同等级、同条件下的巅峰产出。'
  });
  function clear(){
    current=undefined;

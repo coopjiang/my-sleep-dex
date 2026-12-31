@@ -1,0 +1,212 @@
+/* One panel on all routes. Geometry belongs here, never in a page override.
+   Share the same inset with the editable strip, even while it is being moved. */
+body[data-page] #tools{
+ --toolbar-x:16px;--toolbar-y:14px;--row-gap:10px;--control-height:44px;
+ --control-radius:11px;--panel-gap:16px;--panel-radius:19px;
+ display:block;margin:0 0 var(--panel-gap);background:white;
+ border-radius:var(--panel-radius);border:1px solid var(--line);box-shadow:0 3px 9px #27427505
+}
+/* The optional square grid determines row height only on a toolbar that
+   actually hosts it. Other pages still use the shared default height. */
+body[data-page] #tools:has(>.bq-bar){--control-height:var(--bq-side,50px)}
+.cx-top{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:var(--row-gap);
+ padding:var(--toolbar-y) var(--toolbar-x);min-width:0
+}
+.cx-top>*{min-width:0}
+.cx-top [data-toolbar-extra]{gap:var(--row-gap)}
+.cx-top :is(button,a):focus-visible{outline:2px solid #db890c;outline-offset:1px}
+.cx-views,.cx-lookup{display:flex;align-items:center;gap:var(--row-gap)}
+.cx-views .cx-rail{flex:1}
+.cx-tabs button,.cx-search,.cx-filter,.cx-rail,.cx-rail :is(button,a),.cx-icon{display:flex;align-items:center}
+:is(.cx-tabs,.cx-rail) :is(button,a),.cx-filter,.cx-search,.cx-icon{
+ justify-content:center;gap:6px;font-size:14px;font-weight:790;white-space:nowrap
+}
+.cx-rail a{min-width:0;text-decoration:none}
+.cx-icon{background:var(--bg);width:34px;height:34px;color:#627698;border-radius:10px}
+.cx-search,.cx-filter{background:#fff;border:1px solid var(--line);border-radius:11px;height:42px;padding:0 13px}
+.cx-search{flex:1;min-width:0;color:#71839e;background:#f6f9fd;gap:8px;border-color:#e4ebf4}
+.cx-search input{width:100%;border:none;outline:none;color:var(--ink);min-width:0;background:none;padding:0;font-size:14px;font-weight:650}
+.cx-search:focus-within{box-shadow:0 0 0 3px #dce7fc;border-color:#7d9fe5}
+.cx-rail,.cx-layout{border-radius:12px;background:#edf2fa;gap:2px;padding:4px;min-width:0}
+.cx-rail :is(button,a){flex:1;border-radius:9px;color:#5d7192;height:36px;padding:0 6px;gap:4px}
+[data-bq-levels]{position:relative;min-height:var(--control-height);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.cx-level-unit{
+ position:absolute;left:50%;bottom:2px;transform:translateX(-50%);
+ white-space:nowrap;font-size:10px;line-height:1;font-weight:810;color:#8395b0;pointer-events:none
+}
+/* Keep the digits centered. Match the inset of the adjacent form switch
+   and extend the hit area through the rail's 4px padding. */
+.cx-level [data-cx=level]{position:relative;align-self:stretch;height:auto;min-width:0}
+.cx-level [data-cx=level]::after{content:"";position:absolute;inset:-4px 0}
+.cx-level:has(>[data-cx=level][aria-pressed=true])>.cx-level-unit{display:none}
+/* Specialty switches. Original RaenonX white glyphs on color-coded disks. */
+.cx-tabs{container:specialty / inline-size;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;min-width:0}
+.cx-tabs .cx-spec{border-radius:12px;height:var(--control-height,44px);min-height:0;gap:6px;font-size:14px;font-weight:800;border:1.5px solid transparent;color:var(--deep);background:var(--pale);padding:4px 5px;line-height:1.1}
+.cx-spec[data-v=Berries]{--deep:#a8344c;--accent:#d9536e;--pale:#fff0f3}
+.cx-spec[data-v=Skills]{--deep:#6845ab;--accent:#8960c9;--pale:#f3efff}
+.cx-spec[data-v=Ingredients]{--deep:#176f59;--accent:#289778;--pale:#e8f8ef}
+.cx-spec[data-v=All]{--deep:#2b5da1;--accent:#497fc6;--pale:#eaf2ff}
+.cx-tabs .cx-spec img{display:block;flex:none;background:var(--accent);width:23px;height:23px;padding:3px;border-radius:50%;object-fit:contain}
+.cx-tabs .cx-spec[aria-pressed=true]{color:white;background:var(--deep);border-color:var(--deep)}
+.cx-tabs .cx-spec[aria-pressed=true] img{background:transparent}
+.cx-compare-bar{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr) auto;gap:var(--row-gap);align-items:center}
+.cx-compare-bar .cx-filter{height:var(--control-height);padding-inline:20px}
+.cx-compare-bar .cx-level button{min-width:0}
+.cx-custom .cx-form{background:#d8e5ff}
+.cx-compare-bar .cx-form{container:box-forms / inline-size}
+.cx-rail.cx-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.cx-rail.cx-form button{height:calc(var(--control-height,44px) - 8px);padding:0 3px;min-width:0;white-space:normal;line-height:1.1;text-align:center;text-wrap:balance}
+.cx-rail a[aria-current],.cx-rail button[aria-pressed=true],.cx-layout button[aria-pressed=true]{
+ background:white;color:#2453a0;box-shadow:0 1px 5px #17346921,0 0 0 1px #345c9c09;font-weight:860
+}
+.cx-rail a:not([aria-current]):hover{background:#fff8}
+.cx-compare-bar:not(:has(.cx-filter)){grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
+.cx-tabs .cx-spec:is([data-cx=all],[data-v=any]){--deep:#335ba9;--pale:#eff4fd;--accent:#5374bc}
+.cx-lookup{container:box-lookup / inline-size;position:relative;min-width:0}
+.cx-lookup :is(.cx-search,.cx-add,.cx-sort-control,.cx-layout,.cx-icon),.cx-views .form-toggle{
+ height:var(--control-height);border-radius:var(--control-radius)
+}
+.cx-lookup .cx-icon{width:var(--control-height);flex:none;background:#eef3fb;color:#556f9a}
+.cx-lookup .cx-favorite[aria-pressed=true]{background:#fff4cf;color:#bc7900}
+.cx-favorite[aria-pressed=true] svg{fill:#ffc444}
+.cx-picker{display:flex;position:relative;align-items:center;min-width:0;color:#254e97}
+.cx-picker :is(select,.ds-trigger){
+ appearance:none;width:100%;height:var(--control-height);color:inherit;background:#eef4ff;
+ font-size:14px;font-weight:820;line-height:1.25;padding:0 32px 0 12px;
+ border:1px solid #c8dafa;border-radius:var(--control-radius);white-space:nowrap;text-overflow:ellipsis
+}
+.cx-picker svg{position:absolute;right:9px;pointer-events:none}
+.cx-lookup .cx-picker{flex:0 0 clamp(112px,32%,260px)}
+@media(min-width:801px){
+ .cx-top:has(>.cx-views),.cx-top:has(>.cx-candy-nav){grid-template-columns:auto minmax(0,1fr)}
+ .cx-views .cx-rail a{padding-inline:18px;flex:auto}
+ .cx-top>[data-toolbar-extra]{grid-column:1/-1}
+}
+@media(max-width:960px){
+ body[data-page] #tools{--toolbar-x:12px;--toolbar-y:12px;--row-gap:8px}
+}
+@media(max-width:700px){
+ body[data-page] #tools{--toolbar-x:10px;--toolbar-y:10px;--row-gap:6px;--panel-radius:16px;--panel-gap:12px}
+ .cx-views .cx-rail a,.cx-views .form-toggle,.cx-picker :is(select,.ds-trigger){font-size:13px}
+ .cx-views .form-toggle{gap:5px;padding-inline:9px}
+}
+@media(max-width:440px){
+ body[data-page] #tools{--toolbar-x:9px;--toolbar-y:9px;--row-gap:5px}
+ .cx-views .cx-rail a{gap:4px}
+ .cx-views .cx-rail svg{width:16px}
+ .cx-views .form-toggle .glints{display:none}
+}
+@media(max-width:375px){
+ body[data-page] #tools{--toolbar-x:7px;--toolbar-y:8px;--row-gap:4px}
+ .cx-picker :is(select,.ds-trigger){padding-inline:7px 23px;font-size:12px}
+ .cx-picker svg{right:5px}
+ .cx-views .cx-rail a{font-size:12px}
+ .cx-views .cx-rail svg{display:none}
+}
+/* A short label lets the same field sit beside Add, sort and view actions. */
+.cx-box-search{flex:1;min-width:0}
+.cx-box-search .cx-search{width:100%}
+.cx-search-cancel{display:none}
+.cx-lookup .cx-search span{display:none}
+@container box-lookup (max-width:680px){
+ /* Reserve the compact row while search expands over its other actions. */
+ .cx-box-search .cx-search{position:relative;z-index:2}
+ .cx-search-cancel{
+   display:flex;align-items:center;justify-content:center;position:absolute;inset:0 0 0 auto;
+   width:56px;z-index:2;font-size:14px;font-weight:830;color:var(--blue);border-radius:11px;
+   visibility:hidden;opacity:0;pointer-events:none
+ }
+ .cx-box-search.is-searching .cx-search{width:calc(100cqw - 66px);background:#f6f9fd}
+ .cx-box-search.is-searching .cx-search-cancel{visibility:visible;opacity:1;pointer-events:auto}
+ .cx-box-search.is-searching~*{visibility:hidden;pointer-events:none;opacity:0}
+ .cx-search-cancel:active{background:var(--wash)}
+}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes cx-search-spring{
+   0%,100%{transform:scaleY(1)}
+   26%{transform:scaleY(.93)}
+   47%{transform:scaleY(1.05)}
+   66%{transform:scaleY(.975)}
+   84%{transform:scaleY(1.012)}
+ }
+ @container box-lookup (max-width:680px){
+   .cx-box-search .cx-search{transition:width .16s ease-out}
+   .cx-box-search.is-searching .cx-search{
+     transition:width .29s cubic-bezier(.2,1.2,.35,1);
+     transition-timing-function:linear(0,.29 9%,.75 20%,1.025 35%,.978 52%,1.011 68%,.996 84%,1);
+     animation:cx-search-spring .29s ease-in-out
+   }
+   .cx-search-cancel{transition:opacity .09s ease-out}
+   .cx-box-search.is-searching .cx-search-cancel{transition-delay:.055s}
+   .cx-box-search~*{transition:opacity .105s .055s ease-out}
+   .cx-box-search.is-searching~*{transition:opacity .075s ease-out,visibility 0s .075s}
+ }
+}
+@container box-lookup (max-width:465px){
+ .cx-lookup .cx-search:has(span){display:grid;grid-template-columns:auto minmax(0,1fr);justify-content:start}
+ .cx-lookup .cx-search :is(input,span){grid-area:1/2}
+ .cx-lookup .cx-search:has(span) input::placeholder{color:transparent}
+ .cx-lookup .cx-box-search.is-searching input::placeholder{color:#6d81a3}
+ .cx-lookup .cx-search input:placeholder-shown:not(:focus)+span{display:block;pointer-events:none;font-size:13px;color:#6d81a3;font-weight:680}
+}
+@container box-lookup (max-width:325px){
+ .cx-lookup .cx-search:has(span){gap:0;padding-inline:5px}
+ .cx-lookup .cx-search:has(span) svg{display:none}
+ .cx-lookup .cx-search input:placeholder-shown:not(:focus)+span{font-size:12px}
+}
+@container box-lookup (max-width:410px){.cx-lookup .cx-icon{width:38px}}
+@container box-lookup (max-width:290px){.cx-lookup .cx-icon{width:34px}}
+
+@container box-forms (max-width:220px){html[lang=en] .cx-form button span{max-width:10ch}}
+@media(hover:hover){.cx-tabs .cx-spec:hover{border-color:var(--accent)}}
+@media(max-width:960px){
+ .cx-rail button{font-size:13px;padding:0 3px}
+ .cx-rail{gap:0}
+}
+@media(max-width:705px){
+ .cx-search{gap:5px;padding-inline:8px}
+ .cx-search input{font-size:16px}
+ .cx-search input::placeholder{font-size:13px;opacity:1;color:#6d81a3}
+}
+@media(max-width:560px){
+ .cx-compare-bar{grid-template-columns:minmax(0,1.06fr) minmax(0,1fr) 46px}
+ .cx-compare-bar .cx-level button{padding:0 1px}
+ .cx-compare-bar .cx-form button{font-size:12px;letter-spacing:-.01em;padding:0 1px}
+}
+@media(max-width:440px){.cx-compare-bar .cx-level{padding-inline:2px}}
+@media(max-width:375px){
+ .cx-compare-bar{grid-template-columns:minmax(0,1.04fr) minmax(0,1fr) 42px}
+ .cx-compare-bar .cx-form button{font-size:11.5px}
+ .cx-compare-bar .cx-level button{font-size:12px}
+}
+@media(max-width:349px){
+ .cx-compare-bar .cx-form{padding-inline:1px}
+ .cx-compare-bar .cx-form button{font-size:10.5px}
+ .cx-search{padding-inline:6px}
+ .cx-search svg{display:none}
+}
+
+
+/* The Box row and a half-width Rankings row adapt to their own available width. */
+@container specialty (max-width:900px){
+ .cx-tabs .cx-spec{font-size:13px;padding:3px}
+}
+@container specialty (max-width:660px){
+ .cx-tabs .cx-spec{font-size:12.5px;gap:4px;padding:0 1px;border-radius:10px}
+ .cx-tabs .cx-spec img{width:19px;height:19px;padding:2px}
+}
+@container specialty (max-width:555px){
+ html[lang=en] .cx-tabs .cx-spec{flex-direction:column;font-size:11px;gap:2px}
+}
+@container specialty (max-width:335px){
+ html[lang=en] .cx-spec[data-v=Ingredients]{letter-spacing:-.04em}
+ .cx-tabs .cx-spec{font-size:12px;gap:2px}
+ .cx-tabs .cx-spec img{width:16px;height:16px}
+}
+@container specialty (max-width:309px){
+ .cx-tabs .cx-spec{font-size:11px}
+ html[lang=en] .cx-tabs .cx-spec{font-size:10px}
+}
+@media(max-width:705px){.cx-tabs{gap:5px}}
+@media(max-width:375px){.cx-tabs{gap:3px}}

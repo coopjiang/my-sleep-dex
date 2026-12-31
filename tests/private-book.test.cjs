@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const vm=require('node:vm');
 const scripts=['dex','teams','zh','yields','production','img/box-art','box-store','ratings-view',
-  'private-book','ratings','sync-storage','sync-github','sync','app'].map(file=>({
+  'private-book','ratings','sync-storage','sync-github','sync','page-toolbar','app'].map(file=>({
     file,script:new vm.Script(readFileSync(require.resolve('../'+file+'.js'),'utf8'),{filename:file+'.js'})
   }));
 const repo='test-owner/fixture';

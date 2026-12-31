@@ -2,7 +2,7 @@
 window.BoxFocus=(()=>{
  'use strict';
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- function open({anchor,html,label,className='',onClose}){
+ function open({anchor,html,label,className='',onReturn,onClose}){
    const dialog=document.createElement('dialog'),previous=document.activeElement;
    const viewport=window.visualViewport;
    let motion,closing=false,finished=false,accepted=false,backdrop=false;
@@ -62,7 +62,18 @@ window.BoxFocus=(()=>{
      closing=true;
      accepted=save===true;
      dialog.setAttribute('data-closing','');
-     motion=zoom(true);
+     if(onReturn){
+       // A resizable control can land on a different row. Let its editor
+       // lay out the draft before restoring visibility and keyboard focus.
+       motion?.cancel();
+       const result=onReturn(accepted,!reduced.matches&&!!dialog.animate);
+       if(result?.target&&result.target!==anchor){
+         anchor?.classList.remove('box-focus-origin');
+         anchor=result.target;
+         anchor.classList.add('box-focus-origin');
+       }
+       motion=result?.motion;
+     }else motion=zoom(true);
      if(motion)motion.onfinish=motion.oncancel=finish;
      else finish();
    }

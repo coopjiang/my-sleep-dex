@@ -2,25 +2,25 @@
 let lang='en';
 try{if(localStorage.getItem('fieldbook.language')==='zh')lang='zh'}catch{}
 const uiText={
-'Fieldbook':'图鉴导航','Ingredients':'食材','Teams':'配队','Training':'培养','Pokédex':'图鉴',
+'Box':'宝可梦盒','Fieldbook':'网站导航','Ingredients':'食材','Teams':'配队','Training':'培养','Pokédex':'图鉴',
 'Ingredient Leaders':'食材产量榜','Compare the top Pokémon for each ingredient by daily yield.':'对比各食材在不同培养阶段的最高日产量。',
-'Island Teams':'岛屿配队','Nine islands, with fixed teams and three cooking options.':'九张地图的固定队和三类料理队。',
+'Area Teams':'营地配队','Compare fixed teams and cooking teams for each area.':'比较各营地的固定队和料理队。',
 'Training Plan':'培养计划','Keep track of your next evolutions and level targets.':'记录下一步进化和升级目标。',
-'Browse all 260 entries and preview Shiny forms.':'浏览全部 260 个条目，预览异色形态。',
+'Browse Pokémon and preview Shiny Pokémon.':'浏览宝可梦并预览异色宝可梦。',
 'Snapshot settings and data sources':'记录设置和来源',
 'Private fieldbook':'私有记录',
 'Private notes':'私有笔记',
 'Pair with the private GitHub repository that holds your fieldbook to view saved teams, ratings, ingredient yields and training plans.':'与保存私有记录的 GitHub 私有仓库配对，即可查看配队、评分、食材产量与培养计划。',
-'You can still add Pokémon, compare local yields and plan training in your Box.':'你也可以直接在 Box 中添加宝可梦、对比本地产量并安排培养。',
-'Open Box':'打开 Box',
+'You can still add Pokémon, compare local yields and plan training in your Box.':'你也可以直接在宝可梦盒中添加宝可梦、对比本地产量并安排培养。',
+'Open Box':'打开宝可梦盒',
 'Search':'搜索','Controls':'操作','Compare with':'对比阶段','Final Evolution':'最终进化','Current':'当前','Preview':'预览','Ingredient':'食材','Change':'变化','Saved':'收藏',
 'Search ingredient or Pokémon':'搜索食材或宝可梦','Search Pokémon':'搜索宝可梦',
 'Star ingredients to save them here.':'点击星标即可收藏食材。','No matching ingredients':'没有找到匹配的食材','Show all':'显示全部',
 'Export CSV':'导出 CSV','Close':'关闭','Top daily yield at each preview stage':'每个预览阶段的最高日产量',
 'Final Evolution keeps the recorded level. Level previews apply Final Evolution and a minimum level. The winner can change at each stage.':'「最终进化」保留记录中的等级。等级预览会同时模拟最终进化和最低等级。不同阶段的榜首可能是不同个体。',
-'Ingredient Info on RaenonX':'在 RaenonX 查看食材详情','Island':'岛屿','Fixed':'固定队',
+'Ingredient Info on RaenonX':'在 RaenonX 查看食材详情','Area':'营地','Fixed':'固定队',
 'Weekly Strength':'每周能量','All day · No swaps':'全天固定 · 无轮换','Berry Strength':'树果能量','Main Skill Strength':'主技能能量','Featured recipes':'主要食谱',
-'Island teams':'入选队伍','Names show the projected evolution. The reference number identifies a saved build.':'名称显示预览中的进化形态，编号对应配队记录里的具体个体。',
+'Area teams':'营地队伍','Names show the projected evolution. The reference number identifies a saved build.':'名称显示预览中的进化形态，编号对应配队记录里的具体个体。',
 'Show only favorite Pokémon':'仅显示收藏的宝可梦','Star Pokémon to save them here.':'点击星标即可收藏宝可梦。','No matching Pokémon':'没有匹配的宝可梦',
 'Team':'配队','Team + Ingredients':'配队及食材','Team builds':'配队个体','Ingredient leads':'食材榜首',
 'Save to Pokédex favorites':'收藏到图鉴','Fixed teams':'固定队','Cooking teams':'料理队',
@@ -36,9 +36,10 @@ function tr(s){
  if(lang==='en'||!s)return s;
  if(Object.hasOwn(uiText,s))return uiText[s];
  if(Object.hasOwn(window.ZH||{},s))return window.ZH[s];
+ if(s.startsWith('Box sync · '))return tr('Box sync')+' · '+tr(s.slice('Box sync · '.length));
  return s.replace(/^(Lv\. \d+) preview$/,'$1 预览').replace(/^Sort by (.*)$/,(_,t)=>'按'+tr(t)+'排序')
  .replace(/^(\d+) of 20 ingredients.*$/,'共 20 种食材，显示 $1 种。点开任意一行查看五档产量。')
- .replace(/^Area bonus /,'岛屿加成 ').replace(/^Same species without swaps · (.*) weekly Strength$/,'同阵容不轮换 · 每周能量 $1')
+ .replace(/^Area bonus /,'营地奖励 ').replace(/^Same species without swaps · (.*) weekly Strength$/,'同阵容不轮换 · 每周能量 $1')
  .replace(/^Master (\d+)$/,'大师 $1')
  .replace(/^Recorded Lv\. (\d+) · (.*) · Preview Lv\. (\d+)$/,(_,lv,n,next)=>'记录 Lv. '+lv+' · '+tr(n)+' · 预览 Lv. '+next)
  .replace(/^(Lv\. \d+ · )(.+)$/,(_,lv,n)=>lv+tr(n))

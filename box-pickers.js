@@ -263,8 +263,8 @@ window.BoxPickers=(()=>{
  function nature({data}){
    const axes=['speed','mood','ingredient','mainSkill','exp'];
    const short=t(['速度','活力','食材','主技能','EXP'],['Speed','Energy','Ingredient','Skill','EXP']);
-   const full=t(['帮手速度','活力回复量','食材发现率','主技能发动几率','EXP获得量'],
-     ['Speed of help','Energy recovery','Ingredient finding','Main skill chance','EXP gains']);
+   const full=t(['帮忙速度','活力回复量','食材发现率','主技能发动几率','EXP获得量'],
+     ['Speed of Help','Energy Recovery','Ingredient Finding','Main Skill Chance','EXP Gains']);
    const name=n=>t(BoxNames.nature(n),n);
    const label=effects=>effects?.up?`<span>${full[axes.indexOf(effects.up)]} <i class="bp-up">▲▲</i></span><span>${full[axes.indexOf(effects.down)]} <i class="bp-down">▼▼</i></span>`:
      effects?t('没有性格带来的特色','This nature has no effect'):t('未知','Unknown');
@@ -298,7 +298,7 @@ window.BoxPickers=(()=>{
      ${time('hours',total==null?null:Math.floor(total/60),Math.floor(1e8/60),t('小时','h'))}
      ${time('minutes',total==null?null:total%60,59,t('分钟','min'))}
      <button type="button" data-bp="clear-time">${t('清空','Clear')}</button>
-     </div><div class="bp-group"><b>${t('睡眠缎带','Good-Night Ribbon')}</b><div class="bp-ribbons">${[0,1,2,3,4].map(n=>
+     </div><div class="bp-group"><b>${t('睡饱饱奖章','Good-Night Ribbon')}</b><div class="bp-ribbons">${[0,1,2,3,4].map(n=>
      `<button type="button" data-bp="ribbon" data-value="${n}" ${selected(data.ribbon===n)}>
        ${n?image('ribbon',n,28)+'Lv. '+n:t('无','None')}</button>`).join('')}</div></div>`;
  }

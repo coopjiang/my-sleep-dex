@@ -4,6 +4,22 @@
  const api=window.BoxSync;
  if(!api)return;
  const labels={loading:'Checking…',off:'Off',manual:'Manual',syncing:'Syncing…',synced:'Synced',pending:'Changes pending',conflict:'Needs review',error:'Sync paused'};
+ // Keep the silhouette still. The mark inside the cloud also distinguishes
+ // states when color or animation isn't available.
+ const marks={
+   off:'<path d="M4 3.5 22 22.5" stroke-width="2.3"/>',
+   loading:'<g fill="currentColor" stroke="none"><circle cx="8.5" cy="13" r="1.35"/><circle cx="13" cy="13" r="1.35"/><circle cx="17.5" cy="13" r="1.35"/></g>',
+   manual:'<path d="M13 17V9m-3.6 3.6L13 9l3.6 3.6"/>',
+   pending:'<circle cx="13" cy="13" r="5" stroke-width="1.65"/><path d="M13 10.4V13l1.9 1.2" stroke-width="1.55"/>',
+   syncing:'<path d="M8.4 11.6a4.9 4.9 0 0 1 9-1L18 12m0-3.5V12h-3.5M17.6 14.4a4.9 4.9 0 0 1-9 1L8 14m0 3.5V14h3.5" stroke-width="1.7"/>',
+   synced:'<path d="m8.5 13 3.1 3.2 6.2-6.5" stroke-width="2.35"/>',
+   conflict:'<path d="M13 18v-3L8.5 10m0 3.4V10H12m1 5 4.5-5m-3.5 0h3.5v3.4" stroke-width="1.8"/>',
+   error:'<path d="M13 8.8v5.1m0 3.2v.05" stroke-width="2.5"/>'
+ };
+ const cloud=key=>`<svg viewBox="0 0 26 26" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+   <path d="M7 21a5.75 5.75 0 0 1-1-11.4 7.5 7.5 0 0 1 14.7.4A5.6 5.6 0 0 1 19.5 21Z" fill="currentColor" fill-opacity=".09"/>
+   <g class="sync-mark">${marks[key]}</g>
+ </svg>`;
  const errors={
    offline:'Cannot reach sync storage. Check your connection and try again.',
    auth:'Access denied. Check the access code or token and its permissions.',
@@ -19,7 +35,7 @@
    tooLarge:'This Box exceeds the sync size limit. Download a backup before reducing it.',
    unsupported:'Sync needs a secure connection and a browser with encryption support.',
    rate:'Too many requests. Wait a few minutes before trying again.',
-   busy:'Finish editing or save your Bag before syncing.'
+   busy:'Finish editing or save your Ingredients Pocket before syncing.'
  };
  const message=code=>Object.hasOwn(errors,code)?errors[code]:errors.invalid;
  const phase=s=>Object.hasOwn(labels,s.phase)?s.phase:'error';
@@ -66,7 +82,23 @@
  function badge(parent){
    const node=el(parent,'span','sync-status');
    node.setAttribute('role','status');
-   return s=>{node.dataset.phase=phase(s);text(node,labels[phase(s)])};
+   const art=el(node,'span','sync-cloud');
+   art.setAttribute('aria-hidden','true');
+   const caption=el(node,'span','sync-caption');
+   return s=>{
+     const key=phase(s);
+     if(node.dataset.phase===key)return;
+     node.dataset.phase=key;
+     art.innerHTML=cloud(key);
+     text(caption,labels[key]);
+     if(parent===home){
+       const title='Box sync · '+labels[key];
+       parent.setAttribute('title',tr(title));
+       // Preserve the new English source across subsequent language changes.
+       const attr=parent.getAttributeNode?.('title');
+       if(attr)originals.set(attr,title);
+     }
+   };
  }
 
  function autoSwitch(parent){
@@ -85,30 +117,21 @@
    };
  }
  let home,panel;
- function mount(tools){
+ function mount(switcher){
    if(home?.isConnected)return;
-   home=el(null,'div','sync-card');
-   const manage=button(home,'open',null,'sync-home');
-   manage.setAttribute('aria-haspopup','dialog');
-   el(manage,'span','sync-cloud').setAttribute('aria-hidden','true');
-   el(manage,'strong','','Box sync');
-   const status=badge(manage);
-   const link=el(manage,'span','sync-link');
-   const updateAuto=autoSwitch(home);
-   home.update=s=>{
-     status(s);updateAuto(s);
-     home.dataset.provider=s.connected?s.provider:'';
-     text(link,s.phase==='conflict'?'Review':s.connected?'Manage':'Set up');
-   };
+   home=button(null,'open',null,'sync-home');
+   home.setAttribute('aria-haspopup','dialog');
+   el(home,'strong','','Box sync');
+   home.update=badge(home);
    home.update(api.getState());
-   manage.addEventListener('click',()=>open());
-   tools.before(home);
+   home.addEventListener('click',()=>open());
+   switcher.before(home);
  }
  function summary(parent,title,choice){
    const card=el(parent,'div','sync-summary');
    el(card,'strong','',title);
    const data=el(card,'dl');
-   const fields={date:'Box date',count:'Pokémon',candy:'Candy families',friendship:'Friendship Level',inventory:'Bag items'};
+   const fields={date:'Box date',count:'Pokémon',candy:'Kinds of Candy',friendship:'Friendship Level',inventory:'Ingredients Pocket total'};
    const nodes={};
    for(const [key,label] of Object.entries(fields)){
      el(data,'dt','',label);nodes[key]=el(data,'dd');
@@ -257,8 +280,8 @@
      text(intro,github?'Sync your Box, cooking settings, ratings and favorites.':
        'Sync your Box and cooking settings across paired devices.');
      scope.hidden=!ready;
-     text(boxInfo,github?'Only changed categories sync. Pokémon and Date Met, Candy, Friendship Levels, Bag and cooking settings are stored separately.':
-       'This service syncs Pokémon, Candy, Friendship Levels, Bag, dish levels, area bonuses and pot capacity.');
+     text(boxInfo,github?'Only changed categories sync. Pokémon and Date Met, Candy, Friendship Levels, Ingredients Pocket and cooking settings are stored separately.':
+       'This service syncs Pokémon, Candy, Friendship Levels, Ingredients Pocket, dish levels, area bonuses and pot capacity.');
      text(cookingInfo,github?'Cooking settings include dish levels, Area Bonuses and pot capacity.':'');
      text(ratingsInfo,github?'Box ratings and favorites sync both ways. Historical ratings are read-only.':'');
      cookingInfo.hidden=ratingsInfo.hidden=!github;

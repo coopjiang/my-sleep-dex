@@ -4,12 +4,12 @@ window.BoxFriendship=(()=>{
  const t=(zh,en)=>lang==='zh'?zh:en;
  const name=id=>bookText(lang==='zh'&&window.BoxNames?.mon(id)||monName(id));
  const candyName=id=>name(id)+t('的糖果',' Candy');
- const levelLabel=()=>t('友好等级','Friendship Level');
+ const levelLabel=()=>t('友情等级','Friendship Level');
  const rankName=rank=>({
    all:t('全部','All'),none:t('未获得','No badge'),bronze:t('铜徽章','Bronze'),
    silver:t('银徽章','Silver'),gold:t('金徽章','Gold')
  })[rank];
- const unavailable=()=>t('此形态没有友情徽章','No Befriending Badges');
+ const unavailable=()=>t('这只宝可梦没有友情徽章','No Befriending Badges');
  const shown=value=>value==null?'—':fmt(value);
  const editIcon='<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/></svg>';
  const art=(key,cl,size,alt='',dir='friendship')=>
@@ -17,7 +17,7 @@ window.BoxFriendship=(()=>{
  const medal=(rank,size)=>art(rank||'friendship','fc-medal',size);
  function portrait(id,rank){
    const eligible=!!FriendBadges.thresholds[id];
-   const label=name(id)+(eligible?t(' · 睡颜预览',' · Sleeping profile preview'):'');
+   const label=name(id)+(eligible?t(' · 个人头像预览',' · Profile icon preview'):'');
    return `<span class="fc-portrait" data-rank="${rank||'none'}">
      ${art(id,'fc-face',54,label,eligible?'friendship':'dex')}${eligible?medal(rank,rank?34:20):''}
    </span>`;
@@ -50,7 +50,7 @@ window.BoxFriendship=(()=>{
    // Keep rewards browsable in an empty or partial Box. Unknown values stay
    // blank, and only an explicit save can create a new inventory row.
    const rows=BoxStore.candyRows().map((row,i)=>{
-     const hits=row.family.filter(id=>matches(names[id],window.BoxNames?.mon(id)));
+     const hits=row.family.filter(id=>matches(names[id],window.BoxNames?.mon(id),window.BoxNames?.searchAlias?.(id)));
      return {row,i,hits};
    }).filter(({hits})=>hits.length)
      .sort((a,b)=>(b.row.count??-1)-(a.row.count??-1));
@@ -77,12 +77,12 @@ window.BoxFriendship=(()=>{
      aria-pressed="${filter===rank}" aria-label="${rankName(rank)} · ${n}">
      <span>${rank==='all'?'':medal(rank==='none'?null:rank,rank==='none'?18:29)}${n}</span>${rankName(rank)}
    </button>`).join('');
-   const count=groups.length+' '+t('个家族',groups.length===1?'Candy family':'Candy families');
+   const count=groups.length+' '+t('种糖果',groups.length===1?'kind of Candy':'kinds of Candy');
    return `<div class="fc-board">
-     <div class="fc-filter" role="group" aria-label="${t('当前徽章','Current badge')}">${tabs}</div>
+     <div class="fc-filter" role="group" aria-label="${t('友情徽章','Befriending Badges')}">${tabs}</div>
      <div class="fc-caption"><span>${count}</span><span>${icon('check',15)}${t('已获得','Earned')}</span></div>
      ${groups.length?`<div class="fc-list">${groups.join('')}</div>`:
-       `<div class="fc-empty">${t('没有符合条件的形态','No matching forms')}
+       `<div class="fc-empty">${t('没有符合条件的宝可梦','No matching Pokémon')}
           <button type="button" data-box="friend-reset">${t('显示全部','Show all')}</button></div>`}
    </div>`;
  }
@@ -94,7 +94,7 @@ window.BoxFriendship=(()=>{
    if(!levels)return `<div class="fc-na">${unavailable()}</div>`;
    const next=levels.findIndex(goal=>value==null||value<goal);
    const gap=levels[next]-value;
-   const message=value==null?t('输入友好等级查看进度','Enter a Friendship Level to see progress'):
+   const message=value==null?t('输入友情等级查看进度','Enter a Friendship Level to see progress'):
      next<0?t('所有徽章均已获得','All badges earned'):
        t('距'+rankName(FriendBadges.ranks[next])+'还差 '+gap+' 级',
        gap+' level'+(gap===1?'':'s')+' to '+rankName(FriendBadges.ranks[next]));
@@ -102,12 +102,12 @@ window.BoxFriendship=(()=>{
      const rank=FriendBadges.ranks[j],earned=value>=goal;
      return `<div data-rank="${rank}" class="fc-reward${earned?' fc-earned':''}">
        <b>${rankName(rank)}</b>
-       <span class="fc-prize">${j?art(id,'fc-face',58,name(id)+t(' · 睡颜预览',' · Sleeping profile preview')):''}${medal(rank,j?37:72)}</span>
+       <span class="fc-prize">${j?art(id,'fc-face',58,name(id)+t(' · 个人头像预览',' · Profile icon preview')):''}${medal(rank,j?37:72)}</span>
        <span class="fc-goal">${earned?icon('check',14):''}Lv. ${goal}</span>
      </div>`;
    }).join('')}</div>
    <div class="fc-status">${message}</div>
-   <div class="fc-help">${t('银徽章解锁睡颜头像，金徽章增加金色边框。','Silver unlocks the sleeping profile. Gold adds a gold frame.')}</div>`;
+   <div class="fc-help">${t('银徽章开放个人头像，金徽章为头像加上限定边框。','The Silver Badge unlocks a profile icon. The Gold Badge adds an exclusive frame.')}</div>`;
  }
  const field=(key,value,label,max)=>`<input type="number" name="${key}" aria-label="${label}" inputmode="numeric" min="0" max="${max}" value="${value??''}" placeholder="—">`;
  function open(i,selected){

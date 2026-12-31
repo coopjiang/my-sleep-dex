@@ -50,13 +50,13 @@ window.BoxSkillText = (() => {
       case 9: return t(`随机让一只宝可梦立刻帮忙 ${helps} 次。`, `One random helper helps ${helps} times right away.`);
       case 10: return t(`随机获得 ${food} 个食材。`, `Gathers ${food} random ingredients.`);
       case 11: return t(`下次料理时，锅里可多放 ${pot} 个食材。`, `The next meal can fit ${pot} more ingredients.`);
-      case 13: return t(`料理大成功几率提高 ${tasty} 个百分点。`, `Extra Tasty chance rises by ${tasty} percentage points.`);
+      case 13: return t(`料理漂亮成功几率提高 ${tasty} 个百分点。`, `Extra Tasty rate rises by ${tasty} percentage points.`);
       case 14: return t(`全队各帮忙至少 ${helps / 5} 次，同属性宝可梦种类越多，次数越多。`,
                          `Each helps ${helps / 5}+ times. More same-type species increase this.`);
       case 16: {
         const own = [8,10,15,17,19,21][i];
-        return t(`自身采集 ${own} 颗树果，队友各 ${other} 颗。大成功时数量变为 3 倍。`,
-                 `Gathers ${own} Berries plus ${other} per ally. Triples on great success.`);
+        return t(`自身采集 ${own} 颗树果，队友各 ${other} 颗。漂亮成功时数量变为 3 倍。`,
+                 `Gathers ${own} Berries plus ${other} per ally. Triples on a Great Success.`);
       }
       case 20: return t(`自身采集 ${berries - 4 * other} 颗树果，队友各采集 ${other} 颗。`,
                          `Gathers ${berries - 4 * other} Berries plus ${other} per ally.`);
@@ -69,8 +69,8 @@ window.BoxSkillText = (() => {
         return t(`抽取 ${draw[i]} 个同种食材，偶尔改为获得 ${number(baseShards)} 或 ${number(baseShards * 5)} 个梦之碎片。`,
                  `Gives ${draw[i]} of one ingredient or, rarely, ${number(baseShards)} or ${number(baseShards * 5)} Dream Shards.`);
       }
-      case 31: return t(`随机获得 ${food} 个食材，料理大成功几率提高 ${tasty} 个百分点。`,
-                         `Gathers ${food} ingredients. Extra Tasty chance +${tasty} percentage points.`);
+      case 31: return t(`随机获得 ${food} 个食材，料理漂亮成功几率提高 ${tasty} 个百分点。`,
+                         `Gathers ${food} ingredients. Extra Tasty rate +${tasty} percentage points.`);
       case 32: return t(`全队各回复 ${self} 点活力，有时还能获得树果汁。`,
                          `Restores ${self} Energy each and may give Berry Juice.`);
       case 33: case 36: case 38:
@@ -81,7 +81,7 @@ window.BoxSkillText = (() => {
                          `A full team gets ${berries}+ Berries, more with varied Dragon types or Latias.`);
       case 39: return t(`获得 ${number(shards)} 个梦之碎片，卡比兽能量增加 ${number(strength)}。`,
                          `Gives ${number(shards)} Dream Shards and ${number(strength)} Strength.`);
-      case 40: return t(`卡比兽能量增加 ${number(strength)}。树果领域使超能力属性树果能量提高 ${zone}%。`,
+      case 40: return t(`卡比兽能量增加 ${number(strength)}。树果领域使芒芒果的能量提高 ${zone}%。`,
                          `Snorlax gains ${number(strength)} Strength. Berry Zone boosts Mago Berries by ${zone}%.`);
       case 1002: return t(`随机让一只宝可梦帮忙 ${helps} 次，还有机会发动主技能。`,
                            `One helper helps ${helps} times and may use its main skill.`);
@@ -97,8 +97,8 @@ window.BoxSkillText = (() => {
                            `Next pot +${pot} slots. With a Plus or Minus ally, also heals one helper.`);
       case 1010: return t(`蓄力或喷出。喷出时依蓄力次数增加 ${range} 能量。`,
                            `Stockpiles or spits up ${range} Strength based on stacks.`);
-      case 1011: return t(`下次料理锅容量增加 ${pot} 格，料理大成功几率提高 ${tasty} 个百分点。`,
-                           `Next pot +${pot} slots. Extra Tasty chance +${tasty} percentage points.`);
+      case 1011: return t(`下次料理锅容量增加 ${pot} 格，料理漂亮成功几率提高 ${tasty} 个百分点。`,
+                           `Next pot +${pot} slots. Extra Tasty rate +${tasty} percentage points.`);
       case 1012: return t(`随机让一只宝可梦回复 ${heal} 点活力，还有机会发动主技能。`,
                            `One helper gains ${heal} Energy and may use its main skill.`);
       default: return '';

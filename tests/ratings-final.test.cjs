@@ -148,7 +148,7 @@ test('skill guidance follows the selected profile inside a dialog without changi
   detail('finalMode','box',advice);
   assert.doesNotMatch(advice.outerHTML,/MAX/);
   vm.runInContext("lang='zh'",ctx);
-  assert.equal(ctx.tr('Box ratings use the saved Main Skill level.'),'Box 历史评分沿用存档时的主技能等级。');
+  assert.equal(ctx.tr('Box ratings use the saved Main Skill level.'),'宝可梦盒历史评分沿用存档时的主技能等级。');
 });
 
 test('RaenonX Total strength units translate in details and retain their exact CSV spelling',()=>{
@@ -470,7 +470,7 @@ test('disconnect immediately revokes an outstanding export and clears translated
   assert.equal(link.href,'blob:temporary');
   ctx.applyPrivateRatings(null);
   assert.equal(ctx.tr(privateLabel),privateLabel);
-  assert.equal(ctx.tr('Intra-Species'),'同种族');
+  assert.equal(ctx.tr('Intra-Species'),'同种');
   assert.equal(link.href,undefined);
   close();
   assert.deepEqual(revoked,['blob:temporary']);
@@ -537,6 +537,7 @@ test('a MAX fallback rejects mixed observations, ambiguous profiles and unrelate
 });
 
 // Exercise the shipped controls against synthetic helpers and the same rating module.
+const dexNumber=vm.runInNewContext(read('visuals.js')+';Visual.dexNumber',{uiText:{},document:{addEventListener(){}}});
 function roster(localStorage){
  const {ctx,groups,events,view}=fixture([psychic,water,lucario,electric,helper(5,'151')]);
  ctx.localStorage=localStorage;
@@ -553,8 +554,10 @@ function roster(localStorage){
     normalize:s=>s.toLowerCase(),toolbar:()=>ctx.Box.toolbar(),location:{hash:'#box'}});
  ctx.bookText=String;
  ctx.BoxStore.live.candy=[{family:['25','26'],count:42}];
- ctx.Visual.dexNumber=id=>String(id).padStart(4,'0');
+ ctx.Visual.dexNumber=dexNumber;
+ vm.runInContext(read('box-widgets.js'),ctx);
  vm.runInContext(read('box-filters.js'),ctx);
+ vm.runInContext(read('page-toolbar.js'),ctx);
  vm.runInContext(read('box-ui.js'),ctx);
  const onButton=events.click.at(-1),press=(cx,v='')=>onButton({target:{closest:()=>({dataset:{cx,v}})}});
  ctx.toolbar();
@@ -562,7 +565,7 @@ function roster(localStorage){
  const toggleShiny=()=>{press('filter');sheet.filter('shiny');sheet.filter('apply')};
  return {ctx,groups,sheet,press,metric,view,toggleShiny,ids:()=>Array.from(view().matchAll(/class="cx-card" data-i="(\d+)"/g),m=>+m[1])};
 }
-test('Box separates preview and Filter from search, Add, sort, layout and More in both languages',()=>{
+test('Box starts with nine toolbar widgets above the shortcuts in both languages',()=>{
  const actions=row=>Array.from(row.matchAll(/(?:data-cx|data-box|id)="([^"]+)"/g),m=>m[1]);
  for(const [lang,label,cancel] of [['en','Add Pokémon','Cancel'],['zh','添加宝可梦','取消']]){
    const {ctx,press,sheet}=roster();
@@ -571,10 +574,10 @@ test('Box separates preview and Filter from search, Add, sort, layout and More i
      if(empty)ctx.BoxStore.live.pokemon=[];
      ctx.toolbar();
      const html=ctx.tools.innerHTML;
-     const previewAt=html.indexOf('cx-compare-bar'),lookupAt=html.indexOf('cx-lookup');
-     assert.ok(previewAt>=0&&lookupAt>previewAt);
-     const shortcutsAt=html.indexOf('class="bq-bar"');
-     assert.ok(shortcutsAt>lookupAt);
+     const ids=Array.from(html.matchAll(/data-widget="([^"]+)"/g),m=>m[1]);
+     assert.deepEqual(ids,['specialty','levels','forms','filter','search','add','sort','layout','more','pr','bfs','berry']);
+     const previewAt=html.indexOf('data-widget="levels"'),lookupAt=html.indexOf('data-widget="search"');
+     const shortcutsAt=html.indexOf('data-widget="pr"');
      const preview=html.slice(previewAt,lookupAt),lookup=html.slice(lookupAt,shortcutsAt);
      assert.ok(preview.includes('class="cx-level-unit" aria-hidden="true">'+(lang==='en'?'Level':'等级')+'</span>'));
      assert.match(html.slice(shortcutsAt),/data-cx="shortcut"/);
@@ -601,7 +604,7 @@ test('Box separates preview and Filter from search, Add, sort, layout and More i
  }
 });
 test('Box actions and the Candy page name both Candy and Friendship Level in each language',()=>{
- for(const [lang,label] of [['en','Candy &amp; Friendship Level'],['zh','糖果与友好等级']]){
+ for(const [lang,label] of [['en','Candy &amp; Friendship Level'],['zh','糖果与友情等级']]){
    const {ctx,sheet,press}=roster();
    vm.runInContext("lang='"+lang+"'",ctx);
    press('menu');
@@ -650,6 +653,19 @@ test('Box opens and resets to actual forms, saved levels and newest registration
  ctx.toolbar();
  initial();
 });
+test('only saving a toolbar removal ends its active temporary comparison',()=>{
+ const {ctx,press}=roster();
+ press('level','50');press('form','full');press('spec','Skills');
+ const removed=['levels','forms','specialty'];
+ ctx.BoxUI.editQuickLevels().finish(false,false,null,removed);
+ assert.equal(ctx.BoxUI.comparisonLevel(),50);
+ assert.match(ctx.tools.innerHTML,/data-cx="spec" data-v="Skills"[^>]*aria-pressed="true"/);
+ ctx.BoxUI.editQuickLevels().finish(true,false,null,removed);
+ assert.equal(ctx.BoxUI.comparisonLevel(),'now');
+ assert.match(ctx.tools.innerHTML,/data-cx="spec" data-v="Skills"[^>]*aria-pressed="false"/);
+ assert.match(ctx.tools.innerHTML,/data-cx="form" data-v="full"[^>]*aria-pressed="false"/);
+ assert.deepEqual(quickLevels(ctx.tools.innerHTML),['30','50','60','70']);
+});
 const quickLevels=html=>Array.from(html.matchAll(/data-cx="level" data-v="(\w+)"/g),m=>m[1]);
 test('long-press level edits preview the rail only until the Box editor commits',()=>{
  const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
@@ -667,20 +683,22 @@ test('long-press level edits preview the rail only until the Box editor commits'
  const pick=v=>dispatch({target:{closest:()=>({dataset:{cx:'level',v}})}});
  const close=levelAction=>dispatch({target:{closest:()=>({dataset:{levelAction}})}});
  const before=JSON.stringify(ctx.BoxStore.live);
- const cancelled=ctx.BoxUI.editQuickLevels(true);
+ const choose=d=>d.choose({anchor:rail,value:d.value,apply:next=>{d.value=next}});
+ const preview=d=>quickLevels(ctx.BoxUI.levelRail({quickLevels:d.value}));
+ const cancelled=ctx.BoxUI.editQuickLevels();
+ choose(cancelled);
  pick('10');pick('50');pick('25');
- assert.deepEqual(quickLevels(rail.outerHTML),['30','50','60','70']);
+ assert.deepEqual(preview(cancelled),['30','50','60','70']);
  close('done');
- assert.deepEqual(quickLevels(rail.outerHTML),['25','30','60','70']);
+ assert.deepEqual(preview(cancelled),['25','30','60','70']);
  assert.equal(ctx.BoxUI.comparisonLevel(),50);
  cancelled.finish(false,false);
  assert.equal(values.size,0);
  assert.deepEqual(quickLevels(rail.outerHTML),['30','50','60','70']);
- const draft=ctx.BoxUI.editQuickLevels(false);
- assert.match(rail.outerHTML,/aria-expanded="false"/);
- draft.click();pick('60');close('cancel');
- assert.deepEqual(quickLevels(rail.outerHTML),['30','50','60','70']);
- draft.click();pick('50');pick('80');close('done');
+ const draft=ctx.BoxUI.editQuickLevels();
+ choose(draft);pick('60');close('cancel');
+ assert.deepEqual(preview(draft),['30','50','60','70']);
+ choose(draft);pick('50');pick('80');close('done');
  draft.finish(true,false);
  assert.equal(ctx.BoxUI.comparisonLevel(),'now');
  assert.deepEqual(quickLevels(roster(storage).ctx.tools.innerHTML),['30','60','70','80']);
@@ -798,7 +816,8 @@ test('Box intersects berry, skill, ingredient and specialty groups while retaini
  }
  pick('apply');
  assert.deepEqual(ids(),[1,3]);
- assert.match(ctx.tools.innerHTML,/Filter<span>6<\/span>/);
+ assert.match(ctx.tools.innerHTML,/cx-filter has-filters/);
+ assert.match(ctx.$('#lead').innerHTML,/data-box-results>2 Pokémon · 2 species</);
  press('spec','Berries');
  assert.deepEqual(ids(),[3]);
  press('spec','Ingredients');
@@ -819,7 +838,7 @@ test('Box nature icons and accessible descriptions follow the saved helper in bo
  const effects=i=>view().match(new RegExp('<button [^>]*data-cx="effects" data-v="'+i+'".*?</button>'))[0];
  assert.doesNotMatch(view(),/>Nature</);
  assert.match(effects(0),/<b>Adamant<\/b>.*cx-effect-up.*speed\.webp.*cx-effect-down.*ingredient\.webp/);
- assert.match(effects(0),/aria-label="Adamant · Increased speed of help · Decreased ingredient finding"/);
+ assert.match(effects(0),/aria-label="Adamant · Increased Speed of Help · Decreased Ingredient Finding"/);
  assert.match(effects(1),/<b>Bold<\/b>.*cx-effect-mint.*mint\.webp/);
  assert.match(effects(2),/cx-effect-unknown/);
  assert.match(effects(3),/cx-effect-even/);
@@ -830,9 +849,9 @@ test('Box nature icons and accessible descriptions follow the saved helper in bo
  vm.runInContext("lang='zh'",ctx);
  press('layout','list');
  assert.doesNotMatch(view(),/>性格</);
- assert.match(effects(0),/帮手速度提升 · 食材发现率降低/);
+ assert.match(effects(0),/帮忙速度提升 · 食材发现率降低/);
  press('effects','0');
- assert.match(sheet.innerHTML,/Adamant.*帮手速度提升.*食材发现率降低/);
+ assert.match(sheet.innerHTML,/Adamant.*帮忙速度提升.*食材发现率降低/);
 });
 test('Combined berry selector, projected Dex order and archive lock',()=>{
  const {ctx,press,view,sheet,ids,groups}=comparisonRoster();
@@ -1241,4 +1260,47 @@ test('unknown recorded levels stay blank in both Box layouts until a level or MA
  press('form','upgraded');press('level','50');
  assert.match(view(),/<small>Lv\. —<\/small>/);
  assert.match(view(),/<em class="">Lv\. —<\/em>/);
+});
+
+test('Box banner counts distinct displayed species and resets with the visible list',()=>{
+ const {ctx,ids,press}=roster();
+ const counts=()=>ctx.$('#lead').innerHTML.match(/data-box-results>([^<]+)</)[1];
+ assert.equal(ids().length,5);
+ const initial=counts();
+ assert.equal(initial,'5 Pokémon · 5 species');
+ ctx.state.q='#151';
+ assert.deepEqual(ids(),[4]);
+ assert.equal(counts(),'1 Pokémon · 1 species');
+ ctx.state.q='no such helper in this box';
+ assert.deepEqual(ids(),[]);
+ assert.equal(counts(),'0 Pokémon · 0 species');
+ press('clear');ids();
+ assert.equal(counts(),initial);
+});
+
+test('Box counts Pumpkaboo sizes and event Pikachu by National Pokédex number in both languages',()=>{
+ const {ctx,ids}=roster();
+ vm.runInContext(read('box-names.js'),ctx);
+ ctx.BoxStore.live.pokemon=['710','710-A2','710-A3','710-A4','25','9001','9001-A2','9002'].map((id,i)=>helper(i+1,id));
+ assert.equal(ids().length,8);
+ assert.match(ctx.$('#lead').innerHTML,/data-box-results>8 Pokémon · 2 species</);
+ ctx.state.q='#0710';
+ assert.equal(ids().length,4);
+ assert.match(ctx.$('#lead').innerHTML,/data-box-results>4 Pokémon · 1 species</);
+ vm.runInContext("lang='zh'",ctx);
+ ctx.state.q='';
+ assert.equal(ids().length,8);
+ assert.match(ctx.$('#lead').innerHTML,/data-box-results>8 只 · 2 种</);
+ ctx.state.q='紫帽';
+ assert.equal(ids().length,1);
+ assert.match(ctx.$('#lead').innerHTML,/data-box-results>1 只 · 1 种</);
+});
+test('Box counts the displayed species after evolution without losing individual cards',()=>{
+ const {ctx,ids,press}=roster();
+ ctx.BoxStore.live.pokemon=[electric,helper(2,'26')];
+ assert.equal(ids().length,2);
+ assert.match(ctx.$('#lead').innerHTML,/data-box-results>2 Pokémon · 2 species</);
+ press('level','50');press('form','full');
+ assert.equal(ids().length,2);
+ assert.match(ctx.$('#lead').innerHTML,/data-box-results>2 Pokémon · 1 species</);
 });

@@ -98,7 +98,7 @@ test('Candy page finds and edits other forms when only Friendship Levels were im
  const before=store.live;
  events('tab','candy');
  const html=Box.view();
- assert.match(html,/1 Candy family</);
+ assert.match(html,/1 kind of Candy</);
  assert.match(html,/Wigglytuff · Friendship Level 1[^]*Jigglypuff · Friendship Level 8[^]*Igglybuff · Friendship Level 0/);
  assert.doesNotMatch(html,/data-id="151"/);
  const index=html.match(/data-box="family" data-i="(\d+)"/)[1];

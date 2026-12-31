@@ -15,7 +15,7 @@ window.SpeciesPicker=(()=>{
      const zh=BoxNames.mon(id),number=Visual.dexNumber(id);
      const {type,berry}=Production.defaults(id);
      const typeName=BOX_ART.type[type],cn=uiText[typeName];
-     const terms=[zh,en,typeName,cn+'系',cn+'属性',BOX_ART.berry[berry]];
+     const terms=[zh,en,BoxNames.searchAlias(id),typeName,cn+'系',cn+'属性',BOX_ART.berry[berry]];
      for(const k of new Set(Production.options(id).flat()))terms.push(YIELDS[k-1].name);
      const key=fold(terms.flatMap(term=>[term,uiText[term]]).join(' '));
      return {id,en,zh,number,key,specialty:Production.specialty(id)};
@@ -30,8 +30,8 @@ window.SpeciesPicker=(()=>{
  }
  function tile({id,en,zh,number}){
    const label=t(zh,en);
-   const [name,form]=lang==='zh'?zh.split('·'):
-     en.replace(' (Halloween)','').replace(/ (Variety|Form)\)/,')').replace(')','').split(' (');
+   const [name,...qualifiers]=label.split(/（| \(/);
+   const form=qualifiers.map(part=>part.replace(/[)）]$/,'')).join(' · ');
    return `<button type="button" data-species="${id}" tabindex="-1" aria-label="${bookText(label)} · #${number}" title="${bookText(label)} · #${number}">
      ${Visual.full(id,false,'sp-art')}
      <span${name.length>=11?' class="sp-long"':''}>${bookText(name)}</span>${form?'<small>'+bookText(form)+'</small>':''}</button>`;
@@ -89,7 +89,7 @@ window.SpeciesPicker=(()=>{
        if(button.hidden===match)button.hidden=!match;
        return match;
      });
-     heading.textContent=visible.length?(filtered?t('匹配结果','Results'):t('全国图鉴','National Dex'))+' · '+visible.length:
+     heading.textContent=visible.length?(filtered?t('匹配结果','Results'):t('全国图鉴','National Pokédex'))+' · '+visible.length:
        t('没有匹配的宝可梦','No matching Pokémon');
      if(!recentSection.hidden)visible=recentTiles.concat(visible);
      target(visible[0],false);
@@ -100,21 +100,18 @@ window.SpeciesPicker=(()=>{
      const id=button?.dataset.species;
      // Keep only the position and filters for this Add flow, never the sheet
      // or its private recent entries. A fresh Add starts with an empty search.
-     const snapshot=id&&{query:input.value,filters:[...filters],top:scroll.scrollTop,index:visible.indexOf(button),id};
+     const snapshot=id&&{query:input.value,filters:[...filters],top:scroll.scrollTop,id,
+       fromRecent:recentTiles.includes(button),recentHeight:recentSection.offsetHeight};
      active=undefined;
      window.removeEventListener('popstate',onBack);
      sheet.close();
      sheet.remove();
-     // Let the picker finish unwinding before the new card pushes its own
-     // same-URL entry. A browser Back gesture never selects a species.
-     if(url&&location.href===url&&history.state?.dexSpecies){
-       if(id)window.addEventListener('popstate',()=>{
-         if(!active&&location.href===url)onPick(id,snapshot);
-       },{once:true});
-       history.back();
-     }else if(id)onPick(id,snapshot);
+     // Selection and Add share a single history entry. Swap the active
+     // dialog synchronously so Back cannot race a pending history traversal.
+     if(id)return onPick(id,snapshot);
+     if(url&&location.href===url&&history.state?.dexCard)history.back();
    }
-   function onBack(){if(!history.state?.dexSpecies)finish()}
+   function onBack(){if(!history.state?.dexCard)finish()}
    input.addEventListener('input',refresh);
    sheet.addEventListener('click',event=>{
      const b=event.target.closest('button');
@@ -161,13 +158,17 @@ window.SpeciesPicker=(()=>{
    active=sheet;
    sheet.showModal();
    if(selection){
-     const tile=visible[selection.index];
-     target(tile?.dataset.species===selection.id?tile:visible.find(b=>b.dataset.species===selection.id)??visible[0],true);
-     scroll.scrollTop=selection.top;
+     // Saving may add a Recently added row or reorder its duplicates. Keep
+     // focus in the original section and the scrolled Dex at the same row.
+     const section=selection.fromRecent?recentTiles:tiles;
+     const tile=section.find(b=>!b.hidden&&b.dataset.species===selection.id);
+     target(tile??visible.find(b=>b.dataset.species===selection.id)??visible[0],true);
+     const delta=!selection.fromRecent&&selection.top>0?recentSection.offsetHeight-selection.recentHeight:0;
+     scroll.scrollTop=selection.top+(delta||0);
    }
    if(window.history?.pushState){
      try{
-       history.pushState({...history.state,dexSpecies:true},'');
+       if(!selection||!history.state?.dexCard)history.pushState({...history.state,dexCard:true},'');
        url=location.href;
        window.addEventListener('popstate',onBack);
      }catch{/* The close button also works without session history. */}

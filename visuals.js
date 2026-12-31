@@ -26,11 +26,12 @@ const Visual=(()=>{
  const canShine=id=>!!FULL_ART[id]?.[1];
  function full(id,shiny=false,cl='',eager=false,size=0){
    const alternate=shiny&&canShine(id);
-   const [scale,x,y]=FULL_ART[id][alternate?1:0];
-   return `<span class="whole ${cl}"${size?` style="--portrait-size:${size}px"`:''}><img style="width:var(--art-width,${scale}%);transform:translate(-${x}%,-${y}%)" loading="${eager?'eager':'lazy'}" decoding="async" alt="${alternate?'Shiny ':''}${names[id]}" src="img/full/${alternate?'shiny/':''}${id}.png"></span>`;
+   const [scale,x,y,version]=FULL_ART[id][alternate?1:0];
+   const src=`img/full/${alternate?'shiny/':''}${id}.png${version?'?v='+version:''}`;
+   return `<span class="whole ${cl}"${size?` style="--portrait-size:${size}px"`:''}><img style="width:var(--art-width,${scale}%);transform:translate(-${x}%,-${y}%)" loading="${eager?'eager':'lazy'}" decoding="async" alt="${alternate?'Shiny ':''}${names[id]}" src="${src}"></span>`;
  }
  function toggle(scope,active,enabled=true){
-   return `<button type="button" class="form-toggle" data-form="${scope}" aria-pressed="${active}" ${enabled?'':'disabled'} aria-label="${scope==='dex'?'Show Shiny forms in the Pokédex':'Preview Shiny form'}">${glints}<span>Shiny</span><i aria-hidden="true"></i></button>`;
+   return `<button type="button" class="form-toggle" data-form="${scope}" aria-pressed="${active}" ${enabled?'':'disabled'} aria-label="${scope==='dex'?'Show Shiny Pokémon in the Pokédex':'Preview Shiny form'}">${glints}<span>Shiny</span><i aria-hidden="true"></i></button>`;
  }
  const dexToggle=()=>toggle('dex',galleryShiny);
  function stage(id,shiny=false,preview=true){
@@ -66,8 +67,8 @@ const Visual=(()=>{
      <span>${skill(p.mainSkill,25)}${Production.skills[p.mainSkill]}${cap?' · MAX Lv. '+cap:''}</span>
    </div>
    <div class="species-rates">
-    <div>${icon('clock')}<span>Base frequency</span><b>${freq}</b></div>
-    <div>${item('ingredient',19)}<span>Base ingredient rate</span><b>${base.rate}%</b></div>
+    <div>${icon('clock')}<span>Base Frequency</span><b>${freq}</b></div>
+    <div>${item('ingredient',19)}<span>Base Ingredient Finding</span><b>${base.rate}%</b></div>
    </div>
    <div class="ingredient-guide"><h3>Possible ingredients</h3><small>Per help</small></div>
    <div class="slot-guide">${base.slots.map((choices,k)=>`<div><b>Lv. ${[1,30,60][k]}</b>
@@ -93,8 +94,8 @@ const Visual=(()=>{
  }
  function statSymbol(key){
    if(key==='EXP')return '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="5" fill="#df9c32"/><path fill="white" d="M10 2.5l4 4h-2v3H8v-3H6z"/><text x="10" y="16" text-anchor="middle" font-size="7.4" font-weight="900" fill="#fff">EXP</text></svg>';
-   const k={'Berries':'berry','Berry Strength':'berry','Ingredient Strength':'ingredient','Ingredient Rate':'ingredient',
-    'Strength':'strength','Main Skill Rate':'chance','Main Skill Triggers':'skillproc','Helps':'help','Candy':'candy',
+   const k={'Berries':'berry','Berry Strength':'berry','Ingredient Strength':'ingredient','Ingredient Finding':'ingredient',
+    'Strength':'strength','Main Skill Chance':'chance','Main Skill Triggers':'skillproc','Helps':'help','Candy':'candy',
     'Main Skill Seed':'mainskillseed','Sub Skill Seed':'subskillseed','Friendship Level':'pokebox','Carry Limit':'pot'}[key];
    return k?item(k,18):key==='Frequency'?icon('clock',16):'';
  }
@@ -119,11 +120,10 @@ const Visual=(()=>{
    }
  });
  Object.assign(uiText,{
-    'Show Shiny forms in the Pokédex':'切换图鉴中的异色形态',
+    'Show Shiny Pokémon in the Pokédex':'切换图鉴中的异色宝可梦',
     'Preview Shiny form':'预览这只宝可梦的异色形态',
     'Possible ingredients':'可采集的食材','Per help':'每次帮忙的数量',
-    'Base frequency':'基础帮忙间隔','Base ingredient rate':'基础食材发现率',
-    'Ingredient Inventory':'食材库存',
+    'Base Frequency':'基础帮忙间隔','Base Ingredient Finding':'基础食材发现率',
     'Full-body illustrations':'全身图与场景素材',
     'Selected Shiny previews use Pokémon HOME or Pokémon GO art. These images do not indicate availability in Pokémon Sleep.':'部分异色预览使用 Pokémon HOME 或 Pokémon GO 的图片，游戏内是否可获得请以 Pokémon Sleep 为准。',
     'Artwork credits':'图片来源','Team':'配队','Box progress':'Box 培养进度',

@@ -17,7 +17,7 @@ function events(){
    listeners
  };
 }
-function fixture(reduced=false){
+function fixture(reduced=false,onReturn){
  const calls=[],moves=[],classes=new Set(),style={};
  const viewport=Object.assign(events(),{offsetTop:0,height:700,scale:1});
  const window=Object.assign(events(),{visualViewport:viewport,innerWidth:400,innerHeight:700});
@@ -37,7 +37,7 @@ function fixture(reduced=false){
  const document={createElement:()=>dialog,documentElement:{clientWidth:400},body:{append(){}}};
  const current={transform:'none',opacity:'1'};
  vm.runInNewContext(source,{window,document,matchMedia:()=>({matches:reduced}),getComputedStyle:()=>current});
- const {close}=window.BoxFocus.open({anchor,html:'<h2>Levels</h2>',className:'levels',label:'Levels',
+ const {close}=window.BoxFocus.open({anchor,html:'<h2>Levels</h2>',className:'levels',label:'Levels',onReturn,
    onClose:save=>calls.push(save)});
  return {anchor,dialog,close,classes,calls,moves,viewport,style,current,card,window};
 }
@@ -91,5 +91,31 @@ test('keyboard resize keeps the card in view and cancel paths release listeners'
    else assert.ok(dialog.emit(path,{key:'Escape'}).prevented);
    assert.deepEqual(calls,[false]);
    assert.equal(viewport.listeners.size+window.listeners.size,0);
+ }
+});
+
+test('custom return skips dialog shrink, follows the replacement control and restores focus once',()=>{
+ for(const reduced of [false,true]){
+   const presented=[],motion={},classes=new Set();
+   const target={isConnected:true,contains:()=>false,tabIndex:0,
+     classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)},
+     focus(){this.focused=true}};
+   const f=fixture(reduced,(save,animate)=>{
+     presented.push([save,animate]);
+     return {target,motion:animate?motion:null};
+   });
+   f.close(true);
+   f.close(false);
+   assert.deepEqual(presented,[[true,!reduced]]);
+   assert.equal(f.moves.length,reduced?0:1);
+   assert.equal(f.classes.size,0);
+   if(!reduced){
+     assert.ok(f.moves[0].canceled&&f.dialog.open&&classes.has('box-focus-origin'));
+     motion.onfinish();
+     motion.oncancel();
+   }
+   assert.equal(classes.size,0);
+   assert.ok(target.focused&&!f.anchor.focused&&!f.dialog.open);
+   assert.deepEqual(f.calls,[true]);
  }
 });

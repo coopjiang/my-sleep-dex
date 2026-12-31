@@ -62,8 +62,7 @@
 .bf-berry small{font-size:14px;font-weight:800}
 .bf-pair{gap:4px}
 .bf-ingredient{grid-template-columns:repeat(4,minmax(0,1fr))}
-.bf-ingredient button>span{max-width:100%;overflow-wrap:anywhere;line-height:1.18;text-wrap:balance}
-.bf-ingredient button{flex-direction:column;gap:2px;font-size:12.5px;min-height:70px}
+.bf-ingredient button{gap:5px;min-height:52px;padding:4px 2px}
 .bf-ingredient small{font-size:12px}
 :is(.bf-ingredient,.bf-berry) button[aria-pressed=true]{position:relative;border-color:#4978bc;box-shadow:inset 0 0 0 1px #4978bc}
 :is(.bf-ingredient,.bf-berry) button[aria-pressed=true]::after{
@@ -103,34 +102,28 @@
  .bf-foot button{min-height:39px}
 }
 
-/* The fixed Box toolbar never moves into edit mode. */
-.bq-bar,.bq-controls,.bq-actions,.bq-bar button,.bq-icons,
+/* Native toolbar widgets keep their shared PageToolbar button styles. */
+.bq-bar,.bq-actions,.bq-bar button:where(:not(.bq-native *)),.bq-icons,
 .bq-nav,.bq-nav button,.bq-art,.bq-group button,.bq-group i{display:flex;align-items:center}
 .bq-bar{
  flex-direction:column;align-items:stretch;
- margin:0 16px;padding:12px 0 13px;border-top:1px solid #e4ebf6;
+ margin:0 var(--toolbar-x);padding:var(--toolbar-y) 0;
  font-size:13px;font-weight:820;color:#48618b
 }
 .bq-bar,.bq-bar *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .bq-bar img{-webkit-user-drag:none;pointer-events:none}
-/* Reserve room for the minus handles in both states, including wrapped rows. */
-.bq-controls{min-width:0;min-height:40px;gap:14px 12px;padding-inline:2px;flex-wrap:wrap}
 .bq-widget{position:relative;min-width:0;max-width:100%;border-radius:11px}
-.bq-face>*{width:100%}
-.bq-bar button{justify-content:center;min-width:0;max-width:100%;gap:5px;background:#eff4fb;border-radius:11px;height:40px;padding:0 11px;white-space:nowrap}
-.bq-bar button>span:not(.bf-pair,.bq-icons,.bq-pr){overflow:hidden;text-overflow:ellipsis}
-.bq-bar button img,.bq-bar button svg{flex:none;width:20px;height:20px;object-fit:contain}
-.bq-bar button img.main,.bq-art img.main{background:#6485bf;border-radius:50%;padding:2px}
+.bq-bar button:where(:not(.bq-native *)){justify-content:center;min-width:0;max-width:100%;gap:5px;background:#eff4fb;border-radius:11px;height:40px;padding:0 11px;white-space:nowrap}
+.bq-bar button:where(:not(.bq-native *))>span:not(.bf-pair,.bq-icons,.bq-pr){overflow:hidden;text-overflow:ellipsis}
+.bq-bar button:where(:not(.bq-native *)) img,.bq-bar button:where(:not(.bq-native *)) svg{flex:none;width:20px;height:20px;object-fit:contain}
+.bq-bar button:where(:not(.bq-native *)) img.main,.bq-art img.main{background:#6485bf;border-radius:50%;padding:2px}
 .bq-bar img[src$="specialty/mainSkill.webp"],.bq-art img[src$="specialty/mainSkill.webp"]{background:#865ac3;border-radius:50%;padding:3px}
 .bq-bar .bf-pair img+img{display:none}
 .bq-pr{display:inline-block;width:20px;height:20px;flex:none;border-radius:50%;
  background:conic-gradient(#627fc2 var(--score),#e1e8f6 0);mask:radial-gradient(transparent 46%,black 49%)}
 .bq-threshold{font-variant-numeric:tabular-nums}
-.bq-bar button[aria-pressed=true],.bq-bar .is-set{background:#deebff;color:#214e92}
+.bq-bar button:where(:not(.bq-native *))[aria-pressed=true],.bq-bar .is-set{background:#deebff;color:#214e92}
 .bq-icons{flex:none;gap:2px}
-.bq-bar .bq-picker{padding-inline:9px;gap:5px}
-.bq-bar .bq-picker>span:not(.bq-icons){max-width:147px}
-.bq-bar .bq-picker>svg{width:15px;margin-left:-3px}
 .bq-chip{position:relative}
 .bq-bar .bq-chip[aria-pressed=true]>svg:last-child{position:absolute;right:-2px;top:-2px;background:#335da6;color:white;border-radius:50%;width:15px;height:15px;padding:2px;stroke-width:3}
 .bq-bar [data-v=bfs] img,.bq-art[data-kind=bfs] img{background:#d99725;padding:2px;border-radius:6px}
@@ -141,7 +134,7 @@ html:has(body[data-page=box]){scrollbar-gutter:stable}
 html:has(#tools>.bq-bar.is-editing),body:has(#tools>.bq-bar.is-editing){
  overflow:hidden;overscroll-behavior:none;overflow-anchor:none
 }
-#tools:has(>.bq-bar.is-editing){touch-action:none}
+#tools:has(>.bq-bar.is-editing){touch-action:pan-y}
 body[data-page=box]:has(#tools>.bq-bar.is-editing)::after{touch-action:none}
 body:has(dialog.box-focus[open]) .bq-widget{animation-play-state:paused!important}
 /* Keep the individual controls sharp, with no cutout behind the toolbar. */
@@ -150,24 +143,14 @@ body[data-page=box]:has(#tools>.bq-bar.is-editing)::after{
  -webkit-backdrop-filter:blur(21px) saturate(1.45);backdrop-filter:blur(21px) saturate(1.45)
 }
 body[data-page=box] #tools:has(>.bq-bar.is-editing){position:relative;top:var(--bq-lift,0)}
-#tools:has(>.bq-bar.is-editing) .cx-top{position:relative;z-index:91}
-#tools:has(>.bq-bar.is-editing) .cx-top :is(.cx-spec,.cx-rail,.cx-filter,.cx-search,.cx-add,.cx-sort-control,.cx-layout,.cx-icon){
- box-shadow:0 2px 7px #172f5314
-}
 .bq-bar.is-editing .bq-controls{position:relative;z-index:92}
 .bq-bar.is-editing .bq-widget:where(:not(.bq-placeholder,.bq-dragging)){box-shadow:0 2px 7px #172f5317}
-.bq-bar.is-editing .bq-widget{touch-action:none;cursor:grab;outline-offset:3px}
-.bq-bar.is-editing .bq-widget:focus-visible{outline:2px solid #335ba8}
+.bq-bar.is-editing .bq-widget{touch-action:none;cursor:grab}
 .bq-bar.is-editing .bq-face{pointer-events:none}
-.bq-widget.bq-placeholder{opacity:.25;box-shadow:none}
 .bq-bar.is-editing .bq-widget.bq-dragging{
- position:fixed;z-index:5;cursor:grabbing;pointer-events:none;box-shadow:0 7px 20px #132e5744
+ position:fixed;z-index:94;cursor:grabbing;pointer-events:none;box-shadow:0 7px 20px #132e5744
 }
-.bq-widget:is(.bq-placeholder,.bq-dragging) :is(.bq-remove,.bq-edit){visibility:hidden}
-.bq-bar button.bq-edit{position:absolute;right:-2px;top:-15px;width:36px;height:36px;background:none;padding:0;touch-action:manipulation}
-.bq-bar button.bq-edit svg{border-radius:50%;padding:3px;color:var(--blue);background:#fff;box-shadow:0 1px 4px #223c6733}
-.bq-bar button.bq-remove{position:absolute;left:-14px;top:-16px;background:none;width:36px;height:36px;padding:0;touch-action:manipulation}
-.bq-widget[data-widget=pr]+.bq-widget button.bq-remove{left:-10px}
+.bq-widget:is(.bq-placeholder,.bq-dragging) :is(.bq-remove,.bq-size){visibility:hidden}
 .bq-remove::before,.bq-remove::after{content:"";position:absolute;background:#f3f5fa;border-radius:50%;width:20px;height:20px;box-shadow:0 1px 4px #223c6733,0 0 0 1px white}
 .bq-remove::after{border-radius:2px;width:11px;height:2.5px;box-shadow:none;background:#304365}
 .bq-bar .bq-add{border-radius:22px;color:#315aa2}
@@ -176,7 +159,7 @@ body[data-page=box] #tools:has(>.bq-bar.is-editing){position:relative;top:var(--
  gap:10px;pointer-events:none
 }
 .bq-actions.above{top:auto;bottom:calc(100% + 9px)}
-.bq-actions.pinned{position:fixed;inset:10px 14px auto;z-index:95}
+.bq-actions [hidden]{display:none}
 .bq-actions button{
  position:relative;pointer-events:auto;padding:0;width:36px;height:36px;border-radius:50%;
  color:#254574;background:#fffffff5;box-shadow:0 2px 8px #10244724,inset 0 0 0 1px #ffffff7d
@@ -185,17 +168,6 @@ body[data-page=box] #tools:has(>.bq-bar.is-editing){position:relative;top:var(--
 .bq-actions button svg{stroke-width:2.5}
 .bq-actions .bq-add{margin-right:auto}
 .bq-actions [data-bq=done]{color:white;background:#315cae}
-@media(max-width:960px){.bq-bar{margin-inline:12px}}
-@media(max-width:700px){.bq-bar{margin-inline:10px;padding-block:11px 10px}}
-@media(max-width:440px){.bq-bar{margin-inline:9px}}
-@media(max-width:375px){.bq-bar{margin-inline:7px}}
-@media(max-width:451px){
- .bq-bar .bq-chip{padding-inline:9px}
- .bq-bar .bq-picker{padding-inline:6px;font-size:12px}
-}
-@media(max-width:357px){
- .bq-bar .bq-chip{padding-inline:6px;gap:3px}
-}
 
 /* Each filter family has one place in the gallery. */
 #cx-sheet.bq-sheet{height:auto;max-height:min(90dvh,690px)}
@@ -227,7 +199,7 @@ body[data-page=box] #tools:has(>.bq-bar.is-editing){position:relative;top:var(--
  .bq-group i{width:17px;height:17px}
 }
 @media (hover:hover){
- .bq-bar:not(.is-editing) button:not([aria-pressed=true]):hover,.bq-group button:enabled:hover{background:#e1ecff;color:#275295}
+ .bq-bar:not(.is-editing) button:not([aria-pressed=true]):where(:not(.bq-native *)):hover,.bq-group button:enabled:hover{background:#e1ecff;color:#275295}
 }
 @media (prefers-reduced-motion:no-preference){
  @keyframes bq-jiggle{from{rotate:calc(-1 * var(--wiggle,1deg))}to{rotate:var(--wiggle,1deg)}}

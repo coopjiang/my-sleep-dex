@@ -1,11 +1,12 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 
-function fixture(tab,initial={},lang='en'){
+function fixture(tab,initial={},lang='en',extra={}){
+ const options=[];
  const handlers={},nodes={},dialog={
    addEventListener:(key,fn)=>handlers[key]=fn,
    querySelector:s=>nodes[s]??={},
-   querySelectorAll:()=>[]
+   querySelectorAll:s=>s==='[data-pick=option]'?options:[]
  };
  let config,patch;
  const c=vm.createContext({
@@ -28,10 +29,12 @@ function fixture(tab,initial={},lang='en'){
    (!f.skills.size||f.skills.has(key(r.id,r.skill))||f.skills.has(key(r.id)))&&
    (f.target==='any'||f.target===r.target)&&(!f.swap||r.swap)&&(!f.min||r.pr>=f.min)&&
    (f.maxPR==null||r.pr!==null&&r.pr<=f.maxPR)&&(f.status==='any'||(f.status==='rated')===(r.pr!==null)));
- c.BoxChoicePicker.open({anchor:{},tab,ui,filterRows,apply:p=>patch=p});
+ c.BoxChoicePicker.open({anchor:{},tab,ui,filterRows,apply:p=>patch=p,...extra});
+ for(const [,id,title] of config.html.matchAll(/data-pick="option" data-value="([^"]+)" title="([^"]+)"/g))
+   options.push({dataset:{value:id},title,setAttribute(k,v){this[k]=String(v)}});
  const click=(pick,value='')=>handlers.click({target:{closest:()=>({dataset:{pick,value},scrollIntoView(){}})}});
  const count=id=>Number(config.html.split('data-pick="option" data-value="'+id+'"')[1].split('<small>')[1].split('</small>')[0]);
- return {html:config.html,click,count,ui,patch:()=>patch,search:value=>handlers.input({target:{value}}),
+ return {html:config.html,click,count,ui,nodes,options,close:config.onClose,patch:()=>patch,search:value=>handlers.input({target:{value}}),
    shown:()=>nodes['.bf-skills'].innerHTML,total:()=>nodes['[data-pick=apply]'].textContent};
 }
 
@@ -87,4 +90,57 @@ test('Primary target only submits one choice, including Any to clear',()=>{
  assert.equal(f.total(),'Show 3 Pokémon');
  f.click('apply');
  assert.deepEqual({...f.patch()},{target:'any'});
+});
+
+test('pinned berries keep their own order and never change live selections or run filters',()=>{
+ const pins=['18','1','15','2'];
+ const f=fixture('berry',{berry:new Set(['5'])},'en',{pins,filterRows:()=>assert.fail('live filter in pin mode')});
+ assert.match(f.html,/Pin Berries/);
+ assert.match(f.html,/4 \/ 4/);
+ assert.match(f.html,/data-value="15"[^>]*aria-pressed="true"[^>]*data-order="3"/);
+ assert.match(f.html,/data-value="5"[^>]*aria-pressed="false"[^>]*disabled/);
+ f.click('option','5');
+ assert.equal(f.nodes['.bcp-selected'].textContent,'4 / 4');
+ f.click('option','1');
+ assert.equal(f.nodes['.bcp-selected'].textContent,'3 / 4');
+ const opt=id=>f.options.find(el=>el.dataset.value===id);
+ assert.equal(opt('5').disabled,false);
+ assert.equal(opt('15').dataset.order,2);
+ assert.match(opt('15')['aria-label'],/^Pin 2/);
+ f.click('option','5');
+ assert.equal(opt('5').disabled,false);
+ assert.equal(opt('1').disabled,true);
+ assert.equal(f.patch(),undefined);
+ f.click('apply');
+ assert.deepEqual([...f.patch()],['18','15','2','5']);
+ assert.deepEqual(pins,['18','1','15','2']);
+ assert.deepEqual([...f.ui.berry],['5']);
+});
+test('ingredient pins honor a smaller limit, reject empty confirmation and cancel without a patch',()=>{
+ for(const dismiss of ['cancel','backdrop']){
+   const f=fixture('ingredient',{},'zh',{pins:['1','1','invalid','2','3'],limit:2});
+   assert.match(f.html,/固定食材/);
+   assert.match(f.html,/2 \/ 2/);
+   f.click('clear');
+   assert.equal(f.total(),'完成');
+   assert.equal(f.nodes['[data-pick=apply]'].disabled,true);
+   f.click('apply');
+   assert.equal(f.patch(),undefined);
+   f.click('option','3');
+   assert.equal(f.nodes['[data-pick=apply]'].disabled,false);
+   if(dismiss==='cancel')f.click('cancel');
+   else f.close(false);
+   assert.equal(f.patch(),undefined);
+ }
+});
+test('skill pin numbers survive search and group changes',()=>{
+ const f=fixture('skills',{},'en',{pins:[],limit:2});
+ assert.match(f.html,/data-pick="apply"[^>]+disabled/);
+ f.click('option','2');f.search('e4e');f.click('option','8');
+ f.click('group','selected');
+ assert.match(f.shown(),/data-value="2"[^>]+data-order="1"/);
+ assert.match(f.shown(),/data-value="8"[^>]+data-order="2"/);
+ f.click('option','2');f.click('group','strength');
+ f.click('option','2');f.click('apply');
+ assert.deepEqual([...f.patch()],['8','2']);
 });

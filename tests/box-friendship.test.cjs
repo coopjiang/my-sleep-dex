@@ -34,7 +34,7 @@ test('all 260 forms use their own preview, with 258 sleeping profiles and two un
    assert.ok(rows[id].includes('img/dex/'+id+'.webp'));
    for(const html of [rows[id],c.open(id)]){
      assert.match(html,/No Befriending Badges/);
-     assert.doesNotMatch(html,/fc-medal|class="fc-reward|Sleeping profile/);
+     assert.doesNotMatch(html,/fc-medal|class="fc-reward|Profile icon preview/);
    }
  }
 });
@@ -62,14 +62,14 @@ test('families preserve zero and missing levels, with distinct milestones and ex
  c.query='Ivysaur';
  assert.deepEqual(Object.keys(cards(view())),['1','2','3']);
  assert.match(view(),/class="fc-heading"[^>]*data-id="2"[^]*Ivysaur · Friendship Level[^]*Bulbasaur · Friendship Level/);
- assert.match(view('none'),/No matching forms/);
+ assert.match(view('none'),/No matching Pokémon/);
 });
 
 test('empty inventory can preview Sylveon first within its family without recording a level or Candy',()=>{
  const c=fixture();
  c.query='Sylveon';
  const html=c.BoxFriendship.view();
- assert.match(html,/1 Candy family</);
+ assert.match(html,/1 kind of Candy</);
  assert.match(html,/Eevee Candy<\/b><strong>—[^]*Sylveon · Friendship Level —[^]*Eevee · Friendship Level —/);
  assert.match(c.open('700'),/Enter a Friendship Level to see progress/);
  assert.equal(c.BoxStore.live.candy.length,0);
