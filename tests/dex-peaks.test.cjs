@@ -27,7 +27,7 @@ function fixture(mew=false){
      const target={value:String(skill),dataset:{dp:'mew-skill'},closest:s=>s==='.dp-detail'?panel:null};
      for(const fn of handlers.change)fn({target});
    },
-   search(value){controls.input({target:{id:'query',value}})},
+   search(value){controls.keydown({key:'Enter',target:{id:'query',value,closest:()=>null,blur(){}},preventDefault(){}})},
    click(dp,value){for(const fn of handlers.click)fn({target:{closest:s=>s==='button[data-dp]'?{dataset:{dp,value}}:null}})},
    ids:()=>Array.from(result.innerHTML.matchAll(/data-action="pokemon" data-id="([^"]+)"/g),m=>m[1])};
 }

@@ -85,6 +85,12 @@ window.BoxStore = (() => {
       else check(v[flag]===undefined||v[flag]===false);
     }
     for(const k of ['shiny','mint']) {check(v[k]===undefined||typeof v[k]==='boolean');p[k]=v[k]===true}
+    // A Box favorite belongs to this individual, even when two helpers
+    // have identical builds. Leave legacy records byte-for-byte unchanged.
+    if(v.favorite!==undefined){
+      check(typeof v.favorite==='boolean');
+      if(v.favorite)p.favorite=true;
+    }
     // Keep the calendar day unchanged across devices, regardless of time zone.
     if(validDay(v.registeredOn)&&v.registeredOn>='0001-01-01')p.registeredOn=v.registeredOn;
     const caughtAt=catchTime(v.caughtAt);
@@ -243,6 +249,18 @@ window.BoxStore = (() => {
   function replace(next,options){
     return commit(sanitize(next),options);
   }
+  function toggleFavorite(index){
+    const pokemon=live.pokemon.slice(),previous=pokemon[index];
+    if(!previous||!Number.isInteger(index))throw Error('invalid');
+    const next={...previous};
+    if(next.favorite)delete next.favorite;
+    else next.favorite=true;
+    pokemon[index]=helper(next);
+    // Avoid evicting import/undo checkpoints for a star. commit still checks
+    // for concurrent writes and notifies the normal Box sync subscription.
+    commit({...live,pokemon},{checkpoint:true});
+    return !!next.favorite;
+  }
   // This edit only replaces cooking inputs. Keep the roster reference and
   // its cached production profiles while staging a new atomic Box revision.
   function saveCooking(settings){
@@ -290,5 +308,5 @@ window.BoxStore = (() => {
   }
   return Object.freeze({get live(){return live},get history(){return history},get unavailable(){return unavailable},
     get generation(){return generation},get saved(){return raw!==null},get current(){return !unavailable&&localStorage.getItem(key)===raw},key,reload,subscribe,sanitize,
-    natures,today,validDay,replace,saveCooking,rank,fromFile,fromFiles,parse,helper,skillCap,ribbonAt,empty,candyRows,dbMessage,badFile});
+    natures,today,validDay,replace,toggleFavorite,saveCooking,rank,fromFile,fromFiles,parse,helper,skillCap,ribbonAt,empty,candyRows,dbMessage,badFile});
 })();

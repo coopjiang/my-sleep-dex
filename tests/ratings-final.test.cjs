@@ -541,7 +541,7 @@ const dexNumber=vm.runInNewContext(read('visuals.js')+';Visual.dexNumber',{uiTex
 function roster(localStorage){
  const {ctx,groups,events,view}=fixture([psychic,water,lucario,electric,helper(5,'151')]);
  ctx.localStorage=localStorage;
- const nodes={'h1':{},'#lead':{},'#query':{}};
+ const nodes={'h1':{},'#lead':{},'#query':{},'.about':{}};
  const fields={},handlers={};
  const sheet={open:false,addEventListener(k,fn){(handlers[k]??=[]).push(fn)},showModal(){this.open=true},close(){this.open=false},replaceChildren(){this.innerHTML=''},
   classList:{contains:k=>sheet.className===k},querySelectorAll:()=>[],
@@ -565,6 +565,15 @@ function roster(localStorage){
  const toggleShiny=()=>{press('filter');sheet.filter('shiny');sheet.filter('apply')};
  return {ctx,groups,sheet,press,metric,view,toggleShiny,ids:()=>Array.from(view().matchAll(/class="cx-card" data-i="(\d+)"/g),m=>+m[1])};
 }
+test('Ingredient Leaders shares Search and Level controls without widgets or favorite actions',()=>{
+ const {ctx}=roster();
+ ctx.state.page='ingredients';
+ ctx.toolbar();
+ const html=ctx.tools.innerHTML;
+ assert.match(html,/cx-box-search.*id="query".*cx-search-cancel.*cx-level/s);
+ assert.deepEqual([...html.matchAll(/data-box="minimum" data-i="(\d+)"/g)].map(m=>m[1]),['30','50','60','70']);
+ assert.doesNotMatch(html,/bx-min|cx-favorite|data-widget|data-bq-levels/);
+});
 test('Box starts with nine toolbar widgets above the shortcuts in both languages',()=>{
  const actions=row=>Array.from(row.matchAll(/(?:data-cx|data-box|id)="([^"]+)"/g),m=>m[1]);
  for(const [lang,label,cancel] of [['en','Add Pokémon','Cancel'],['zh','添加宝可梦','取消']]){
@@ -575,7 +584,7 @@ test('Box starts with nine toolbar widgets above the shortcuts in both languages
      ctx.toolbar();
      const html=ctx.tools.innerHTML;
      const ids=Array.from(html.matchAll(/data-widget="([^"]+)"/g),m=>m[1]);
-     assert.deepEqual(ids,['specialty','levels','forms','filter','search','add','sort','layout','more','pr','bfs','berry']);
+     assert.deepEqual(ids,['specialty','levels','forms','filter','search','add','sort','favorites','more','pr','bfs','berry']);
      const previewAt=html.indexOf('data-widget="levels"'),lookupAt=html.indexOf('data-widget="search"');
      const shortcutsAt=html.indexOf('data-widget="pr"');
      const preview=html.slice(previewAt,lookupAt),lookup=html.slice(lookupAt,shortcutsAt);
@@ -586,8 +595,8 @@ test('Box starts with nine toolbar widgets above the shortcuts in both languages
      assert.deepEqual(actions(preview),['level','level','level','level','form','form','filter']);
      assert.match(preview,/data-bq-levels aria-keyshortcuts="F2 Shift\+F10"/);
      assert.doesNotMatch(preview,/cx-extra|cx-down/);
-     assert.match(lookup,/cx-sort-control.*cx-layout/s);
-     assert.deepEqual(actions(lookup),['query','add','sort','reverse','layout','layout','menu']);
+     assert.match(lookup,/cx-sort-control.*data-v="favorites"/s);
+     assert.deepEqual(actions(lookup),['query','add','sort','reverse','shortcut','menu']);
      assert.ok(lookup.includes('aria-label="'+label+'"'));
      const cancelButtons=Array.from(lookup.matchAll(/<button\b[^>]*class="cx-search-cancel"[^>]*>([^<]*)<\/button>/g),m=>m[1].trim());
      assert.deepEqual(cancelButtons,[cancel]);
@@ -832,6 +841,60 @@ test('Box intersects berry, skill, ingredient and specialty groups while retaini
  assert.equal(ids().length,5);
 });
 
+test('Box View keeps the first visible helper, existing controls and the selected layout through repeated switches',()=>{
+ const saved=new Map([['my-sleep-dex.box.quick-filters',JSON.stringify({version:3,items:['layout']})]]);
+ const {ctx,press,view}=roster({getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)});
+ const buttons=['grid','list'].map(v=>({dataset:{v},setAttribute(k,value){this[k]=value}}));
+ // The toolbar covers the first quarter of the second row of cards.
+ let top=-35,list=false,moves=0;
+ const edge=350;
+ const grid={
+   classList:{toggle(key,on){assert.equal(key,'cx-list');list=on}},
+   getBoundingClientRect:()=>({top}),
+   children:Array.from({length:5},(_,i)=>({getBoundingClientRect(){
+     const height=list?170:300;
+     const y=top+(list?i:Math.floor(i/2))*(height+10);
+     return {top:y,bottom:y+height,height};
+   }}))
+ };
+ ctx.innerHeight=932;
+ ctx.scrollBy=options=>{assert.equal(options.behavior,'instant');top-=options.top;moves++};
+ ctx.document.querySelector=s=>s==='#result > .cx-grid'?grid:null;
+ ctx.tools.getBoundingClientRect=()=>({bottom:edge});
+ ctx.tools.querySelectorAll=()=>buttons;
+ ctx.toolbar=ctx.render=()=>assert.fail('View must not remount the toolbar or re-render helpers');
+ for(const mode of ['list','grid','list','grid']){
+   press('layout',mode);
+   assert.equal(list,mode==='list');
+   assert.equal(saved.get('my-sleep-dex.box.layout'),list?'compact':'cards');
+   assert.deepEqual(buttons.map(b=>b['aria-pressed']),[String(!list),String(list)]);
+   assert.match(ctx.BoxFilters.bar({}),new RegExp('data-cx="layout" data-v="'+mode+'"[^>]+aria-pressed="true"'));
+   const row=grid.children[2].getBoundingClientRect();
+   assert.equal((edge-row.top)/row.height,.25);
+   assert.ok(view().startsWith(list?'<div class="cx-grid cx-list">':'<div class="cx-grid">'));
+ }
+ assert.equal(moves,4);
+ top=edge+10;
+ press('layout','list');
+ assert.equal(moves,4,'a view switch at the start of the Box should not scroll');
+});
+
+test('Box cards use a native detail target separate from Candy, Nature and Favorite in either view',()=>{
+ const {press,view}=roster();
+ for(const mode of ['list','grid']){
+   press('layout',mode);
+   const cards=[...view().matchAll(/<article class="cx-card" data-i="(\d+)"[\s\S]*?<\/article>/g)];
+   assert.equal(cards.length,5);
+   for(const [card,id] of cards){
+     assert.match(card,new RegExp('<button class="cx-detail" data-box="detail" data-i="'+id+'"[^>]+aria-label="[^"]+"></button><strong>'));
+     assert.equal((card.match(/data-box="detail"/g)||[]).length,1);
+     assert.ok(card.includes('data-cx="effects" data-v="'+id+'"'));
+     assert.ok(card.includes('data-box="favorite" data-i="'+id+'"'));
+   }
+   assert.ok(cards.some(([card])=>card.includes('data-box="family"')));
+ }
+});
+
 test('Box nature icons and accessible descriptions follow the saved helper in both layouts',()=>{
  const {ctx,press,view,sheet}=roster();
  ctx.BoxStore.live.pokemon=[helper(1,'25',{nature:'Adamant'}),psychic,water,helper(4,'7',{nature:'Hardy'})];
@@ -894,6 +957,7 @@ test('Box cards separate filtered output rank from measured PR in both layouts',
    assert.match(html,/class="cx-number"[^>]*><span class="cx-rank" data-rank="(\d+)">#\1<\/span>/);
    if(i===3)assert.match(html,/Species PR · Total Strength \(Regular\).*aria-label="PR 43"/);
    assert.match(html,/class="cx-family".*<small>Lv\. 50<\/small>/);
+   assert.match(html,/class="cx-output cx-out-rank".*?<\/b><span class="cx-ring"/);
   }
   // Without a model, a saved skill or ingredient PR cannot fill the energy ring.
   assert.match(initial.get(0),/aria-label="PR 100"/);
@@ -1007,6 +1071,34 @@ function upgradeRoster(p){
  ctx.toolbar();
  return {...r,detail:()=>ctx.BoxUI.detailContext(0)};
 }
+
+test('Mew cards, level previews and teams use the Versatile level independently of the chosen effect',()=>{
+ const p=helper(1,'151',{mainSkill:13,skillLevel:8,level:52,ingredients:[3,6],subSkills:[6,2]});
+ const before=JSON.stringify(p);
+ const {ctx,press,view,detail}=upgradeRoster(p);
+ ctx.Visual.skill=id=>'[skill:'+id+']';
+ const badge=/\[skill:1004\]<em class="cx-gold">Lv\. 8<\/em>/;
+ assert.match(view(),badge);
+ assert.equal(detail().run.effectSkill,13);
+ press('level','50');
+ assert.match(view(),badge);
+ assert.equal(detail().display.skillLevel,8);
+ press('form','upgraded');
+ assert.match(view(),badge);
+ assert.equal(detail().projected.skillLevel,8);
+ const run=detail().run;
+ const team=ctx.BoxUI.detailContext(0,true,{run,metric:'regular',upgraded:true});
+ assert.equal(team.display.skillLevel,run.skillLevel);
+ assert.equal(team.projected.skillLevel,run.skillLevel);
+ assert.equal(JSON.stringify(p),before);
+});
+
+test('a capped effect alone does not give Mew the gold maximum main skill badge',()=>{
+ const p=helper(1,'151',{mainSkill:13,skillLevel:7,ingredients:[3,6],subSkills:[6,2]});
+ const {ctx,view}=upgradeRoster(p);
+ ctx.Visual.skill=id=>'[skill:'+id+']';
+ assert.match(view(),/\[skill:1004\]<em class="">Lv\. 7<\/em>/);
+});
 
 test('form and level shortcuts independently toggle back to the saved helper without editing it',()=>{
  const p=helper(1,'8',{nature:'Adamant',level:23,skillLevel:3,subSkills:[11,6,9,10,14],ribbon:2});
@@ -1303,4 +1395,29 @@ test('Box counts the displayed species after evolution without losing individual
  press('level','50');press('form','full');
  assert.equal(ids().length,2);
  assert.match(ctx.$('#lead').innerHTML,/data-box-results>2 Pokémon · 1 species</);
+});
+
+test('Favorites targets individuals, works in both filters and leaves PR on the right of the footer value',()=>{
+ const {ctx,press,view,sheet,ids}=roster();
+ ctx.BoxStore.live.pokemon[1]={...ctx.BoxStore.live.pokemon[1],favorite:true};
+ const size=ids().length;
+ press('shortcut','favorites');
+ assert.deepEqual(ids(),[1]);
+ assert.match(view(),/data-box="favorite" data-i="1" aria-pressed="true"/);
+ assert.equal(ctx.BoxUI.favoritesOnly,true);
+ press('filter');sheet.filter('favorites');sheet.filter('apply');
+ assert.equal(ids().length,size);
+ assert.equal(ctx.BoxUI.favoritesOnly,false);
+ press('level','50');press('order','pr');
+ for(const layout of ['list','grid']){
+   press('layout',layout);
+   const cards=view().split('<article').slice(1);
+   assert.ok(cards.length);
+   for(const card of cards){
+     assert.match(card,/cx-output[^]*?<\/b><span class="cx-ring"/);
+     assert.equal(card.match(/class="cx-ring"/g).length,1);
+     assert.equal(card.match(/data-box="favorite"/g).length,1);
+     assert.equal(card.match(/data-box="detail"/g).length,1);
+   }
+ }
 });

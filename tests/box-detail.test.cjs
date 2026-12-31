@@ -156,12 +156,13 @@ test('card rating can be undone or reset to Auto independently of other pending 
 
 test('editing Mew keeps its imported skill intact and waits for Update',async()=>{
  const {modal,c,p,writes,click,patch,stages,classes}=fixture('151',{ingredients:[3,6],subSkills:[6,2],mainSkill:13,skillLevel:8});
- assert.match(modal.innerHTML,/料理成功 S/);
+ assert.match(modal.innerHTML,/bd-skill-name">\s*<span>十项全能<\/span>.*?<b>Lv\. 8<\/b>/s);
+ assert.ok(modal.innerHTML.includes('料理成功 S · Lv. '+c.DexMew.bySkill[13].cap));
  assert.equal((modal.innerHTML.match(/bd-empty/g)||[]).length,3);
  patch('mainSkill',undefined,{mewChoice:'best'});
  assert.match(modal.innerHTML,/自动/);
  patch('mainSkill',undefined,{mewChoice:8});
- assert.match(modal.innerHTML,/活力全体疗愈 S/);
+ assert.ok(modal.innerHTML.includes('活力全体疗愈 S · Lv. '+c.DexMew.bySkill[8].cap));
  assert.match(modal.innerHTML,/18 点活力/);
  assert.match(modal.innerHTML,/更新前/);
  assert.equal(p.mewChoice,undefined);
@@ -175,11 +176,72 @@ test('editing Mew keeps its imported skill intact and waits for Update',async()=
  await saving;
  assert.equal(writes.length,1);
  assert.equal(writes[0].mainSkill,13);
+ assert.equal(writes[0].skillLevel,8);
  assert.equal(writes[0].mewChoice,8);
  assert.ok(stages.some(s=>s.includes('2 / 5 · 40%')));
  assert.equal(c.BoxDetail.busy(),false);
  assert.doesNotMatch(modal.innerHTML,/更新前|data-bd="save"/);
  assert.deepEqual(classes,['bd-refreshed']);
+});
+
+test('all Versatile effects respect their own caps without replacing the level on Mew',()=>{
+ const {modal,c,p,patch}=fixture('151',{mainSkill:13,skillLevel:8});
+ c.lang='en';
+ for(const [key,{cap}] of Object.entries(c.DexMew.bySkill)){
+   for(const skillLevel of [3,8]){
+     patch('mainSkill',undefined,{mewChoice:+key,skillLevel});
+     const html=modal.innerHTML.match(/class="bd-skill-text">([^]*?)<\/button>/)[1];
+     assert.ok(html.includes('<span>Versatile</span>'));
+     assert.ok(html.includes('<b>Lv. '+skillLevel+'</b>'));
+     assert.ok(html.includes(c.Production.skills[key]+' · Lv. '+Math.min(skillLevel,cap)));
+   }
+ }
+ patch('mainSkill',undefined,{skillLevelUnknown:true});
+ assert.match(modal.innerHTML,/bd-skill-name">\s*<span>Versatile<\/span>.*?<b>Lv\. —<\/b>/s);
+ assert.match(modal.innerHTML,/Metronome · Lv\. —/);
+ assert.doesNotMatch(modal.innerHTML,/Uses a random main skill/);
+ assert.equal(p.skillLevel,8);
+ assert.equal(p.mainSkill,13);
+});
+
+test('a projected Mew uses the preview effect and restores its original skill on return',()=>{
+ const {modal,c,p,click}=fixture('151',{mainSkill:13,skillLevel:4});
+ const saved=c.BoxUI.detailContext(0);
+ const run=c.BoxRanks.select(p,70,false,'regular',8);
+ const display={...p,level:70,mainSkill:run.mainSkill,skillLevel:run.skillLevel};
+ c.BoxUI.detailContext=(_,original)=>original?saved:
+   {...saved,comparison:true,upgraded:true,display,run};
+ c.lang='en';
+ c.BoxDetail.open(0);
+ assert.match(modal.innerHTML,/bd-skill-name">\s*<span>Versatile<\/span>\s*<b>Lv\. 8<\/b>/);
+ assert.ok(modal.innerHTML.includes('Energy for Everyone S · Lv. '+run.effectSkillLevel));
+ click('original');
+ assert.match(modal.innerHTML,/bd-skill-name">\s*<span>Versatile<\/span>.*?<b>Lv\. 4<\/b>/s);
+ assert.match(modal.innerHTML,/Tasty Chance S · Lv\. 4/);
+ assert.equal(p.skillLevel,4);
+});
+
+test('the Box title keeps the native Main Skill and level for every catalog entry',()=>{
+ const {modal,c}=fixture('25');
+ c.lang='en';
+ for(const file of ['dex-peak-data','dex-pickers']){
+   vm.runInContext(fs.readFileSync(require.resolve('../'+file+'.js'),'utf8'),c);
+ }
+ for(const [id,name] of c.DEX){
+   const {mainSkill}=c.Production.defaults(id),level=c.BoxStore.skillCap(id);
+   const build=c.DEX_PEAKS.byId[id].builds[0];
+   const p={id,...c.Production.defaults(id),level:10,skillLevel:level,nature:build.nature,
+     ribbon:0,ingredients:build.foods,subSkills:build.subs};
+   if(id==='151')p.mainSkill=13;
+   c.BoxStore.live.pokemon[0]=p;
+   c.BoxDetail.open(0);
+   const title=modal.innerHTML.match(/class="bd-skill-name">([^]*?)<\/b>/)[1];
+   assert.ok(title.includes('<span>'+c.Production.skills[mainSkill]+'</span>'),name);
+   assert.ok(title.endsWith('<b>Lv. '+level),name);
+   const run=c.BoxOutput.calculate(p,id,p.level);
+   assert.equal(run.skillLevel,level,name);
+   if(id!=='151')assert.equal(run.effectSkillLevel,level,name);
+ }
 });
 
 test('food amounts use the exact slot, and uncommitted changes can be discarded together',()=>{

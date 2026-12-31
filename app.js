@@ -62,8 +62,8 @@ window.DexProgress=Object.freeze({
      b.setAttribute('aria-pressed',String(memory.stars.includes(b.dataset.id)));
  }
 });
-const state={page:'ingredients',q:'',fav:false,dexFavorites:false};
-const search=(placeholder)=>`<label class="search">${icon('search',20)}<input id="query" type="search" autocomplete="off" spellcheck="false" placeholder="${placeholder}" aria-label="${placeholder}"></label>`;
+const state={page:'ingredients',q:'',dexFavorites:false};
+const search=(placeholder)=>`<label class="search">${icon('search',20)}<input id="query" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="${placeholder}" aria-label="${placeholder}"></label>`;
 const blank=label=>`<section class="empty">${pic(54)}<h2>${label}</h2><button class="btn" data-action="reset">Show all</button></section>`;
 const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/['’.]/g,'');
 const matches=(...terms)=>{
@@ -127,11 +127,13 @@ window.applyPrivateBook=book=>{
  }
  if(state.page==='box'&&$('#bag-form')){bookDate();localize();return}
  const active=document.activeElement;
- const query=active?.id==='query'?[active.selectionStart,active.selectionEnd]:null;
+ const query=active?.id==='query'?[active.value,active.selectionStart,active.selectionEnd]:null;
  toolbar();render();
  if(query&&$('#query')){
+   const [draft,start,end]=query;
+   $('#query').value=draft;
    $('#query').focus({preventScroll:true});
-   $('#query').setSelectionRange(...query);
+   $('#query').setSelectionRange(start,end);
  }
 };
 function bookDate(){
@@ -284,20 +286,20 @@ document.addEventListener('click',e=>{
  case 'dex-favorites':state.dexFavorites=!state.dexFavorites;pressStar(b,state.dexFavorites);render();return;
  case 'star':
    toggle(memory.stars,id);pressStar(b,memory.stars.includes(id));
-   if(dialog.open||(id==='p151'&&window.DexPeaks?.active())||(state.page==='dex'?state.dexFavorites:state.fav))render();
+   if(dialog.open||(id==='p151'&&window.DexPeaks?.active())||(state.page==='dex'&&state.dexFavorites))render();
    return;
- case 'favorites':state.fav=!state.fav;break;
  case 'reset':
    state.q='';
    if(state.page==='dex'){state.dexFavorites=false;window.DexPeaks?.reset()}
-   else{Box.reset();state.fav=false}
+   else Box.reset();
    break;
  case 'check':toggle(memory.checks,id);break;
  default:return}
  toolbar();render();if(e.detail===0)document.querySelector(`button[data-action="${a}"]${id?'[data-id="'+id+'"]':''}`)?.focus({preventScroll:true})
 });
-tools.addEventListener('input',e=>{if(e.target.id==='query'){state.q=e.target.value;
+PageToolbar.bindSearch(tools,()=>{
  const bag=$('#bag-form');
  if(bag){for(const field of bag.querySelectorAll('label'))field.hidden=!matches(field.querySelector('b').textContent)}
- else render()}});
+ else render();
+});
 window.addEventListener('hashchange',page);page();

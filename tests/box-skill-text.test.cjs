@@ -48,6 +48,34 @@ test('the selected skill sets both the effect and level on the Mew card', () => 
   assert.equal(describe(null, 'en'), '');
 });
 
+test('Mew retains Candy at its Versatile level across all 96 level and effect combinations', () => {
+  const bySkill = c.DexMew.bySkill;
+  assert.equal(Object.keys(bySkill).length, 12);
+  const high = [1,1,1,1,1,2,3,4];
+  for (const [key, {cap}] of Object.entries(bySkill)) {
+    for (let lv = 1; lv <= 8; lv++) {
+      const effect = Math.min(lv, cap);
+      const row = {id:'151', skillLevel:lv, effectSkill:+key, effectSkillLevel:effect};
+      const en = describe(row, 'en'), zh = describe(row, 'zh');
+      assert.ok(en.startsWith(text(151, effect, 'en', +key)));
+      assert.ok(zh.startsWith(text(151, effect, 'zh', +key)));
+      assert.match(en,/1 Candy/);
+      assert.match(zh,/糖果 1 颗/);
+      assert.equal(en.includes('sometimes'), lv >= 6);
+      if (lv >= 6) {
+        assert.ok(en.includes('sometimes '+high[lv-1]+')'));
+        assert.ok(zh.includes('偶尔为 '+high[lv-1]+' 颗'));
+      }
+      const out=c.DexSkillOutput.calculate('151',1,lv,+key);
+      assert.ok(Math.abs(out.candy - [1,1,1,1,1,1.3,1.6,1.9][lv-1])<1e-9);
+      if (+key===13) assert.equal(out.tasty,[4,5,6,7,8,10,10,10][lv-1]);
+      if (+key===8) assert.equal(out.self,[5,7,9,11,15,18,18,18][lv-1]);
+      if (+key===10) assert.equal(out.food,[6,8,11,14,17,21,24,24][lv-1]);
+    }
+  }
+  assert.doesNotMatch(describe({id:'923',skillLevel:6,effectSkillLevel:6},'en'),/Candy/);
+});
+
 test('ranges, conditional bonuses, and team skills show actual outcomes instead of daily averages', () => {
   assert.match(text(54, 2), /285–1,138/);
   assert.match(text(302, 8), /1,150–4,600/);

@@ -38,7 +38,7 @@ function fixture(motion=true){
    change:(id,value)=>Promise.all(changes.map(fn=>fn({target:{id,value}}))),
    visit(section){c.location.hash='#'+section;c.page()},
    ids:()=>Array.from(result.innerHTML.matchAll(/data-action="pokemon" data-id="([^"]+)"/g),m=>m[1]),
-   search:value=>controls.input({target:{id:'query',value}})};
+   search:value=>controls.keydown({key:'Enter',target:{id:'query',value,closest:()=>null,blur(){}},preventDefault(){}})};
 }
 
 test('Box and gallery use the same searchable game terms in both languages before pairing',()=>{

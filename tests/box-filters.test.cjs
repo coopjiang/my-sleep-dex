@@ -128,6 +128,18 @@ test('Box squares fill the strip and the three default toolbar rows, including e
  }
 });
 
+test('a fixed toolbar uses the Box unit after subtracting its own horizontal insets',()=>{
+ const {c,filters}=fixture();
+ const row={width:'402px',paddingLeft:'9px',paddingRight:'9px'};
+ const panel={querySelector:s=>s==='.cx-top'?row:null,
+   style:{getPropertyValue(k){return this[k]},setProperty(k,v){this[k]=v}}};
+ c.getComputedStyle=el=>el;
+ filters.measure(panel);
+ assert.equal(panel.style['--bq-side'],'44.5px');
+ assert.equal(panel.style['--bq-columns'],'8');
+ assert.equal(panel.style['--bq-gap'],'4px');
+});
+
 test('resizing remeasures the open preview and the same strip without changing the saved controls',()=>{
  const storage=new Map();
  const {c,filters}=fixture('en',storage);
@@ -159,15 +171,17 @@ test('the unified toolbar migrates shortcut layouts once and remembers mixed ord
    return box;
  };
  const before=load('en');
- assert.deepEqual(order(before.strip.outerHTML),[...ids,...legacy.items]);
+ assert.deepEqual(order(before.strip.outerHTML),[...ids.map(id=>id==='layout'?'favorites':id),...legacy.items]);
  before.edit();
  before.gestures.move(ids.length,1);
  before.action('remove','filter');
+ before.action('remove','favorites');
+ before.add('layout');
  before.resize('layout','2x1');
  assert.deepEqual(JSON.parse(storage.get(quickKey)),legacy);
  before.action('done');
- const items=['specialty','berry','levels','forms','search','add','sort','layout','more','pr'];
- assert.deepEqual(JSON.parse(storage.get(quickKey)),{...legacy,version:2,items,sizes:{berry:'2x1',layout:'2x1'}});
+ const items=['specialty','berry','levels','forms','search','add','sort','more','pr','layout'];
+ assert.deepEqual(JSON.parse(storage.get(quickKey)),{...legacy,version:3,items,sizes:{berry:'2x1',layout:'2x1'}});
  const next=load('zh');
  assert.deepEqual(order(next.strip.outerHTML),items);
  assert.deepEqual(optionsFor(next.strip.outerHTML,'berry'),legacy.pins.berry);
@@ -348,7 +362,8 @@ test('long press edits the strip in place, adding a control closes only the gall
  assert.doesNotMatch(sheet.innerHTML,/Restore defaults/);
  assert.match(sheet.innerHTML,/aria-label="Added PR range" disabled/);
  assert.doesNotMatch(sheet.innerHTML,/PR thresholds|bq-search|data-value="(?:ingredient|berry|skills|target|min|status):/);
- assert.equal((sheet.innerHTML.match(/data-bf="pin"/g)||[]).length,9);
+ assert.equal((sheet.innerHTML.match(/data-bf="pin"/g)||[]).length,10);
+ assert.match(sheet.innerHTML,/data-value="favorites"/);
  press('pin','ingredient');
  assert.equal(sheet.open,false);
  assert.equal(gestures.active(),true);
@@ -654,4 +669,16 @@ test('resizing a pinned control previews locally, rolls back interruptions and s
  assert.deepEqual(saved.items,['berry','pr']);
  const reopened=fixture('en',storage);
  assert.deepEqual(optionsFor(reopened.filters.bar(reopened.ui,reopened.filterRows),'berry'),pins);
+});
+
+test('replacing the v2 single View cell preserves widened or subsequently re-added View controls',()=>{
+ const primary={layout:{label:'View',art:'',html:'<button>View</button>'}};
+ for(const [version,sizes,expected] of [[2,{},'favorites'],[2,{layout:'2x1'},'layout'],[3,{},'layout']]){
+   const saved=JSON.stringify({version,items:['shiny','layout','berry'],sizes});
+   const storage=new Map([[quickKey,saved]]);
+   const b=fixture('en',storage);
+   const html=b.filters.bar(b.ui,b.filterRows,primary);
+   assert.deepEqual(Array.from(html.matchAll(/data-widget="([^"]+)"/g),m=>m[1]),['shiny',expected,'berry']);
+   assert.equal(storage.get(quickKey),saved);
+ }
 });

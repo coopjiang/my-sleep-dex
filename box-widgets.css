@@ -333,9 +333,9 @@ dialog.box-focus.bw-dialog:has([data-widget=specialty]){
 
 /* Keep the search cell in the grid while the input covers its current row. */
 .bq-native .cx-box-search{display:flex;position:absolute;inset:0 auto 0 0;gap:5px;border-radius:11px}
-.bq-native .cx-search{min-width:0;height:100%;position:relative;padding:0 6px;gap:4px}
+.bq-native .cx-search{min-width:0;height:100%;padding:0 6px;gap:4px;--search-pad:6px;--search-leading:28px}
 .bq-native .cx-search svg{display:block;flex:none}
-.bq-native .cx-search input{font-size:16px;padding:0;user-select:text;-webkit-user-select:text}
+.bq-native .cx-search input{font-size:16px}
 .bq-native .cx-search input::placeholder{font-size:13px}
 .bq-native .cx-search span{display:none}
 .bq-native .cx-search-cancel{background:var(--bg);width:57px;padding:0;font-size:13px;color:var(--blue);justify-content:center;align-items:center;border-radius:11px}
@@ -346,6 +346,8 @@ dialog.box-focus.bw-dialog:has([data-widget=specialty]){
 @container tile (max-width:87px){
  .bq-native .cx-box-search:not(.is-searching) input:placeholder-shown+span{display:none}
  .bq-native .cx-box-search:not(.is-searching) svg{position:absolute;left:50%;transform:translateX(-50%)}
+ .bq-native .cx-box-search:not(.is-searching) input{padding:0;opacity:0}
+ .bq-native .cx-box-search:not(.is-searching) .cx-search:has(input:not(:placeholder-shown)){background:#deebff;color:#214e92}
 }
 .bq-widget:has(.cx-box-search.is-searching){z-index:4}
 .bq-widget .cx-box-search.is-searching{

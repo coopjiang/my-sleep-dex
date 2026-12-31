@@ -358,7 +358,7 @@ window.BoxPickers=(()=>{
    const list=BoxRanks.variants.slice().sort((a,b)=>order.indexOf(a)-order.indexOf(b));
    return `${skillLevel(data,true)}<div class="bp-items bp-effects">${['best',...list].map(k=>{
      const auto=k==='best',on=k===active;
-     const cap=auto?'':'<small>MAX Lv. '+DexPickers.ceiling(k)+'</small>';
+     const cap=auto?'':'<small>'+t('效果上限','Effect cap')+' Lv. '+DexPickers.ceiling(k)+'</small>';
      return `<button type="button" class="bp-item" data-bp="mew" data-value="${k}" ${selected(on)}>
        <i>${auto?svg('spark',24):Visual.skill(k,25)}</i>
        <b>${auto?t('自动选择','Auto'):skillName(k)}${cap}</b>${check(on)}</button>`;

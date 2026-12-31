@@ -54,9 +54,8 @@ function boxToolbar(){
     $('#lead').innerHTML=have?`${list().length} Pokémon · ${new Set(list().map(p=>Visual.dexNumber(p.id))).size} <span>species</span> · ${list().filter(p=>p.shiny).length} Shiny`:'Browse your Pokémon, their skills and daily production.';
   }
   if(state.page==='ingredients'&&have){
-    const level=select('bx-min','Minimum level',{0:'Current',30:'Min Lv. 30',50:'Min Lv. 50',60:'Min Lv. 60',70:'Min Lv. 70'},minimum);
-    const favorites=PageToolbar.favorite('favorites',state.fav,'Saved');
-    PageToolbar.mount(PageToolbar.lookup('Search',`<div class="cx-picker">${level}${icon('down',16)}</div>`+favorites));
+    PageToolbar.mount(PageToolbar.lookup('Search ingredient or Pokémon',BoxUI.levelRail({minimum}),
+      lang==='zh'?'搜索食材或宝可梦':'Search by ingredient or Pokémon'));
   }
   if(state.page==='box'||isRanking()&&state.page==='ingredients')$('.about').innerHTML=icon('cal',18)+`<span>${have?get().date:'Local'}</span>`+icon('info',17);
 }
@@ -210,13 +209,13 @@ function score(r,peak){
 function ranking(){
  const {groups,count}=ingredientRanks('live',minimum);
  const peak=Math.max(1,...groups.map(g=>g.rows[0]?.value||0));
- const visible=groups.filter(f=>(!state.fav||memory.stars.includes('f'+f.id))&&matches(f.name,ingredientName(f.id),...f.rows.flatMap(r=>[names[r.p.id],window.BoxNames?.mon(r.p.id)||'',window.BoxNames?.searchAlias?.(r.p.id)])));
+ const visible=groups.filter(f=>matches(f.name,ingredientName(f.id),...f.rows.flatMap(r=>[names[r.p.id],window.BoxNames?.mon(r.p.id)||'',window.BoxNames?.searchAlias?.(r.p.id)])));
  return `<div class="box-caption"><span>${count} / ${list().length} <span>Pokémon</span> · <span>Per day</span></span>${button('csv','Export CSV','download','textBtn')}</div>
  ${!visible.length?blank('No matching ingredients'):`<div class="bx-ranks">${visible.map(f=>`<div class="panel">
    <button type="button" class="bx-leader" ${action('rank',f.id)} aria-haspopup="dialog">
      <span class="f-name">${ing(f.id)}<b>${ingredientName(f.id)}</b></span>
      ${f.rows.length?score(f.rows[0],peak):'<span class="bx-no-yield">—</span>'}
-   </button>${star('f'+f.id,f.name)}
+   </button>
  </div>`).join('')}</div>`}`;
 }
 function openRank(id,mode='live',min=minimum){
@@ -545,7 +544,6 @@ document.addEventListener('change',async e=>{
  }
  case 'bx-berry':filter=+field.value;break;
  case 'bx-order':order=field.value;break;
- case 'bx-min':minimum=+field.value;break;
  case 'bx-id':editor(-1,field.value,$('#bx-registered').value);return;
  default:return}
  render();
@@ -564,6 +562,22 @@ document.addEventListener('submit',e=>{if(e.target.matches('#mon-form,#bag-form,
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-box]');if(!b)return;
  const {box:k,i}=b.dataset;
+ if(k==='favorite'){
+   const previous=list()[+i];
+   if(!previous||savingDetail)return;
+   let active;
+   try{active=store.toggleFavorite(+i)}catch(err){report(err.message);return}
+   window.BoxRanks?.reuse(previous,list()[+i]);
+   pressStar(b,active);
+   if(!active&&window.BoxUI?.favoritesOnly)render();
+   return;
+ }
+ if(k==='minimum'){
+   minimum=minimum===+i?0:+i;
+   refresh();
+   if(e.detail===0)tools.querySelector(`[data-box="minimum"][data-i="${i}"]`)?.focus({preventScroll:true});
+   return;
+ }
  if(k==='friend-rewards')return BoxFriendship.update(b.closest('.fc-member').querySelector('input'),true);
  if(k==='friend-filter'){
    friendFilter=friendFilter===i?'all':i;

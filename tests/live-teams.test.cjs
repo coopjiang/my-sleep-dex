@@ -417,8 +417,8 @@ test('each map portrait shows the resolved Main Skill, unlocked slots and Nature
  box.pokemon=[build(151,{mewChoice:'best',mint:true})];
  c.render();
  const {run}=plan(0,0).team[0];
- assert.ok(crew().includes('img/mainSkill/'+run.effectSkill+'.webp'));
- assert.ok(crew().includes('MAX Lv. '+run.effectSkillLevel));
+ assert.ok(crew().includes('img/mainSkill/1004.webp'));
+ assert.ok(crew().includes('Versatile · MAX Lv. 8 → '+c.Production.skills[run.effectSkill]+' Lv. '+run.effectSkillLevel));
  assert.match(crew(),/iv-effect-mint/);
  assert.doesNotMatch(crew(),/iv-effect-up|iv-effect-down/);
 });

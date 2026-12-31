@@ -4,12 +4,14 @@ const vm=require('node:vm');
 const code=require('node:fs').readFileSync(require.resolve('../page-toolbar.js'),'utf8');
 
 function fixture(){
- const handlers={},tools={querySelector:()=>null,replaceChildren(node){this.child=node}};
+ const handlers={},events={},tools={querySelector:()=>null,replaceChildren(node){this.child=node},
+   addEventListener(k,fn){events[k]=fn}};
  const c={document:{addEventListener(k,fn){handlers[k]=fn}},tools,lang:'en',icon:String,
    state:{q:'Pika'},renders:0,render(){c.renders++}};
  c.window=c;
  vm.runInNewContext(code,c);
- return {c,bar:c.PageToolbar,handlers,tools};
+ c.PageToolbar.bindSearch(tools,()=>c.render());
+ return {c,bar:c.PageToolbar,handlers,tools,events};
 }
 test('computed controls attach to the same shell and disappear on an empty result',()=>{
  const {bar,tools}=fixture();
@@ -45,6 +47,7 @@ test('the Box can mount a standalone search field without a second toolbar row',
    const field=bar.searchField('Name or Dex #','Search by name or number');
    assert.match(field,/^<div class="cx-box-search"><label class="cx-search">/);
    assert.equal((field.match(/id="query"/g)||[]).length,1);
+   assert.match(field,/enterkeyhint="search"/);
    assert.match(field,/placeholder="Name or Dex #" aria-label="Search by name or number"/);
    assert.ok(field.includes(lang==='zh'?'>取消</button>':'>Cancel</button>'));
    assert.doesNotMatch(field,/cx-lookup/);
@@ -57,7 +60,7 @@ test('the Box can mount a standalone search field without a second toolbar row',
  assert.doesNotMatch(bar.lookup('Search families'),/cx-box-search|cx-search-cancel/);
 });
 test('a moved search field spans the whole grid on focus and after reflow until canceled or replaced',()=>{
- const {bar,tools,c,handlers}=fixture();
+ const {bar,tools,c,handlers,events}=fixture();
  const grid={clientWidth:402,paddingLeft:'9px',paddingRight:'9px'},tile={offsetLeft:204};
  const css={},classes=new Set(),observed=new Set();
  let measure;
@@ -75,7 +78,7 @@ test('a moved search field spans the whole grid on focus and after reflow until 
    querySelector:s=>s==='input'?input:s==='.cx-search'?{contains:el=>el===input}:{offsetWidth:56}
  };
  tools.querySelector=()=>group;
- handlers.focusin({target:input});
+ events.focusin({target:input});
  assert.ok(classes.has('is-searching'));
  assert.deepEqual(observed,new Set([grid,tile]));
  assert.deepEqual(css,{'--bq-search-left':'195px','--bq-search-width':'384px'});
@@ -86,35 +89,80 @@ test('a moved search field spans the whole grid on focus and after reflow until 
  handlers.click({target:{}});
  assert.ok(!classes.size&&input.blurred);
  assert.equal(observed.size,0);
- assert.equal(c.state.q,'');
- handlers.focusin({target:input});
+ assert.equal(c.state.q,'Pika');
+ assert.equal(c.renders,0);
+ events.focusin({target:input});
  assert.equal(observed.size,2);
  bar.mount('');
  assert.equal(observed.size,0);
 });
-test('the same compact search cancels on outside tap or Escape and respects IME and wide layouts',()=>{
+test('outside taps preserve the last submission, explicit Cancel and Escape clear it',()=>{
  for(const page of ['box','ingredients','dex']){
-   const {c,handlers,tools}=fixture();
+   const {c,handlers,events,tools}=fixture();
    c.state.page=page;
    const classes=new Set(),cancel={offsetWidth:56};
    const group={classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)},
      querySelector:s=>s==='input'?input:s==='.cx-search'?{contains:el=>el===input}:cancel};
    const input={id:'query',value:'Pika',blur(){this.blurred=true},closest:()=>group};
    tools.querySelector=()=>group;
-   handlers.focusin({target:input});
+   events.focusin({target:input});
    handlers.click({target:input});
-   handlers.keydown({key:'Escape',isComposing:true,target:input});
+   events.keydown({key:'Escape',isComposing:true,target:input});
    assert.ok(classes.has('is-searching'));
-   if(page==='dex')handlers.keydown({key:'Escape',target:input,preventDefault(){}});
+   input.value='unsubmitted';
+   handlers.click({target:{}});
+   assert.equal(input.value,'Pika');
+   assert.equal(c.state.q,'Pika');
+   assert.equal(c.renders,0);
+   events.focusin({target:input});
+   if(page==='dex')events.keydown({key:'Escape',target:input,preventDefault(){}});
    else handlers.click({target:cancel});
    assert.ok(!classes.size&&input.blurred);
    assert.equal(c.state.q,'');
    assert.equal(c.renders,1);
    cancel.offsetWidth=0;
    c.state.q=input.value='Eevee';
-   handlers.focusin({target:input});
+   events.focusin({target:input});
    handlers.click({target:{}});
    assert.equal(c.state.q,'Eevee');
    assert.equal(c.renders,1);
  }
+});
+test('a tap on the search label focuses the real field synchronously, except during widget edits',()=>{
+ const {c,events}=fixture();
+ let taps=0,locked=false;
+ const input={id:'query',focus(){taps++;c.document.activeElement=this},closest:()=>null};
+ const label={querySelector:()=>input,closest:()=>locked?{}:null};
+ const target={closest:()=>label};
+ const tap=()=>events.click({target,preventDefault(){}});
+ locked=true;tap();
+ assert.equal(taps,0);
+ locked=false;tap();tap();
+ assert.equal(taps,1);
+ assert.equal(c.document.activeElement,input);
+});
+test('typing, IME and repeated Enter do not rebuild results; native clear resets once',()=>{
+ const {c,events,handlers}=fixture();
+ const input={id:'query',value:'',closest:()=>null,blur(){this.blurred=true}};
+ const press=extra=>events.keydown({key:'Enter',target:input,preventDefault(){},...extra});
+ events.focusin({target:input});
+ for(const char of 'Mew'){
+   input.value+=char;
+   events.input?.({target:input,inputType:'insertText'});
+ }
+ press({isComposing:true});press({keyCode:229});press({defaultPrevented:true});
+ assert.equal(c.renders,0);
+ assert.equal(input.blurred,undefined);
+ press();
+ assert.equal(c.state.q,'Mew');
+ assert.equal(input.blurred,true);
+ handlers.click({target:{}});
+ press();
+ events.search({target:input});
+ assert.equal(c.renders,1);
+ assert.equal(c.state.q,'Mew');
+ input.value='';
+ events.search({target:input});
+ assert.equal(c.renders,2);
+ assert.equal(c.state.q,'');
 });

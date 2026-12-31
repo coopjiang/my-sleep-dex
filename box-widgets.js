@@ -25,11 +25,16 @@ window.BoxWidgets=(()=>{
  }
  function fit(panel){
    const viewport=panel.querySelector('.bq-viewport');
-   if(!viewport)return;
-   const width=parseFloat(getComputedStyle(viewport).width);
+   // Fixed rows carry their inset as padding. Measure their content box so
+   // they land on the same square grid without mounting any editable tiles.
+   const row=viewport||panel.querySelector('.cx-top');
+   if(!row)return;
+   const css=getComputedStyle(row);
+   const width=parseFloat(css.width)-(parseFloat(css.paddingLeft)||0)-(parseFloat(css.paddingRight)||0);
    if(!(width>0))return;
    const grid=geometry(width);
    applyGrid(panel,grid);
+   if(!viewport)return;
    const preview=document.querySelector('dialog.bw-dialog[open]');
    if(preview){
      applyGrid(preview,grid);

@@ -17,6 +17,23 @@ window.BoxSkillText = (() => {
 
   function describe(run, lang) {
     if (!run) return '';
+    // A saved Mew has two levels. Never derive its Candy from the selected
+    // effect's lower ceiling. Older effect-only rows lack the Versatile level.
+    if (String(run.id) !== '151' || run.skillLevel == null) return describeEffect(run, lang);
+    const level = run.skillLevel;
+    const high = window.DexSkillOutput.versatileCandy(level);
+    if (!Number.isInteger(level) || !high) return '';
+    const skill = Number(run.effectSkill ?? 1004);
+    const cap = window.DexMew?.bySkill[skill]?.cap;
+    if (skill !== 1004 && !cap) return '';
+    const effect = cap ? describeEffect({...run, effectSkillLevel: Math.min(level, cap)}, lang) : '';
+    const candy = lang === 'zh'
+      ? `另获得队伍中一只宝可梦的糖果 1 颗${high > 1 ? '，偶尔为 ' + high + ' 颗' : ''}。`
+      : `Also gives 1 Candy${high > 1 ? ' (sometimes ' + high + ')' : ''} for one team member.`;
+    return [effect, candy].filter(Boolean).join(' ');
+  }
+
+  function describeEffect(run, lang) {
     const {id, effectSkillLevel: level} = run;
     const base = window.Production.defaults(id)?.mainSkill;
     const skill = Number(run.effectSkill ?? base);
@@ -29,7 +46,7 @@ window.BoxSkillText = (() => {
     if (skill === 1004) return t('发动所选技能，并获得糖果。', 'Uses the chosen skill and gives Candy.');
 
     // Resolve Mew's selected skill at its own level, not the Versatile cap.
-    const effect = window.DexSkillOutput.calculate(id, 1, level, skill);
+    const effect = window.DexSkillOutput.calculate(id, 1, base === 1004 ? run.skillLevel ?? level : level, skill);
     if (!Object.keys(effect).length) return '';
     const {strength, shards, self, heal, helps, food, pot, tasty, berries, zone} = effect;
     const i = level - 1;

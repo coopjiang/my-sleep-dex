@@ -1,14 +1,12 @@
 /* One panel on all routes. Geometry belongs here, never in a page override.
    Share the same inset with the editable strip, even while it is being moved. */
 body[data-page] #tools{
- --toolbar-x:16px;--toolbar-y:14px;--row-gap:10px;--control-height:44px;
+ --toolbar-x:16px;--toolbar-y:14px;--control-height:var(--bq-side,44px);--row-gap:var(--bq-gap,4px);
+ --level-width:calc(var(--bq-levels,4) * (var(--control-height) + var(--row-gap)) - var(--row-gap));
  --control-radius:11px;--panel-gap:16px;--panel-radius:19px;
  display:block;margin:0 0 var(--panel-gap);background:white;
  border-radius:var(--panel-radius);border:1px solid var(--line);box-shadow:0 3px 9px #27427505
 }
-/* The optional square grid determines row height only on a toolbar that
-   actually hosts it. Other pages still use the shared default height. */
-body[data-page] #tools:has(>.bq-bar){--control-height:var(--bq-side,50px)}
 .cx-top{
  display:grid;grid-template-columns:minmax(0,1fr);gap:var(--row-gap);
  padding:var(--toolbar-y) var(--toolbar-x);min-width:0
@@ -28,18 +26,31 @@ body[data-page] #tools:has(>.bq-bar){--control-height:var(--bq-side,50px)}
 .cx-search{flex:1;min-width:0;color:#71839e;background:#f6f9fd;gap:8px;border-color:#e4ebf4}
 .cx-search input{width:100%;border:none;outline:none;color:var(--ink);min-width:0;background:none;padding:0;font-size:14px;font-weight:650}
 .cx-search:focus-within{box-shadow:0 0 0 3px #dce7fc;border-color:#7d9fe5}
+/* The keyboard must open even if a tap lands on the magnifier or the
+   field's padding. Keep the real input over the entire label. */
+.cx-lookup .cx-search,.bq-native .cx-search{
+ position:relative;justify-content:flex-start;cursor:text;
+ --search-pad:13px;--search-leading:39px
+}
+.cx-lookup .cx-search :is(svg,span),.bq-native .cx-search :is(svg,span){pointer-events:none;flex:none}
+.cx-lookup .cx-search input,.bq-native .cx-search input{
+ position:absolute;inset:0;width:100%;height:100%;margin:0;border-radius:inherit;
+ padding:0 var(--search-pad) 0 var(--search-leading);
+ -webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text;
+ -webkit-touch-callout:default
+}
 .cx-rail,.cx-layout{border-radius:12px;background:#edf2fa;gap:2px;padding:4px;min-width:0}
 .cx-rail :is(button,a){flex:1;border-radius:9px;color:#5d7192;height:36px;padding:0 6px;gap:4px}
-[data-bq-levels]{position:relative;min-height:var(--control-height);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.cx-level{position:relative;min-height:var(--control-height);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .cx-level-unit{
  position:absolute;left:50%;bottom:2px;transform:translateX(-50%);
  white-space:nowrap;font-size:10px;line-height:1;font-weight:810;color:#8395b0;pointer-events:none
 }
 /* Keep the digits centered. Match the inset of the adjacent form switch
    and extend the hit area through the rail's 4px padding. */
-.cx-level [data-cx=level]{position:relative;align-self:stretch;height:auto;min-width:0}
-.cx-level [data-cx=level]::after{content:"";position:absolute;inset:-4px 0}
-.cx-level:has(>[data-cx=level][aria-pressed=true])>.cx-level-unit{display:none}
+.cx-level button[aria-pressed]{position:relative;align-self:stretch;height:auto;min-width:0}
+.cx-level button[aria-pressed]::after{content:"";position:absolute;inset:-4px 0}
+.cx-level:has(>button[aria-pressed=true])>.cx-level-unit{display:none}
 /* Specialty switches. Original RaenonX white glyphs on color-coded disks. */
 .cx-tabs{container:specialty / inline-size;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;min-width:0}
 .cx-tabs .cx-spec{border-radius:12px;height:var(--control-height,44px);min-height:0;gap:6px;font-size:14px;font-weight:800;border:1.5px solid transparent;color:var(--deep);background:var(--pale);padding:4px 5px;line-height:1.1}
@@ -61,7 +72,7 @@ body[data-page] #tools:has(>.bq-bar){--control-height:var(--bq-side,50px)}
  background:white;color:#2453a0;box-shadow:0 1px 5px #17346921,0 0 0 1px #345c9c09;font-weight:860
 }
 .cx-rail a:not([aria-current]):hover{background:#fff8}
-.cx-compare-bar:not(:has(.cx-filter)){grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
+.cx-compare-bar:not(:has(.cx-filter)){grid-template-columns:var(--level-width) minmax(0,1fr)}
 .cx-tabs .cx-spec:is([data-cx=all],[data-v=any]){--deep:#335ba9;--pale:#eff4fd;--accent:#5374bc}
 .cx-lookup{container:box-lookup / inline-size;position:relative;min-width:0}
 .cx-lookup :is(.cx-search,.cx-add,.cx-sort-control,.cx-layout,.cx-icon),.cx-views .form-toggle{
@@ -84,21 +95,21 @@ body[data-page] #tools:has(>.bq-bar){--control-height:var(--bq-side,50px)}
  .cx-top>[data-toolbar-extra]{grid-column:1/-1}
 }
 @media(max-width:960px){
- body[data-page] #tools{--toolbar-x:12px;--toolbar-y:12px;--row-gap:8px}
+ body[data-page] #tools{--toolbar-x:12px;--toolbar-y:12px}
 }
 @media(max-width:700px){
- body[data-page] #tools{--toolbar-x:10px;--toolbar-y:10px;--row-gap:6px;--panel-radius:16px;--panel-gap:12px}
+ body[data-page] #tools{--toolbar-x:10px;--toolbar-y:10px;--panel-radius:16px;--panel-gap:12px}
  .cx-views .cx-rail a,.cx-views .form-toggle,.cx-picker :is(select,.ds-trigger){font-size:13px}
  .cx-views .form-toggle{gap:5px;padding-inline:9px}
 }
 @media(max-width:440px){
- body[data-page] #tools{--toolbar-x:9px;--toolbar-y:9px;--row-gap:5px}
+ body[data-page] #tools{--toolbar-x:9px;--toolbar-y:9px}
  .cx-views .cx-rail a{gap:4px}
  .cx-views .cx-rail svg{width:16px}
  .cx-views .form-toggle .glints{display:none}
 }
 @media(max-width:375px){
- body[data-page] #tools{--toolbar-x:7px;--toolbar-y:8px;--row-gap:4px}
+ body[data-page] #tools{--toolbar-x:7px;--toolbar-y:8px}
  .cx-picker :is(select,.ds-trigger){padding-inline:7px 23px;font-size:12px}
  .cx-picker svg{right:5px}
  .cx-views .cx-rail a{font-size:12px}
@@ -144,19 +155,15 @@ body[data-page] #tools:has(>.bq-bar){--control-height:var(--bq-side,50px)}
  }
 }
 @container box-lookup (max-width:465px){
- .cx-lookup .cx-search:has(span){display:grid;grid-template-columns:auto minmax(0,1fr);justify-content:start}
- .cx-lookup .cx-search :is(input,span){grid-area:1/2}
  .cx-lookup .cx-search:has(span) input::placeholder{color:transparent}
  .cx-lookup .cx-box-search.is-searching input::placeholder{color:#6d81a3}
  .cx-lookup .cx-search input:placeholder-shown:not(:focus)+span{display:block;pointer-events:none;font-size:13px;color:#6d81a3;font-weight:680}
 }
 @container box-lookup (max-width:325px){
- .cx-lookup .cx-search:has(span){gap:0;padding-inline:5px}
+ .cx-lookup .cx-search:has(span){gap:0;padding-inline:5px;--search-pad:5px;--search-leading:5px}
  .cx-lookup .cx-search:has(span) svg{display:none}
  .cx-lookup .cx-search input:placeholder-shown:not(:focus)+span{font-size:12px}
 }
-@container box-lookup (max-width:410px){.cx-lookup .cx-icon{width:38px}}
-@container box-lookup (max-width:290px){.cx-lookup .cx-icon{width:34px}}
 
 @container box-forms (max-width:220px){html[lang=en] .cx-form button span{max-width:10ch}}
 @media(hover:hover){.cx-tabs .cx-spec:hover{border-color:var(--accent)}}
@@ -166,6 +173,7 @@ body[data-page] #tools:has(>.bq-bar){--control-height:var(--bq-side,50px)}
 }
 @media(max-width:705px){
  .cx-search{gap:5px;padding-inline:8px}
+ .cx-lookup .cx-search{--search-pad:8px;--search-leading:31px}
  .cx-search input{font-size:16px}
  .cx-search input::placeholder{font-size:13px;opacity:1;color:#6d81a3}
 }
@@ -184,6 +192,7 @@ body[data-page] #tools:has(>.bq-bar){--control-height:var(--bq-side,50px)}
  .cx-compare-bar .cx-form{padding-inline:1px}
  .cx-compare-bar .cx-form button{font-size:10.5px}
  .cx-search{padding-inline:6px}
+ .cx-lookup .cx-search{--search-pad:6px;--search-leading:6px}
  .cx-search svg{display:none}
 }
 
@@ -210,3 +219,33 @@ body[data-page] #tools:has(>.bq-bar){--control-height:var(--bq-side,50px)}
 }
 @media(max-width:705px){.cx-tabs{gap:5px}}
 @media(max-width:375px){.cx-tabs{gap:3px}}
+
+/* Fixed toolbars reuse the grid unit and the same controls as the Box.
+   Keep groups flexible for longer translations and split labels. */
+.cx-top :is(.cx-rail,.lt-team,.lt-title,.cx-candy-nav,.iv-options button,.dp-pick,.dp-goals button,[data-dp=final]){
+ min-height:var(--control-height);border-radius:var(--control-radius)
+}
+.cx-top .cx-rail{height:var(--control-height)}
+.cx-top .cx-rail :is(button,a){height:100%;min-height:0}
+.cx-top .cx-level{padding-inline:2px}
+.cx-top .cx-level button{min-width:0;padding-inline:1px;font-size:13px}
+.cx-lookup>.cx-level{flex:0 0 var(--level-width)}
+.cx-top :is(.cx-tabs,.dp-goals,.dp-pickers,.dp-options){gap:var(--row-gap)}
+.cx-top .iv-options button{padding-block:2px}
+.cx-top .iv-options button>img{width:calc(var(--control-height) - 10px);height:auto}
+.cx-top .iv-choices.cx-rail button{padding:0 1px;min-height:0;height:100%;gap:3px;line-height:1.06}
+.cx-top .iv-choices.cx-rail img{width:26px;height:26px}
+@media(max-width:935px){
+ .cx-top .lt-options .cx-picker{flex:0 0 var(--level-width);max-width:none}
+ .cx-top .lt-team{flex:1;justify-content:center}
+ .cx-top .iv-choices.cx-rail button{flex-direction:column;gap:1px;font-size:11px}
+ .cx-top .iv-choices.cx-rail img{width:21px;height:21px}
+ .cx-top .iv-choices.cx-rail span{white-space:nowrap}
+ .cx-top .dp-goals button{padding:0 1px;gap:0;font-size:10.5px;line-height:1.04}
+ .cx-top .dp-goals button img{width:17px;height:17px}
+ .cx-top .dp-total{gap:0}
+}
+@media(max-width:405px){
+ .cx-top .iv-choices.cx-rail button{font-size:10px}
+ .cx-top .cx-level button{font-size:12px}
+}

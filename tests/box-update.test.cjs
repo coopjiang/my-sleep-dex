@@ -362,3 +362,28 @@ test('every Pokédex form starts at both level ones, with no inferred evolutions
    assert.equal(added.levelUnknown,undefined);
  }
 });
+
+test('favorites follow individual helpers, including identical builds, across edits, moves and reloads',async()=>{
+ const {store,get,save,disk}=setup();
+ store.replace({...store.live,pokemon:[get(),get()]});
+ const before=store.live,history=store.history,other=store.live.pokemon[1];
+ assert.equal(store.toggleFavorite(0),true);
+ assert.equal(get().favorite,true);
+ assert.equal(before.pokemon[0].favorite,undefined);
+ assert.equal(store.live.pokemon[1],other);
+ assert.equal(other.favorite,undefined);
+ assert.equal(store.history,history);
+ assert.equal(JSON.stringify(store.live),JSON.stringify(store.sanitize(store.live)));
+ await save({level:25});
+ assert.equal(get().favorite,true);
+ store.replace({...store.live,pokemon:[other,get()]});
+ store.reload();
+ assert.equal(get().favorite,undefined);
+ assert.equal(store.live.pokemon[1].favorite,true);
+ assert.equal(store.toggleFavorite(1),false);
+ assert.equal(Object.hasOwn(store.live.pokemon[1],'favorite'),false);
+ assert.throws(()=>store.helper({...get(),favorite:'true'}));
+ disk.set(store.key,'conflict');
+ assert.throws(()=>store.toggleFavorite(0),/Another tab/);
+ assert.equal(get().favorite,undefined);
+});

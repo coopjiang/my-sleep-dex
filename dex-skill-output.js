@@ -16,6 +16,11 @@ window.DexSkillOutput = (() => {
   const burstOthers = [1, 2, 2, 3, 4, 5];
   const chargeEnergy = [12, 16, 21, 27, 34, 43];
   const everyone = [5, 7, 9, 11, 15, 18];
+  // Versatile's higher roll is a total, not extra Candy. The 30% used
+  // for daily averages is a community estimate, not a guaranteed rate.
+  // https://wiki.pokesleep.com/en/main-skills/versatile
+  const candyTotals = [1, 1, 1, 1, 1, 2, 3, 4];
+  const versatileCandy = level => candyTotals[level - 1];
 
   // Gross increments for a five-member team, one same-type species including
   // the user and no partner bonuses. Units stay separate. Pot capacity, energy,
@@ -59,7 +64,7 @@ window.DexSkillOutput = (() => {
     // the expected self follow-up. Never turn these checks into extra triggers.
     1002: {helps: [3, 3, 4, 4, 5, 6, 7], checks: [1, 2, 2, 3, 4, 5, 6]},
     // Mew uses Charge Strength M, which caps at 7 even at Versatile level 8.
-    1004: {strength: [...chargeM, chargeM[6]], candy: [0, 0, 0, 0, 0, 1, 2, 3].map(n => 1 + 0.3 * n)},
+    1004: {strength: [...chargeM, chargeM[6]], candy: candyTotals.map(n => 1 + 0.3 * (n - 1))},
     // Moonlight includes guaranteed self recovery only. The model has no
     // supported distribution for the additional conditional teammate effect.
     1005: {self: chargeEnergy},
@@ -116,5 +121,5 @@ window.DexSkillOutput = (() => {
     return result;
   }
 
-  return Object.freeze({calculate});
+  return Object.freeze({calculate, versatileCandy});
 })();

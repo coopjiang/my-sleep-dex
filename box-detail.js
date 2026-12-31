@@ -490,22 +490,27 @@ window.BoxDetail=(()=>{
    return `<span class="bd-skill-icon" style="--bd-icon:${tone}">${Visual.skill(id,n)}</span>`;
  }
  function mainSkill(p,c,projected){
-   const mew=!projected&&p.id==='151',choice=mew?currentMew(p):p.mainSkill;
+   // Imported Mew may store the chosen effect in mainSkill. The level on
+   // the helper always belongs to Versatile, including read-only previews.
+   const mew=p.id==='151',main=mew?Production.defaults(p.id).mainSkill:p.mainSkill;
+   const choice=mew?(projected?c.run?.effectSkill??p.mainSkill:currentMew(p)):main;
    const automatic=choice==='best';
    // Keep the selected effect tied to this build. Choosing Auto uses the current
    // metric, with no write to the Box and no new comparison population.
    const effect=automatic&&!session.adding?BoxRanks.select(p,c.lv,false,c.key,'best')?.effectSkill:null;
-   const id=automatic?effect??p.mainSkill:choice;
-   const level=Math.min(p.skillLevel,DexPickers.ceiling(id)||p.skillLevel);
+   const id=automatic?effect??main:choice;
+   const copied=mew&&id!==main;
+   const effectLevel=copied?Math.min(p.skillLevel,DexPickers.ceiling(id)??p.skillLevel):p.skillLevel;
    const manual=!projected&&!p.skillLevelUnknown&&!BoxRanks.skillProgress(p).linked;
-   const info=p.skillLevelUnknown||automatic&&!effect?'':BoxSkillText.describe({id:p.id,effectSkill:id,effectSkillLevel:level},lang);
+   const info=p.skillLevelUnknown||automatic&&!effect?'':BoxSkillText.describe({id:p.id,skillLevel:p.skillLevel,effectSkill:id,effectSkillLevel:effectLevel},lang);
+   const copy=copied?`<strong>${skillName(id)} · Lv. ${p.skillLevelUnknown?'—':effectLevel}</strong> `:'';
    const tag=projected?'div':'button';
    return `<${tag} class="bd-main${projected?'':badge('mainSkill')}" ${projected?'':edit('mainSkill')}>
-     ${skillIcon(id,31)}
+     ${skillIcon(main,31)}
      <span class="bd-skill-text"><span class="bd-skill-name">
-       <span>${skillName(id)}</span>${automatic?`<i>${t('自动','Auto')}</i>`:''}${manual?`<i>${t('手动等级','Manual Lv.')}</i>`:''}
-       <b>Lv. ${p.skillLevelUnknown?'—':level}</b>
-     </span>${info?`<span class="bd-desc">${bookText(info)}</span>`:''}</span>
+       <span>${skillName(main)}</span>${automatic?`<i>${t('自动','Auto')}</i>`:''}${manual?`<i>${t('手动等级','Manual Lv.')}</i>`:''}
+       <b>Lv. ${p.skillLevelUnknown?'—':p.skillLevel}</b>
+     </span>${copy||info?`<span class="bd-desc">${copy}${bookText(info)}</span>`:''}</span>
    </${tag}>`;
  }
  function configuration(p,c){

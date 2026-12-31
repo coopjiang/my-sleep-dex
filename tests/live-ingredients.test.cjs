@@ -7,8 +7,8 @@ function kitchen(){
  const c=vm.createContext({
   document:{addEventListener(k,f){events[k]=f}},localStorage:{getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value)},
   lang:'en',state:{page:'ingredients'},uiText:{},memory:{stars:[]},
-  qty:n=>n.toFixed(2),icon:()=>'',monName:String,ing:String,star:()=>'',matches:()=>true,
-  Visual:{meter:()=>''},render(){},show(name,body){c.detail=body}
+  qty:n=>n.toFixed(2),icon:()=>'',monName:String,ing:String,star:()=>assert.fail('No favorite control on ingredients'),matches:()=>true,
+  Visual:{meter:()=>''},toolbar(){},render(){},show(name,body){c.detail=body}
  });
  c.window=c;
  for(const file of ['dex','yields','img/box-art','production','rating-plan','rating-results',
@@ -19,7 +19,7 @@ function kitchen(){
  const store=c.BoxStore;
  const make=(id,extra={})=>({id,...c.Production.defaults(id),level:25,nature:'Hardy',skillLevel:1,subSkills:[6,13,8,7,9],...extra});
  return {c,store,make,replace:(...pokemon)=>store.replace({...store.live,pokemon}),
-   async select(n){await events.change({target:{id:'bx-min',value:String(n)}})},
+   select(n){events.click({target:{closest:()=>({dataset:{box:'minimum',i:String(n)}})}})},
    open(i){events.click({target:{closest:()=>({dataset:{box:'rank',i:String(i)}})}});return c.detail}
  };
 }
@@ -43,6 +43,10 @@ test('the live ingredient list ignores stale import values, caches once per leve
  await select(70);
  assert.ok(c.Box.ranking().includes('<strong>'+raised+'</strong>'));
  assert.equal(reads,2);
+ select(70);
+ assert.ok(c.Box.ranking().includes('<strong>'+current+'</strong>'));
+ assert.equal(reads,2);
+ select(70);
  replace({...p,nature:'Modest',level:75});
  const edited=value(75);
  assert.notEqual(edited,raised);

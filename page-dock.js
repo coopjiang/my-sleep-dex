@@ -12,15 +12,14 @@ window.PageDock=(()=>{
  strip.type=closeButton.type='button';
  strip.hidden=closeButton.hidden=true;
  header.append(strip);
- header.querySelector('.extras').prepend(closeButton);
  const gap=10;
  header.style.setProperty('--pd-gap',gap+'px');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const text=(en,zh)=>lang==='zh'?zh:en;
  const safe=s=>String(s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
  const panel=tools;
- let page,pinHeight=0,travel=0,progress=0,manual=false,atY=0,scrollIntent=false,editing=false;
- let frame,measuring=true,rebuild=true,settleTimer,motion;
+ let page,pinHeight=0,travel=0,folded=false,manual=false,atY=0,scrollIntent=false,editing=false;
+ let frame,measuring=true,rebuild=true,motion;
  const stripHeight=44;
  const selected='[aria-pressed=true]';
  function summary(){
@@ -31,9 +30,9 @@ window.PageDock=(()=>{
    const group=(value,cls='')=>value?`<span class="pd-group ${cls}">${value}</span>`:'';
    const status=s=>get(s)?.matches(selected)?'pd-on':'pd-off';
    const label=(s,alt='')=>`<b>${value(s)||alt}</b>`;
-   const query=get('#query')?.value.trim();
+   const query=state.q?.trim();
    const search=()=>group(icon('search',16)+(query?' <b>'+safe(query)+'</b>':''),query?'pd-flex pd-on':'');
-   const star=()=>group(icon('star',16),'pd-star '+status('[data-action=favorites],[data-action=dex-favorites]'));
+   const star=()=>group(icon('star',16),'pd-star '+status('[data-action=dex-favorites]'));
    const level=get('.cx-level button'+selected);
    const form=get('.cx-form button'+selected);
    const preview=()=>{
@@ -55,11 +54,11 @@ window.PageDock=(()=>{
      row=group(specs,get('.cx-spec[data-cx=all]'+selected)?'':'pd-filtered')+
        (get('.cx-level,.cx-form')?preview():'')+group(symbol('.cx-filter'),get('.has-filters')?'pd-on pd-filter-active':'')+
        (get('#query')?search():'')+group((get('.cx-add')?icon('plus',16):'')+symbol('.cx-reverse')+
-        (symbol('.cx-layout button'+selected)||symbol('.cx-layout button'))+symbol('.cx-icon'),'pd-actions')+group(result,'pd-results');
+        symbol('.bq-favorites')+(symbol('.cx-layout button'+selected)||symbol('.cx-layout button'))+symbol('.cx-icon'),'pd-actions')+group(result,'pd-results');
      break;
    }
    case 'ingredients':
-     row=group(icon('ingredients',17)+label('#bx-min option:checked'),'pd-flex')+search()+star();
+     row=group(icon('ingredients',17)+(level?text('Min Lv. ','最低等级 ')+safe(level.textContent):text('Current','当前')),'pd-flex')+search();
      break;
    case 'teams':
      row=group(image(get('.iv-options button'))+label('.iv-options b'),'pd-flex pd-area')+
@@ -98,9 +97,12 @@ window.PageDock=(()=>{
      rebuild=true;
    }
    editing=!!panel.querySelector('.bq-bar.is-editing');
-   if(page==='box')window.BoxFilters?.measure?.(panel);
+   window.BoxFilters?.measure?.(panel);
    pinHeight=header.getBoundingClientRect().height+gap;
    const height=panel.offsetHeight;
+   // Toolbar mounts replace all children. Reuse the same edge tab on each
+   // populated page, without making an empty #tools take up space.
+   if(height&&closeButton.parentNode!==panel)panel.append(closeButton);
    travel=height?Math.max(24,height-stripHeight):0;
    document.documentElement.style.setProperty('--pd-nav',pinHeight+'px');
    panel.classList.toggle('pd-panel',!!height);
@@ -111,39 +113,46 @@ window.PageDock=(()=>{
      closeButton.setAttribute('aria-controls',panel.id);
    }
  }
- function clearPanel(){
+ function stopMotion(){
    motion?.cancel();
-   panel.classList.remove('pd-panel','pd-stuck','pd-folding','pd-folded');
-   panel.style.removeProperty('--pd-fold');
+   motion=null;
+   origin.style.removeProperty('--pd-guard');
+ }
+ function clearPanel(){
+   stopMotion();
+   folded=false;
+   panel.classList.remove('pd-panel','pd-stuck','pd-folded');
    panel.inert=false;
  }
- function paint(p,animate=false){
-   const before=progress;
-   progress=p;
-   const part=p>0&&p<1,folded=p===1;
+ function paint(next,animate=false){
+   const changed=next!==folded;
+   folded=next;
    // Leave no transforms or clipping on open controls. Nested sheets, drag
    // handles and the quick-level editor use viewport-relative positioning.
-   motion?.cancel();
-   panel.classList.toggle('pd-folding',part);
+   if(changed)stopMotion();
    panel.classList.toggle('pd-folded',folded);
    panel.inert=folded;
-   panel.style.setProperty('--pd-fold',p);
-   strip.hidden=p===0;
-   strip.inert=p<.5;
-   if(!strip.hidden)strip.style.setProperty('--pd-fold',p);
+   strip.hidden=strip.inert=!folded;
    closeButton.hidden=!manual||editing;
-   if(animate&&p!==before&&!reduced.matches){
-     // Reveal an opaque panel rather than fading two sets of text over
-     // one another. Animation styles expire before any long-press edit.
+   if(animate&&changed&&!reduced.matches){
+     // Reveal the panel and its opaque backing together. Scaling a rounded
+     // clip here used to expose the list at both sides during expansion.
      const clip=fold=>({
-       clipPath:'inset(0 0 '+fold*travel+'px round 12px)',
-       transform:'scale('+(1-fold*.05)+')',visibility:'visible'
+       clipPath:'inset(-12px -32px '+(fold?travel-6:-44)+'px)',
+       visibility:'visible'
      });
-     motion=panel.animate([clip(before),clip(p)],{
+     // The moving clip changes hit testing. Until it finishes, intercept
+     // taps below the visible edge so they cannot hit a card underneath.
+     origin.style.setProperty('--pd-guard',panel.offsetHeight+'px');
+     const transition=motion=panel.animate([clip(!folded),clip(folded)],{
        duration:folded?150:210,easing:'cubic-bezier(.22,.8,.25,1)'
      });
-     const showing=p===0?closeButton:strip;
-     if(!showing.hidden)showing.animate([{opacity:0,translate:'0 -5px'},{opacity:1,translate:'none'}],{duration:160});
+     transition.onfinish=transition.oncancel=()=>{
+       if(motion!==transition)return;
+       motion=null;
+       origin.style.removeProperty('--pd-guard');
+     };
+     if(!strip.hidden)strip.animate([{opacity:0},{opacity:1}],{duration:150});
    }
  }
  function update(){
@@ -157,27 +166,20 @@ window.PageDock=(()=>{
    panel.classList.toggle('pd-stuck',docked);
    header.classList.toggle('pd-pinned',docked);
    if(editing){
-     motion?.cancel();
+     stopMotion();
      closeButton.hidden=true;
      return;
    }
    const input=panel.contains(document.activeElement)&&document.activeElement.matches('input,textarea');
-   // Some scrolling surfaces send only a scroll event (including the
-   // scrollbar). Allow small automatic focus adjustments on those paths.
+   // Focus or scrolling a button into view can move the document by several
+   // hundred pixels. Only an intentional scroll may end a manual expansion.
    const distance=Math.abs(scrollY-atY);
-   const resume=manual&&distance>(scrollIntent?16:stripHeight)&&!input&&!document.querySelector('dialog[open]');
+   const resume=manual&&scrollIntent&&distance>16&&!input&&!document.querySelector('dialog[open]');
    if(resume)manual=false;
-   const ratio=docked&&!manual&&!input?Math.min(1,delta/travel):0;
-   const p=reduced.matches?Number(ratio>=.75):ratio;
-   if(changed||p!==progress||(!closeButton.hidden)!==manual)paint(p,resume&&p===1);
-   clearTimeout(settleTimer);
-   if(p>0&&p<1){
-     // A short swipe should not strand the user on half a toolbar.
-     settleTimer=setTimeout(()=>{
-       if(progress!==p||manual||editing)return;
-       paint(p>.82?1:0,true);
-     },125);
-   }
+   // Collapse once the list reaches the bottom of the compact row. Use a
+   // short dead band on reversal and always animate to an interactive end.
+   const next=docked&&!manual&&!input&&delta>=travel-(folded?14:0);
+   if(changed||next!==folded||(!closeButton.hidden)!==manual)paint(next,docked&&!changed);
  }
  function schedule(){
    if(!frame)frame=requestAnimationFrame(update);
@@ -195,24 +197,22 @@ window.PageDock=(()=>{
    manual=true;
    atY=scrollY;
    scrollIntent=false;
-   clearTimeout(settleTimer);
-   paint(0,true);
+   paint(false,true);
    if(event.detail===0)panel.querySelector('button:not(:disabled),a,input')?.focus({preventScroll:true});
  }
  function close(focus){
    if(!manual||editing)return;
    manual=false;
    panel.querySelector('input:focus')?.blur();
-   paint(1,true);
+   paint(true,true);
    if(focus)strip.focus({preventScroll:true});
  }
  strip.addEventListener('click',open);
- document.addEventListener('click',e=>{
-   if(e.target===panel&&progress>0&&progress<1)open(e);
- });
  closeButton.addEventListener('click',e=>close(e.detail===0));
  function startScroll(){
-   if(manual&&!editing&&!scrollIntent&&!document.querySelector('dialog[open]'))scrollIntent=true;
+   if(!manual||editing||scrollIntent||document.querySelector('dialog[open]'))return;
+   atY=scrollY;
+   scrollIntent=true;
  }
  window.addEventListener('wheel',startScroll,{passive:true});
  window.addEventListener('touchmove',startScroll,{passive:true});
@@ -227,7 +227,7 @@ window.PageDock=(()=>{
    close(true);
  });
  document.addEventListener('click',e=>{
-   if(!manual||editing||e.target.closest('dialog')||header.contains(e.target)||panel.contains(e.target))return;
+   if(!manual||editing||e.target===origin||e.target.closest('dialog')||header.contains(e.target)||panel.contains(e.target))return;
    close(false);
  },true);
  document.addEventListener('focusout',e=>{
@@ -236,7 +236,9 @@ window.PageDock=(()=>{
  const sizes=new ResizeObserver(resize);
  for(const el of [header,panel,document.querySelector('#scene')])sizes.observe(el);
  // Shortcut editing and the Candy subpage can replace a row without render().
- new MutationObserver(refresh).observe(tools,{childList:true});
+ new MutationObserver(changes=>{
+   if(changes.some(change=>change.addedNodes[0]!==closeButton))refresh();
+ }).observe(tools,{childList:true});
  window.addEventListener('resize',resize);
  window.addEventListener('scroll',schedule,{passive:true});
  window.addEventListener('hashchange',()=>{manual=false;refresh()});

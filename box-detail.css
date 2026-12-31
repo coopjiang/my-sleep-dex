@@ -227,6 +227,7 @@ dialog.bd-child::backdrop{background:#1023413b;backdrop-filter:none}
 .bd-skill-name b{font-weight:900;font-size:14px;margin-left:auto;white-space:nowrap;color:#784e0e;background:#fff2ce;border-radius:7px;padding:2px 9px}
 .bd-skill-name i{font-size:10px;font-style:normal;color:#7042a1;border-radius:5px;padding:1px 5px;background:#f1e8ff;white-space:nowrap}
 .bd-skill-name:only-child{padding-block:2px;border-bottom:0}
+.bd-desc>strong{display:block}
 .bd-desc{display:block;font-size:13px;line-height:1.45;font-weight:600;margin:6px 0 0;color:#594b3e}
 .bd-subs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px clamp(16px,5vw,22px);margin:15px 3px 14px}
 /* Inset the visible frame while keeping the entire 44px touch target. */

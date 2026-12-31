@@ -14,6 +14,7 @@ window.BoxFilters=(()=>{
  const status=()=>({any:t('不限','Any'),rated:t('有评分','Rated'),missing:t('无评分','Unrated')});
  const targets=()=>({any:t('不限','Any'),total:t('树果 · 总能量','Total Strength'),skill:t('主技能发动次数','Main Skill Triggers'),ingA:t('食材 A','Ingredient A'),ingB:t('食材 B','Ingredient B'),manual:t('手动选择','Manual')});
  const bfs=()=>t('已解锁树果数量 S','Berry Finding S active');
+ const favorites=()=>t('仅看收藏','Favorites only');
  const shiny=()=>t('仅看异色','Shiny only');
  const swap=()=>t('有换技对照','Main Skill swap tested');
  const levels=[0,80,90,95,98];
@@ -52,6 +53,7 @@ window.BoxFilters=(()=>{
    for(const key of multi)if(key!==tab)addGroup(key);
    if(filtered(f))chip('more','min',prLabel(bounds(f)));
    if(f.bfs)chip('more','bfs',bfs());
+   if(f.favorites)chip('more','favorites',favorites());
    if(f.shiny)chip('more','shiny',shiny());
    if(f.status!=='any')chip('more','status',status()[f.status]);
    if(f.target!=='any')chip('more','target',targets()[f.target]);
@@ -65,7 +67,8 @@ window.BoxFilters=(()=>{
  // Layout and preferences belong to the browser, never the game backup.
  const quickKey='my-sleep-dex.box.quick-filters';
  let toolbar={};
- const defaultBox=()=>[...Object.keys(toolbar),'pr','bfs','berry'];
+ const defaultTools=()=>Object.keys(toolbar).map(id=>id==='layout'?'favorites':id);
+ const defaultBox=()=>[...defaultTools(),'pr','bfs','berry'];
  const defaultRange=()=>({min:90,max:100});
  const filtered=f=>f.min>0||f.maxPR!=null;
  const bounds=f=>({min:f.min,max:f.maxPR??100});
@@ -82,6 +85,7 @@ window.BoxFilters=(()=>{
    ['berry',{label:t('树果与属性','Berry & Type'),art:Visual.item('berry',22)}],
    ['ingredient',{label:t('食材栏位','Ingredient slots'),art:Visual.item('ingredient',22)}],
    ['skills',{label:t('主技能','Main Skills'),art:img('specialty','mainSkill',22)}],
+   ['favorites',{label:favorites(),art:icon('star',21)}],
    ['shiny',{label:shiny(),art:star}],
    ['status',{label:t('评分记录','Rating status'),art:icon('star')}],
    ['target',{label:t('主要培养目标','Primary target'),art:icon('training')}],
@@ -114,10 +118,12 @@ window.BoxFilters=(()=>{
      if(Array.isArray(ids)){
        if(saved.showOnBox===false&&ids.join(',')==='pr,bfs,shiny')return boxLayout=defaultBox();
        const available=widgets();
-       // Older layouts stored only the optional shortcuts. A v2 list can
-       // intentionally omit a toolbar widget, including the whole group.
-       const prefix=saved.version===2?[]:Object.keys(toolbar);
-       const items=[...new Set([...prefix,...ids.map(raw=>widgetId(raw,available)).filter(Boolean)])];
+       // v1 stored only extra shortcuts. Replace the old default View cell
+       // once, keeping an explicitly widened View and all other customizations.
+       const prefix=[2,3].includes(saved.version)?[]:defaultTools();
+       const replaceView=saved.version===2&&saved.sizes?.layout!=='2x1'&&!ids.includes('favorites');
+       const selected=ids.map(raw=>widgetId(replaceView&&raw==='layout'?'favorites':raw,available));
+       const items=[...new Set([...prefix,...selected.filter(Boolean)])];
        const range=saved.pr,legacy=ids.find(raw=>typeof raw==='string'&&raw.startsWith('min:')&&widgetId(raw,available));
        if(range&&Number.isInteger(range.min)&&Number.isInteger(range.max)&&range.min>=0&&range.max<=100&&range.min<=range.max)
          preset={min:range.min,max:range.max};
@@ -132,7 +138,7 @@ window.BoxFilters=(()=>{
  }
  function change(f,id){
    if(id==='pr')return filtered(f)?{min:0,maxPR:null}:prPatch(f,preset);
-   if(['bfs','shiny','swap'].includes(id))return adjustment(id,!f[id],f);
+   if(['bfs','shiny','favorites','swap'].includes(id))return adjustment(id,!f[id],f);
    return {};
  }
 
@@ -175,6 +181,7 @@ window.BoxFilters=(()=>{
      const label=[item.label,...names].join(' · ');
      return control('pick-filter',id,`<span class="bq-icons">${art}</span>${indicator}`,label,null,'bq-picker'+(n?' is-set':''));
    }
+   if(id==='favorites')return control('shortcut',id,item.art,item.label,!!f[id],'bq-favorites');
    const on=f[id];
    return control('shortcut',id,item.art+(on?icon('check',15):''),item.label,on,'bq-chip');
  }
@@ -372,7 +379,7 @@ window.BoxFilters=(()=>{
      boxLayout=editor.items;
      preset=editor.pr;
      layout=BoxWidgets.read(editor,boxLayout);
-     const version=Object.keys(toolbar).length?{version:2}:{};
+     const version=Object.keys(toolbar).length?{version:3}:{};
      try{localStorage.setItem(quickKey,JSON.stringify({...version,items:boxLayout,pr:preset,...BoxWidgets.save(layout,boxLayout)}));storageError=false}catch{storageError=true}
    }
    const focusWidget=focus&&!editor.showLevels;
@@ -438,7 +445,7 @@ window.BoxFilters=(()=>{
    const available=widgets();
    const groups=[
      ...(Object.keys(toolbar).length?[[t('操作栏','Toolbar'),Object.keys(toolbar)]]:[]),
-     [t('一键开关','One tap'),['pr','bfs','shiny','swap']],
+     [t('一键开关','One tap'),['favorites','pr','bfs','shiny','swap']],
      [t('多选','Multiple choice'),['berry','ingredient','skills']],
      [t('单选','Single choice'),['status','target']]
    ];
@@ -474,7 +481,7 @@ window.BoxFilters=(()=>{
  function general(){
    return section(t('最低 PR','Minimum PR'))+
      `<div class="bf-grid bf-pr">${levels.map(n=>button('min',n,(n?n+'+':t('不限','Any'))+counter(n),draft.min===n&&(draft.maxPR==null||draft.maxPR===100&&n!==0))).join('')}</div>`+
-     '<div class="bf-switches">'+toggle('bfs',bfs(),img('subSkill',8,22))+toggle('shiny',shiny(),star)+toggle('swap',swap(),Visual.item('skillproc',22))+'</div>'+
+     '<div class="bf-switches">'+toggle('bfs',bfs(),img('subSkill',8,22))+toggle('shiny',shiny(),star)+toggle('favorites',favorites(),icon('star',22))+toggle('swap',swap(),Visual.item('skillproc',22))+'</div>'+
      section(t('评分记录','Rating status'))+choices('status',status())+
      section(t('主要培养目标','Primary target'))+choices('target',targets())+
      hint(t('按推荐目标筛选，保留当前对比指标。','Keep the current comparison and filter by each helper’s recommended target.'));
@@ -522,7 +529,7 @@ window.BoxFilters=(()=>{
    const result=new Map();
    if(tab==='more'){
      for(const n of levels)result.set(String(n),rows(adjustment('min',n)).length);
-     for(const k of ['bfs','shiny'])result.set(k,rows({[k]:true}).length);
+     for(const k of ['bfs','shiny','favorites'])result.set(k,rows({[k]:true}).length);
      for(const k of Object.keys(status()))result.set('status-'+k,rows(adjustment('status',k)).length);
      result.set('swap',rows(adjustment('swap',true)).length);
      for(const k of Object.keys(targets()))result.set('target-'+k,rows({target:k}).length);
@@ -609,7 +616,7 @@ window.BoxFilters=(()=>{
        break;
      }
      case 'min':Object.assign(draft,adjustment(k,+v));break;
-     case 'shiny':case 'bfs':case 'swap':Object.assign(draft,adjustment(k,!draft[k]));break;
+     case 'favorites':case 'shiny':case 'bfs':case 'swap':Object.assign(draft,adjustment(k,!draft[k]));break;
      case 'target':case 'status':Object.assign(draft,adjustment(k,v));break;
      default:return;
    }

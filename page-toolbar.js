@@ -3,12 +3,13 @@
 window.PageToolbar=(()=>{
  'use strict';
  const t=(en,zh)=>lang==='zh'?zh:en;
- let searchObserver;
+ let searchObserver,editing;
  function stopWatchingSearch(){
    searchObserver?.disconnect();
    searchObserver=null;
  }
  function mount(rows,extra=''){
+   editing=null;
    stopWatchingSearch();
    if(typeof rows==='string'){
      tools.innerHTML=rows?`<div class="cx-top">${rows}</div>${extra}`:extra;
@@ -45,7 +46,7 @@ window.PageToolbar=(()=>{
  }
  function searchInput(placeholder,label){
    const short=label!==placeholder?`<span aria-hidden="true">${t('Search','搜索')}</span>`:'';
-   return `<label class="cx-search">${icon('search',18)}<input id="query" type="search" placeholder="${placeholder}" aria-label="${label}" autocomplete="off" spellcheck="false">${short}</label>`;
+   return `<label class="cx-search">${icon('search',18)}<input id="query" type="search" placeholder="${placeholder}" aria-label="${label}" enterkeyhint="search" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">${short}</label>`;
  }
  function searchField(placeholder,label=placeholder){
    return `<div class="cx-box-search">${searchInput(placeholder,label)}<button type="button" class="cx-search-cancel">${t('Cancel','取消')}</button></div>`;
@@ -72,38 +73,65 @@ window.PageToolbar=(()=>{
    searchObserver.observe(grid);
    searchObserver.observe(tile);
  }
- // Keep the same input mounted during width transitions and IME composition.
- document.addEventListener('focusin',e=>{
-   if(e.target.id!=='query')return;
-   const group=e.target.closest('.cx-box-search');
-   if(!group)return;
-   watchSearchGrid(group);
-   group.classList.add('is-searching');
- });
- function endSearch(group){
-   stopWatchingSearch();
-   const compact=group.querySelector('.cx-search-cancel').offsetWidth;
-   group.classList.remove('is-searching');
-   // Only the compact layout shows Cancel. A desktop search stays filtered.
-   if(!compact)return;
-   const input=group.querySelector('input');
-   input.blur();
-   if(input.value||state.q){
-     input.value=state.q='';
-     render();
+ // Draft text stays in the native input. Only a submission or an explicit
+ // clear can change the result set, even when a card takes focus.
+ function bindSearch(root,refresh){
+   function begin(input){
+     if(input.id!=='query'||editing===input)return;
+     editing=input;
+     const group=input.closest('.cx-box-search');
+     if(group){
+       watchSearchGrid(group);
+       group.classList.add('is-searching');
+     }
    }
+   function apply(value){
+     if(state.q===value)return;
+     state.q=value;
+     refresh();
+   }
+   function finish(input,value){
+     editing=null;
+     stopWatchingSearch();
+     input.closest('.cx-box-search')?.classList.remove('is-searching');
+     input.value=value;
+     input.blur();
+     apply(value);
+   }
+   root.addEventListener('focusin',e=>begin(e.target));
+   // Run in the bubbling tap, after widget gesture handling, while a mobile
+   // browser can still open the keyboard. Never take focus on pointerdown.
+   root.addEventListener('click',e=>{
+     if(e.defaultPrevented)return;
+     const label=e.target.closest('label.cx-search');
+     if(!label||label.closest('[inert],.is-editing'))return;
+     const input=label.querySelector('#query');
+     if(!input)return;
+     if(e.target!==input)e.preventDefault();
+     if(document.activeElement!==input)input.focus({preventScroll:true});
+     begin(input);
+   });
+   document.addEventListener('click',e=>{
+     if(!editing)return;
+     const group=editing.closest('.cx-box-search');
+     if(group?group.querySelector('.cx-search').contains(e.target):e.target===editing)return;
+     const cancel=group?.querySelector('.cx-search-cancel');
+     finish(editing,e.target===cancel?'':state.q);
+   },true);
+   root.addEventListener('keydown',e=>{
+     const input=e.target;
+     if(input.id!=='query'||e.defaultPrevented||e.isComposing||e.keyCode===229)return;
+     if(e.key!=='Enter'&&e.key!=='Escape')return;
+     e.preventDefault();
+     finish(input,e.key==='Escape'?'':input.value.trim());
+   });
+   // WebKit also emits search for the native clear control and Search key.
+   root.addEventListener('search',e=>{
+     const input=e.target;
+     if(input.id!=='query'||e.isComposing)return;
+     if(!input.value)apply('');
+     else if(input===editing)finish(input,input.value.trim());
+   },true);
  }
- // Handle a tap, not a swipe. Let the tapped result receive its original event.
- document.addEventListener('click',e=>{
-   const group=tools.querySelector?.('.cx-box-search.is-searching');
-   if(group&&!group.querySelector('.cx-search').contains(e.target))endSearch(group);
- },true);
- document.addEventListener('keydown',e=>{
-   if(e.key!=='Escape'||e.isComposing)return;
-   const group=e.target.closest('.cx-box-search.is-searching');
-   if(!group||!group.querySelector('.cx-search-cancel').offsetWidth)return;
-   e.preventDefault();
-   endSearch(group);
- });
- return Object.freeze({mount,collect,lookup,searchField,favorite,specialties});
+ return Object.freeze({mount,collect,lookup,searchField,favorite,specialties,bindSearch});
 })();

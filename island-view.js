@@ -191,7 +191,7 @@ window.IslandView = (() => {
         ${Visual.full(id,p.shiny,'lineup-sprite',true)}<b>Lv. ${level}</b>
         <span class="iv-build" aria-hidden="true">
           <span class="iv-stats">
-            <span class="iv-main" title="${traits.main}">${glyph('mainSkill/'+run.effectSkill)}${run.effectSkillLevel}</span>
+            <span class="iv-main" title="${traits.main}">${glyph('mainSkill/'+run.mainSkill)}${run.skillLevel}</span>
             <span class="iv-nature" title="${traits.nature}">${nature}</span>
           </span>
           <span class="iv-subs">${subs||'—'}</span>
