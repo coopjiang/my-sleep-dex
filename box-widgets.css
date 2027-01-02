@@ -3,12 +3,7 @@
 /* Keep the outer surface close to its controls. The results and banner
    can continue using the full available width. */
 body[data-page=box] #tools:has(>.bq-bar){
- margin-inline:auto;max-width:calc(384px + 2 * var(--toolbar-x) + 2px)
-}
-@media(min-width:441px){
- body[data-page=box] #tools:has(>.bq-bar){
-  --toolbar-x:9px;--toolbar-y:9px;--panel-radius:16px
- }
+ max-width:var(--panel-single)
 }
 body[data-page=box] #tools:has(.bq-controls[data-split]){max-width:800px}
 .bq-viewport{min-width:0;container:box-board / inline-size;position:relative}

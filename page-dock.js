@@ -10,15 +10,14 @@ window.PageDock=(()=>{
  closeButton.innerHTML=icon('up',22);
  closeButton.setAttribute('aria-expanded','true');
  strip.type=closeButton.type='button';
- strip.hidden=closeButton.hidden=true;
+ strip.inert=closeButton.hidden=true;
  header.append(strip);
  const gap=10;
- header.style.setProperty('--pd-gap',gap+'px');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const text=(en,zh)=>lang==='zh'?zh:en;
  const safe=s=>String(s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
  const panel=tools;
- let page,pinHeight=0,travel=0,folded=false,manual=false,atY=0,scrollIntent=false,editing=false;
+ let page,pinHeight=0,travel=0,folded=false,manual=false,foldFrom=Infinity,editing=false;
  let frame,measuring=true,rebuild=true,motion;
  const stripHeight=44;
  const selected='[aria-pressed=true]';
@@ -31,7 +30,7 @@ window.PageDock=(()=>{
    const status=s=>get(s)?.matches(selected)?'pd-on':'pd-off';
    const label=(s,alt='')=>`<b>${value(s)||alt}</b>`;
    const query=state.q?.trim();
-   const search=()=>group(icon('search',16)+(query?' <b>'+safe(query)+'</b>':''),query?'pd-flex pd-on':'');
+   const search=()=>group(icon('search',16)+(query?' <b>'+safe(query)+'</b>':''),query?'pd-search pd-flex pd-on':'pd-search');
    const star=()=>group(icon('star',16),'pd-star '+status('[data-action=dex-favorites]'));
    const level=get('.cx-level button'+selected);
    const form=get('.cx-form button'+selected);
@@ -39,7 +38,7 @@ window.PageDock=(()=>{
      const current=level?'Lv. '+safe(level.textContent):text('Current','当前');
      const mode=form?.dataset.v||form?.dataset.id;
      const upgrade=mode==='upgraded'?text('Max','强化'):text('Evo','进化');
-     return group(current+(form?' · '+upgrade:''),'pd-flex');
+     return group('<b>'+current+(form?' · '+upgrade:'')+'</b>','pd-flex pd-preview');
    };
    let row='';
    switch(page){
@@ -52,7 +51,7 @@ window.PageDock=(()=>{
      const specs=[...panel.querySelectorAll('.cx-spec[data-cx=spec]')].map(btn=>
        `<i class="cx-spec ${btn.matches(selected)?'pd-chosen':''}" data-v="${btn.dataset.v}">${image(btn)}</i>`).join('');
      row=group(specs,get('.cx-spec[data-cx=all]'+selected)?'':'pd-filtered')+
-       (get('.cx-level,.cx-form')?preview():'')+group(symbol('.cx-filter'),get('.has-filters')?'pd-on pd-filter-active':'')+
+       (get('.cx-level,.cx-form')?preview():'')+group(symbol('.cx-filter'),get('.has-filters')?'pd-on pd-filter-active':'pd-filter-idle')+
        (get('#query')?search():'')+group((get('.cx-add')?icon('plus',16):'')+symbol('.cx-reverse')+
         symbol('.bq-favorites')+(symbol('.cx-layout button'+selected)||symbol('.cx-layout button'))+symbol('.cx-icon'),'pd-actions')+group(result,'pd-results');
      break;
@@ -79,7 +78,7 @@ window.PageDock=(()=>{
        group(symbol('.form-toggle'),status('.form-toggle'))+search()+star();
      break;
    }
-   strip.innerHTML=`<span class="shell pd-line" aria-hidden="true">${row}<span class="pd-caret">${icon('down',21)}</span></span>`;
+   strip.innerHTML=`<span class="pd-line" aria-hidden="true">${row}<span class="pd-caret">${icon('down',21)}</span></span>`;
    const description=[...strip.querySelectorAll('.pd-group')].map(g=>g.textContent.trim()).filter(Boolean).join(' · ');
    strip.setAttribute('aria-label',text('Expand controls','展开操作栏')+(description?' · '+description:''));
    strip.setAttribute('aria-controls',panel.id);
@@ -93,13 +92,16 @@ window.PageDock=(()=>{
    if(page!==state.page){
      clearPanel();
      page=state.page;
-     manual=false;
      rebuild=true;
    }
    editing=!!panel.querySelector('.bq-bar.is-editing');
    window.BoxFilters?.measure?.(panel);
    pinHeight=header.getBoundingClientRect().height+gap;
-   const height=panel.offsetHeight;
+   const height=panel.offsetHeight,width=panel.offsetWidth;
+   // A saved single-column layout can also be shown in a wide window.
+   strip.style.setProperty('--pd-limit',Math.min(width,800)+'px');
+   strip.classList.toggle('pd-narrow',width<640);
+   strip.classList.toggle('pd-small',width<390);
    // Toolbar mounts replace all children. Reuse the same edge tab on each
    // populated page, without making an empty #tools take up space.
    if(height&&closeButton.parentNode!==panel)panel.append(closeButton);
@@ -114,13 +116,17 @@ window.PageDock=(()=>{
    }
  }
  function stopMotion(){
-   motion?.cancel();
+   const current=motion;
    motion=null;
+   current?.cancel();
    origin.style.removeProperty('--pd-guard');
+   origin.style.removeProperty('--pd-width');
  }
  function clearPanel(){
    stopMotion();
-   folded=false;
+   manual=folded=false;
+   foldFrom=Infinity;
+   strip.inert=true;
    panel.classList.remove('pd-panel','pd-stuck','pd-folded');
    panel.inert=false;
  }
@@ -129,31 +135,32 @@ window.PageDock=(()=>{
    folded=next;
    // Leave no transforms or clipping on open controls. Nested sheets, drag
    // handles and the quick-level editor use viewport-relative positioning.
-   if(changed)stopMotion();
    panel.classList.toggle('pd-folded',folded);
    panel.inert=folded;
-   strip.hidden=strip.inert=!folded;
+   strip.inert=!folded;
    closeButton.hidden=!manual||editing;
-   if(animate&&changed&&!reduced.matches){
-     // Reveal the panel and its opaque backing together. Scaling a rounded
-     // clip here used to expose the list at both sides during expansion.
-     const clip=fold=>({
-       clipPath:'inset(-12px -32px '+(fold?travel-6:-44)+'px)',
-       visibility:'visible'
-     });
-     // The moving clip changes hit testing. Until it finishes, intercept
-     // taps below the visible edge so they cannot hit a card underneath.
-     origin.style.setProperty('--pd-guard',panel.offsetHeight+'px');
-     const transition=motion=panel.animate([clip(!folded),clip(folded)],{
-       duration:folded?150:210,easing:'cubic-bezier(.22,.8,.25,1)'
-     });
-     transition.onfinish=transition.oncancel=()=>{
-       if(motion!==transition)return;
-       motion=null;
-       origin.style.removeProperty('--pd-guard');
-     };
-     if(!strip.hidden)strip.animate([{opacity:0},{opacity:1}],{duration:150});
+   if(!changed)return;
+   if(!animate||reduced.matches)return stopMotion();
+   // A direction change during the reveal continues from the visible edge.
+   if(motion){
+     motion.reverse();
+     return;
    }
+   const width=panel.offsetWidth;
+   const inset=Math.max(0,(width-strip.offsetWidth)/2);
+   const clip=fold=>({
+     clipPath:fold?`inset(0 ${inset}px ${travel}px round 22px)`:'inset(-24px -36px -52px round 16px)',
+     visibility:'visible'
+   });
+   // Only shield the moving panel's footprint. Cards to either side stay live.
+   origin.style.setProperty('--pd-guard',panel.offsetHeight+'px');
+   origin.style.setProperty('--pd-width',width+'px');
+   const transition=motion=panel.animate([clip(!folded),clip(folded)],{
+     duration:folded?170:210,easing:'cubic-bezier(.22,.8,.25,1)'
+   });
+   transition.onfinish=transition.oncancel=()=>{
+     if(motion===transition)stopMotion();
+   };
  }
  function update(){
    frame=0;
@@ -161,8 +168,11 @@ window.PageDock=(()=>{
    if(changed)measure();
    const delta=pinHeight-origin.getBoundingClientRect().top;
    const docked=travel>0&&delta>0;
-   if(!docked)manual=false;
-   if(changed){atY=scrollY;scrollIntent=false}
+   if(!docked){
+     manual=false;
+     foldFrom=Infinity;
+     if(motion)stopMotion();
+   }
    panel.classList.toggle('pd-stuck',docked);
    header.classList.toggle('pd-pinned',docked);
    if(editing){
@@ -171,14 +181,11 @@ window.PageDock=(()=>{
      return;
    }
    const input=panel.contains(document.activeElement)&&document.activeElement.matches('input,textarea');
-   // Focus or scrolling a button into view can move the document by several
-   // hundred pixels. Only an intentional scroll may end a manual expansion.
-   const distance=Math.abs(scrollY-atY);
-   const resume=manual&&scrollIntent&&distance>16&&!input&&!document.querySelector('dialog[open]');
-   if(resume)manual=false;
-   // Collapse once the list reaches the bottom of the compact row. Use a
-   // short dead band on reversal and always animate to an interactive end.
-   const next=docked&&!manual&&!input&&delta>=travel-(folded?14:0);
+   // Once opened, stay open for the entire floating session. If the user
+   // closes near the origin, don't undo that choice on the next scroll tick.
+   const threshold=folded?Math.min(travel,foldFrom)-14:travel;
+   const next=docked&&!manual&&!input&&delta>=threshold;
+   if(!next)foldFrom=Infinity;
    if(changed||next!==folded||(!closeButton.hidden)!==manual)paint(next,docked&&!changed);
  }
  function schedule(){
@@ -193,43 +200,26 @@ window.PageDock=(()=>{
    resize();
  }
  function open(event){
-   if(!panel||editing)return;
+   if(!folded||editing)return;
    manual=true;
-   atY=scrollY;
-   scrollIntent=false;
+   foldFrom=Infinity;
    paint(false,true);
    if(event.detail===0)panel.querySelector('button:not(:disabled),a,input')?.focus({preventScroll:true});
  }
  function close(focus){
    if(!manual||editing)return;
    manual=false;
+   foldFrom=pinHeight-origin.getBoundingClientRect().top;
    panel.querySelector('input:focus')?.blur();
    paint(true,true);
    if(focus)strip.focus({preventScroll:true});
  }
  strip.addEventListener('click',open);
  closeButton.addEventListener('click',e=>close(e.detail===0));
- function startScroll(){
-   if(!manual||editing||scrollIntent||document.querySelector('dialog[open]'))return;
-   atY=scrollY;
-   scrollIntent=true;
- }
- window.addEventListener('wheel',startScroll,{passive:true});
- window.addEventListener('touchmove',startScroll,{passive:true});
- window.addEventListener('pointerdown',e=>{
-   scrollIntent=false;
-   atY=scrollY;
-   if(e.target===document.documentElement)startScroll();
- },true);
  document.addEventListener('keydown',e=>{
-   if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key))startScroll();
-   if(e.key!=='Escape'||!manual||editing||e.defaultPrevented||e.target.closest('dialog'))return;
+   if(e.key!=='Escape'||!manual||editing||e.isComposing||e.defaultPrevented||e.target.closest('dialog'))return;
    close(true);
  });
- document.addEventListener('click',e=>{
-   if(!manual||editing||e.target===origin||e.target.closest('dialog')||header.contains(e.target)||panel.contains(e.target))return;
-   close(false);
- },true);
  document.addEventListener('focusout',e=>{
    if(e.target.matches('input')&&panel?.contains(e.target))schedule();
  });
@@ -241,7 +231,7 @@ window.PageDock=(()=>{
  }).observe(tools,{childList:true});
  window.addEventListener('resize',resize);
  window.addEventListener('scroll',schedule,{passive:true});
- window.addEventListener('hashchange',()=>{manual=false;refresh()});
+ window.addEventListener('hashchange',()=>{manual=false;foldFrom=Infinity;refresh()});
  refresh();
  return {refresh};
 })();

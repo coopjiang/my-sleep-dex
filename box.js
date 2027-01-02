@@ -21,7 +21,7 @@ const invalid='Check the level, slots and skill selections.';
 
 const skillsName=id=>skills[id]||art.mainSkill[id];
 const action=(key,i='')=>`data-box="${key}" data-i="${i}"`;
-const colorFor=(kind,id)=>kind==='subSkill'?(id<=5||id===8?'gold':([6,9,11,12,14].includes(id)?'silver':'blue')):kind==='mainSkill'?'main':'';
+const colorFor=(kind,id)=>kind==='subSkill'?(id<=5||id===8||id===18?'gold':([6,9,12,14].includes(id)?'silver':'blue')):kind==='mainSkill'?'main':'';
 const artPic=(kind,id,size=24)=>kind==='mainSkill'&&!art[kind]?.[id]?Visual.skill(id,size):art[kind]?.[id]?`<img class="${colorFor(kind,id)}" src="img/${kind}/${id}.webp" width="${size}" height="${size}" title="${art[kind][id]}" alt="${art[kind][id]}" loading="lazy">`:'';
 const portrait=(p,size=74)=>p.shiny?Visual.full(p.id,true,'mon alt-mon',false,size):`<img class="mon" alt="" src="img/dex/${p.id}.webp" width="${size}" height="${size}" decoding="async" loading="lazy">`;
 const opt=(id,label,sel)=>`<option value="${id}" ${String(id)===String(sel)?'selected':''}>${label}</option>`;
@@ -200,12 +200,30 @@ function ingredientRanks(mode,min){
  return ranked;
 }
 const ingredientName=id=>window.DexPickers?.foodLabel(id,lang)||food[id-1].name;
-// Use the same compact summary in the ingredient grid and the ranked detail.
-function score(r,peak){
+function rankFoods(values,level){
+ // Older short lists don't identify their unlock positions.
+ const known=values.length===steps.length;
+ return values.map((id,i)=>{
+   const label=(known?'Lv. '+steps[i]+' · ':'')+ingredientName(id);
+   return `<span class="${known&&level<steps[i]?'bx-dim':''}" role="img" aria-label="${label}" title="${label}">${ing(id)}</span>`;
+ }).join('')||'—';
+}
+// Use the actual ranked helper. A Main Skill can produce food outside its
+// own slots, and two helpers of the same species may have different builds.
+function score({p,level,value},peak){
+ const zh=lang==='zh';
+ const nature=BoxUI.natureSummary(p);
  return `<span class="winner">
-   <span class="bx-helper">${portrait(r.p,50)}<small>Lv. ${r.level}</small></span>
-   <span class="bx-yield"><b>${monName(r.p.id)}</b><strong>${qty(r.value)}</strong></span>
- </span>${Visual.meter(r.value,peak)}`;
+   <span class="bx-helper">${portrait(p,50)}<small>Lv. ${level}</small></span>
+   <span class="bx-yield"><b>${monName(p.id)}</b>
+     <span class="bx-skills" role="group" aria-label="${zh?'副技能':'Sub Skills'}">${BoxUI.subIcons(p.subSkills,level)}</span>
+     <span class="bx-temper" role="img" aria-label="${nature.label}" title="${nature.label}">${nature.html}</span>
+   </span>
+ </span>
+ <span class="bx-production">
+   <span class="bx-gather" role="group" aria-label="${zh?'食材':'Ingredients'}">${rankFoods(p.ingredients,level)}</span>
+   <strong>${qty(value)}</strong>
+ </span>${Visual.meter(value,peak)}`;
 }
 function ranking(){
  const {groups,count}=ingredientRanks('live',minimum);

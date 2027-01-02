@@ -15,11 +15,11 @@ function setup(reduced = false) {
     const classes = new Set();
     const node = new EventTarget();
     return Object.assign(node, {
-      offsetHeight: 224, style: {setProperty(k,v){this[k]=v},removeProperty(k){delete this[k]}},
+      offsetHeight: 224,offsetWidth: 800, style: {setProperty(k,v){this[k]=v},removeProperty(k){delete this[k]}},
       classList: {toggle(k,v){if(v)classes.add(k);else classes.delete(k)},remove(...ks){ks.forEach(k=>classes.delete(k))}},
       classes, querySelector(){return null},querySelectorAll(){return []},contains(){return false},
       append(child){this.child=child;child.parentNode=this},
-      setAttribute(k,v){this[k]=v},animate(frames){this.frames=frames;return this.motion={cancel(){}}},
+      setAttribute(k,v){this[k]=v},animate(frames){this.frames=frames;return this.motion={cancel(){},turns:0,reverse(){this.turns++}}},
       focus(){document.activeElement=node}
     });
   }
@@ -32,7 +32,7 @@ function setup(reduced = false) {
   };
   tools.querySelector=s=>s.startsWith('button:not')?input:null;
   header.getBoundingClientRect=()=>({height:91,top:0});
-  header.append=s=>{strip=s};
+  header.append=s=>{strip=s;strip.offsetWidth=486};
   document.documentElement=element();
   document.createElement=element;
   document.querySelector=s=>s==='body > header'?header:null;
@@ -64,25 +64,25 @@ test('the sticky panel stays usable at every scroll offset, including a stopped 
   assert.equal(d.header.style.top,undefined);
   assert.equal(d.ctx.document.documentElement.style['--pd-nav'],'101px');
   d.scroll(144);
-  assert.equal(d.strip.hidden,true);
+  assert.equal(d.strip.inert,true);
   assert.equal(d.tools.classes.has('pd-stuck'),false);
   for(const y of [214.5,254,296,325]){
     d.scroll(y);
     assert.equal(d.tools.classes.has('pd-folding'),false);
     assert.equal(d.tools.inert,false);
-    assert.equal(d.strip.hidden,true);
+    assert.equal(d.strip.inert,true);
   }
   d.scroll(345);
   assert.equal(d.tools.inert,true);
   assert.equal(d.strip.inert,false);
-  assert.equal(d.strip.hidden,false);
+  assert.doesNotMatch(d.strip.innerHTML,/shell/);
   d.scroll(343);
   assert.equal(d.tools.inert,true,'fractional jitter near the threshold does not reopen controls');
   assert.equal(d.strip['aria-controls'],'tools');
   assert.doesNotMatch(d.strip.innerHTML,/<button|<input|data-action=|data-cx=/);
   d.scroll(0);
   assert.equal(d.tools.inert,false);
-  assert.equal(d.strip.hidden,true);
+  assert.equal(d.strip.inert,true);
 });
 
 test('the compact Box strip mirrors filtered banner totals and clears them on other pages',()=>{
@@ -92,7 +92,7 @@ test('the compact Box strip mirrors filtered banner totals and clears them on ot
   d.ctx.document.querySelector=s=>s==='#lead [data-box-results]'?banner:query(s);
   d.ctx.window.PageDock.refresh();
   d.scroll(650);
-  assert.equal(d.strip.hidden,false);
+  assert.equal(d.strip.inert,false);
   assert.match(d.strip.innerHTML,/pd-results">43 Pokémon · 18 species<\/span>/);
   banner.textContent='0 Pokémon · 0 species';
   d.ctx.window.PageDock.refresh();
@@ -103,7 +103,7 @@ test('the compact Box strip mirrors filtered banner totals and clears them on ot
   assert.doesNotMatch(d.strip.innerHTML,/pd-results|0 Pokémon/);
 });
 
-test('a tap stays in place, tolerates touch jitter, and folds again on a new swipe',()=>{
+test('a manual expansion stays in place while scrolling in both directions',()=>{
   const d=setup();
   d.scroll(640);
   d.open();
@@ -113,12 +113,20 @@ test('a tap stays in place, tolerates touch jitter, and folds again on a new swi
   assert.equal(d.header.classes.has('pd-pinned'),true);
   assert.doesNotMatch(d.closeButton.innerHTML,/data-action=|Box sync|language/);
   assert.equal(d.tools.inert,false);
-  assert.equal(d.strip.hidden,true);
+  assert.equal(d.strip.inert,true);
   d.scroll(648);
   assert.equal(d.tools.inert,false);
-  d.scroll(704);
-  assert.equal(d.tools.inert,true);
+  for(const y of [704,410,294,400,1025,165]){
+    d.scroll(y);
+    assert.equal(d.tools.inert,false);
+    assert.equal(d.closeButton.hidden,false);
+  }
+  d.scroll(164);
+  assert.equal(d.tools.inert,false);
   assert.equal(d.closeButton.hidden,true);
+  assert.equal(d.tools.classes.has('pd-stuck'),false);
+  d.scroll(610);
+  assert.equal(d.tools.inert,true,'a fresh visit to the list can compact again');
 });
 
 test('the panel-owned disclosure collapses without changing page position or scaling its background',()=>{
@@ -126,9 +134,12 @@ test('the panel-owned disclosure collapses without changing page position or sca
   assert.equal(d.closeButton.parentNode,d.tools);
   assert.equal(d.closeButton.hidden,true);
   d.scroll(600);
+  d.tools.motion.onfinish();
   d.open();
   assert.equal(d.closeButton.hidden,false);
   const reveal=d.tools.frames;
+  d.tools.motion.onfinish();
+  assert.match(reveal[0].clipPath,/157px 180px round 22px/);
   assert.equal(reveal.length,2);
   for(const frame of reveal){
     assert.equal(frame.visibility,'visible');
@@ -139,7 +150,7 @@ test('the panel-owned disclosure collapses without changing page position or sca
   d.closeButton.dispatchEvent(Object.assign(new Event('click'),{detail:1}));
   assert.equal(d.ctx.scrollY,600);
   assert.equal(d.closeButton.hidden,true);
-  assert.equal(d.strip.hidden,false);
+  assert.equal(d.strip.inert,false);
   assert.equal(d.tools.inert,true);
   assert.deepEqual([...d.tools.frames],[...reveal].reverse());
 });
@@ -184,7 +195,7 @@ test('keyboard disclosure and Escape restore focus without moving the list',()=>
   assert.equal(d.tools.inert,true);
 });
 
-test('automatic focus scrolling keeps the panel open until a new touch gesture',()=>{
+test('focus scrolling and subsequent touch gestures keep the panel open',()=>{
   const d=setup();
   d.scroll(840);
   d.open();
@@ -192,8 +203,8 @@ test('automatic focus scrolling keeps the panel open until a new touch gesture',
   assert.equal(d.closeButton.hidden,false);
   assert.equal(d.tools.inert,false);
   d.scroll(792,'touchmove');
-  assert.equal(d.closeButton.hidden,true);
-  assert.equal(d.tools.inert,true);
+  assert.equal(d.closeButton.hidden,false);
+  assert.equal(d.tools.inert,false);
 });
 
 test('automatic scrolling to a toolbar control cannot fold the panel over a pending tap',()=>{
@@ -203,12 +214,12 @@ test('automatic scrolling to a toolbar control cannot fold the panel over a pend
   for(const y of [400,214.5]){
     d.scroll(y,null);
     assert.equal(d.closeButton.hidden,false);
-    assert.equal(d.strip.hidden,true);
+    assert.equal(d.strip.inert,true);
     assert.equal(d.tools.inert,false);
     assert.equal(d.tools.classes.has('pd-folding'),false);
   }
   d.scroll(390,'touchmove');
-  assert.equal(d.strip.hidden,false);
+  assert.equal(d.strip.inert,true);
 });
 
 test('the moving clip shields cards until its own transition finishes',()=>{
@@ -216,8 +227,10 @@ test('the moving clip shields cards until its own transition finishes',()=>{
   d.scroll(840);
   const fold=d.tools.motion;
   d.open();
-  fold.onfinish();
+  assert.equal(d.tools.motion,fold,'reverse the current animation in place');
+  assert.equal(fold.turns,1);
   assert.equal(d.origin.style['--pd-guard'],'224px');
+  assert.equal(d.origin.style['--pd-width'],'800px');
   d.tools.motion.onfinish();
   assert.equal(d.origin.style['--pd-guard'],undefined);
   const reduced=setup(true);
@@ -226,7 +239,7 @@ test('the moving clip shields cards until its own transition finishes',()=>{
   assert.equal(reduced.origin.style['--pd-guard'],undefined);
 });
 
-test('a pointer gesture on the scrollbar can hide the controls without a wheel or touch event',()=>{
+test('scrollbar dragging also preserves manual expansion',()=>{
   const d=setup();
   d.scroll(840);
   d.open();
@@ -234,8 +247,39 @@ test('a pointer gesture on the scrollbar can hide the controls without a wheel o
   Object.defineProperty(down,'target',{value:d.ctx.document.documentElement});
   d.ctx.window.dispatchEvent(down);
   d.scroll(990,null);
-  assert.equal(d.closeButton.hidden,true);
+  assert.equal(d.closeButton.hidden,false);
+  assert.equal(d.tools.inert,false);
+});
+
+test('closing part way back stays closed until a meaningful return toward the banner',()=>{
+  const d=setup();
+  d.scroll(630);
+  d.open();
+  d.scroll(232);
+  d.closeButton.dispatchEvent(Object.assign(new Event('click'),{detail:1}));
+  for(const y of [232,230,240,231,226]){
+    d.scroll(y);
+    assert.equal(d.tools.inert,true);
+    assert.equal(d.strip.inert,false);
+  }
+  d.scroll(210);
+  assert.equal(d.tools.inert,false);
+  d.scroll(0);
+  assert.equal(d.origin.style['--pd-guard'],undefined);
+  assert.equal(d.origin.style['--pd-width'],undefined);
+});
+
+test('rapid reversal over the fold threshold does not restart the reveal',()=>{
+  const d=setup();
+  d.scroll(380);
+  const motion=d.tools.motion;
+  for(const y of [310,375,300,371])d.scroll(y);
+  assert.equal(d.tools.motion,motion);
+  assert.equal(motion.turns,4);
   assert.equal(d.tools.inert,true);
+  d.scroll(0);
+  assert.equal(d.tools.inert,false);
+  assert.equal(d.strip.inert,true);
 });
 
 test('all five pages keep the same disclosure target and reset expanded state on navigation',()=>{
@@ -254,5 +298,5 @@ test('all five pages keep the same disclosure target and reset expanded state on
   }
   d.scroll(0);
   assert.equal(d.tools.inert,false);
-  assert.equal(d.strip.hidden,true);
+  assert.equal(d.strip.inert,true);
 });

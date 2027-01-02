@@ -584,7 +584,7 @@ test('Box starts with nine toolbar widgets above the shortcuts in both languages
      ctx.toolbar();
      const html=ctx.tools.innerHTML;
      const ids=Array.from(html.matchAll(/data-widget="([^"]+)"/g),m=>m[1]);
-     assert.deepEqual(ids,['specialty','levels','forms','filter','search','add','sort','favorites','more','pr','bfs','berry']);
+     assert.deepEqual(ids,['specialty','levels','forms','filter','search','add','sort','favorites','more','pr','bfs','berry','favBerry']);
      const previewAt=html.indexOf('data-widget="levels"'),lookupAt=html.indexOf('data-widget="search"');
      const shortcutsAt=html.indexOf('data-widget="pr"');
      const preview=html.slice(previewAt,lookupAt),lookup=html.slice(lookupAt,shortcutsAt);
@@ -887,6 +887,10 @@ test('Box cards use a native detail target separate from Candy, Nature and Favor
    assert.equal(cards.length,5);
    for(const [card,id] of cards){
      assert.match(card,new RegExp('<button class="cx-detail" data-box="detail" data-i="'+id+'"[^>]+aria-label="[^"]+"></button><strong>'));
+     assert.match(card,/<strong><img src="img\/type\/\d+\.webp"[^>]*>[^<]+<\/strong>/);
+     assert.match(card,/<span class="cx-mini"><span [^>]*><img src="img\/food\//);
+     assert.equal((card.match(/src="img\/type\//g)||[]).length,1);
+     assert.equal((card.match(/src="img\/subSkill\//g)||[]).length,5);
      assert.equal((card.match(/data-box="detail"/g)||[]).length,1);
      assert.ok(card.includes('data-cx="effects" data-v="'+id+'"'));
      assert.ok(card.includes('data-box="favorite" data-i="'+id+'"'));
@@ -1239,6 +1243,68 @@ test('Ranking card, value, and detail select the ranked metric, then restore the
  metric('skill');assert.equal(ring(view()),scores.skill.pr);
  press('project','regular');assert.equal(ring(view()),scores.regular.pr);
  assert.equal(ctx.Ratings.csv(),csv);
+});
+
+test('Favorite Berries switches Total Strength and its PR without changing sort direction, level or builds',()=>{
+ const {ctx,press,sheet,view}=comparisonRoster();
+ Object.assign(ctx,{DEX,setTimeout,clearTimeout});
+ ctx.BoxStore.live.pokemon=[electric,psychic];
+ const snapshot=JSON.stringify(ctx.BoxStore.live);
+ for(const name of ['rating-plan','dex-mew','dex-skill-output','dex-pickers','box-output-data','box-output','box-ranks','box-pool','box-percentiles']){
+   vm.runInContext(read(name+'.js'),ctx);
+ }
+ const run=ctx.BoxRanks.select(electric,50,true,'regular');
+ const scores=ctx.BoxPool.rate(run);
+ ctx.BoxPercentiles.prime(run,scores);
+ const detail=()=>ctx.BoxUI.detailContext(0);
+ assert.match(ctx.tools.innerHTML,/data-widget="favBerry" data-size="1x1"/);
+ assert.match(ctx.tools.innerHTML,/data-cx="fav-berry"[^>]*aria-pressed="false"/);
+ press('fav-berry');
+ assert.equal(detail().key,'favorite');
+ assert.equal(ctx.BoxUI.detailContext(0,true).key,'regular');
+ assert.equal(ctx.BoxUI.detailContext(1).key,'skill');
+ press('sort');
+ assert.doesNotMatch(sheet.innerHTML,/data-cx="fav-berry"|data-v="regular"/);
+ assert.match(sheet.innerHTML,/data-cx="project" data-v="favorite"/);
+ press('sort-sub','pr');
+ assert.doesNotMatch(sheet.innerHTML,/data-v="regular"/);
+ press('rate-by','favorite');
+ assert.equal(detail().pr,scores.favorite.pr);
+ press('project','favorite');press('reverse');
+ const direction=()=>ctx.tools.innerHTML.match(/data-cx="reverse"[^>]+/)[0];
+ const order=direction();
+ for(const key of ['regular','favorite']){
+   press('fav-berry');
+   const row=detail();
+   assert.equal(row.key,key);
+   assert.equal(row.pr,scores[key].pr);
+   assert.equal(row.lv,50);
+   assert.equal(row.id,run.id);
+   assert.equal(direction(),order);
+   const card=view().match(/<article class="cx-card" data-i="0".*?<\/article>/s)[0];
+   const value=Number(card.match(/cx-out-rank.*?<b>([0-9.,]+)/)[1].replaceAll(',',''));
+   assert.equal(value,+run[key].toFixed(2));
+ }
+ press('project','skill');
+ assert.match(ctx.tools.innerHTML,/data-cx="fav-berry"[^>]*aria-pressed="true"/);
+ press('fav-berry');
+ assert.equal(detail().key,'skill');
+ assert.equal(JSON.stringify(ctx.BoxStore.live),snapshot);
+});
+
+test('saved layouts without Favorite Berries keep a single fallback toggle and their existing order',()=>{
+ const saved={version:3,items:['sort','berry','favorites']};
+ const {ctx,press,sheet}=roster({getItem:k=>k.endsWith('quick-filters')?JSON.stringify(saved):null});
+ assert.deepEqual([...ctx.tools.innerHTML.matchAll(/data-widget="([^"]+)"/g)].map(m=>m[1]),saved.items);
+ press('sort');
+ assert.match(sheet.innerHTML,/data-cx="fav-berry"[^>]*aria-pressed="false"/);
+ press('fav-berry');
+ assert.equal(sheet.open,true);
+ assert.match(sheet.innerHTML,/data-cx="fav-berry"[^>]*aria-pressed="true"/);
+ assert.doesNotMatch(sheet.innerHTML,/data-v="regular"/);
+ press('sort-tab','power');
+ assert.match(sheet.innerHTML,/data-cx="project" data-v="favorite"/);
+ assert.equal(ctx.BoxUI.favoritesOnly,false);
 });
 
 test('card metrics are personal, respect shared comparisons, and return after temporary conflicts',()=>{

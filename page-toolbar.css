@@ -1,11 +1,26 @@
 /* One panel on all routes. Geometry belongs here, never in a page override.
    Share the same inset with the editable strip, even while it is being moved. */
 body[data-page] #tools{
- --toolbar-x:16px;--toolbar-y:14px;--control-height:var(--bq-side,44px);--row-gap:var(--bq-gap,4px);
+ --toolbar-x:9px;--toolbar-y:9px;--control-height:var(--bq-side,44px);--row-gap:var(--bq-gap,4px);
  --level-width:calc(var(--bq-levels,4) * (var(--control-height) + var(--row-gap)) - var(--row-gap));
- --control-radius:11px;--panel-gap:16px;--panel-radius:19px;
- display:block;margin:0 0 var(--panel-gap);background:white;
+ --control-radius:11px;--panel-gap:16px;--panel-radius:16px;
+ --panel-single:calc(384px + 2 * var(--toolbar-x) + 2px);
+ display:block;max-width:800px;margin:0 auto var(--panel-gap);background:white;
  border-radius:var(--panel-radius);border:1px solid var(--line);box-shadow:0 3px 9px #27427505
+}
+/* Keep the rows on the same scale as the Box. Only the controls are
+   constrained, so the banner and results can still use the entire shell. */
+body[data-page=ingredients] #tools{max-width:600px}
+body[data-page=training] #tools{max-width:680px}
+body[data-page=dex] #tools:not(:has(.dp-controls)){max-width:700px}
+@media(max-width:800px){
+ body[data-page=dex] #tools:not(:has(.dp-controls)){max-width:var(--panel-single)}
+}
+@media(max-width:839px){
+ body[data-page=teams] #tools{max-width:var(--panel-single)}
+}
+@media(max-width:935px){
+ body[data-page=training] #tools{max-width:var(--panel-single)}
 }
 .cx-top{
  display:grid;grid-template-columns:minmax(0,1fr);gap:var(--row-gap);
@@ -102,22 +117,31 @@ body[data-page] #tools{
  .cx-lookup>.cx-level{margin-inline-start:auto}
 }
 @media(min-width:840px){
- .cx-top.iv-controls{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}
- .cx-top.iv-controls>.iv-options{grid-column:1/-1}
+ .cx-top.iv-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cx-top.iv-controls>.iv-choices{grid-column:1/-1}
 }
-@media(min-width:960px){
- .cx-top .lt-tabs{max-width:calc(11 * (var(--control-height) + var(--row-gap)) - var(--row-gap))}
+@media(min-width:936px){
+ .cx-top.lt-toolbar{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}
+ .cx-top .lt-controls{display:contents}
+ .cx-top .lt-tabs{grid-column:1/-1}
+ .cx-top .lt-options .cx-picker{flex:1}
+ .cx-top .iv-choices.cx-rail button{flex-direction:row;gap:6px;font-size:13px}
+ .cx-top .iv-choices.cx-rail img{width:26px;height:26px}
 }
-@media(max-width:960px){
- body[data-page] #tools{--toolbar-x:12px;--toolbar-y:12px}
+@media(min-width:1001px){
+ .cx-top .dp-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cx-top .dp-levels button{padding-inline:4px}
+ .cx-top .dp-pickers{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cx-top .dp-pick{padding-inline:7px;font-size:13px}
+ .cx-top .dp-pick-label{overflow-wrap:anywhere}
+ .cx-top .dp-pick[data-value=output] .dp-pick-label>span{display:none}
 }
 @media(max-width:700px){
- body[data-page] #tools{--toolbar-x:10px;--toolbar-y:10px;--panel-radius:16px;--panel-gap:12px}
+ body[data-page] #tools{--panel-gap:12px}
  .cx-views .cx-rail a,.cx-views .form-toggle,.cx-picker :is(select,.ds-trigger){font-size:13px}
  .cx-views .form-toggle{gap:5px;padding-inline:9px}
 }
 @media(max-width:440px){
- body[data-page] #tools{--toolbar-x:9px;--toolbar-y:9px}
  .cx-views .cx-rail a{gap:4px}
  .cx-views .cx-rail svg{width:16px}
  .cx-views .form-toggle .glints{display:none}
@@ -249,15 +273,15 @@ body[data-page] #tools{
 .cx-top .iv-options button>img{width:calc(var(--control-height) - 10px);height:auto}
 .cx-top .iv-choices.cx-rail button{padding:0 1px;min-height:0;height:100%;gap:3px;line-height:1.06}
 .cx-top .iv-choices.cx-rail img{width:26px;height:26px}
+.cx-top .iv-choices.cx-rail span{white-space:nowrap}
+.cx-top .dp-goals button{flex-direction:column;padding:0 1px;gap:0;font-size:10.5px;line-height:1.04}
+.cx-top .dp-goals button img{width:17px;height:17px}
+.cx-top .dp-total{gap:0}
 @media(max-width:935px){
- .cx-top .lt-options .cx-picker{flex:0 0 var(--level-width);max-width:none}
- .cx-top .lt-team{flex:1;justify-content:center}
  .cx-top .iv-choices.cx-rail button{flex-direction:column;gap:1px;font-size:11px}
  .cx-top .iv-choices.cx-rail img{width:21px;height:21px}
- .cx-top .iv-choices.cx-rail span{white-space:nowrap}
- .cx-top .dp-goals button{padding:0 1px;gap:0;font-size:10.5px;line-height:1.04}
- .cx-top .dp-goals button img{width:17px;height:17px}
- .cx-top .dp-total{gap:0}
+ .cx-top .lt-options .cx-picker{flex:0 0 var(--level-width);max-width:none}
+ .cx-top .lt-team{flex:1;justify-content:center}
 }
 @media(max-width:405px){
  .cx-top .iv-choices.cx-rail button{font-size:10px}

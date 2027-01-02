@@ -208,18 +208,45 @@ img.main {background:#6485bf;border-radius:50%;padding:3px}
 /* The overview compares ingredients, the detail compares individual helpers. */
 .bx-ranks,.bx-places{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .bx-ranks .panel{position:relative;border-radius:16px}
-.bx-leader,.placed{display:flex;flex-direction:column;gap:5px;align-items:stretch;width:100%;height:100%;padding:5px 11px 11px;line-height:1.15;text-align:left}
+.bx-leader,.placed{display:flex;flex-direction:column;gap:4px;align-items:stretch;width:100%;height:100%;padding:5px 11px 11px;line-height:1.15;text-align:left;container-type:inline-size}
 .bx-leader:focus-visible{outline-offset:-3px;border-radius:inherit}
-.bx-ranks .f-name{display:flex;align-items:center;gap:6px;min-height:35px;font-size:13px}
-.bx-ranks .f-name b,.bx-yield b{font-weight:820;overflow-wrap:anywhere}
-.bx-ranks .item{width:29px;height:29px;object-fit:contain;flex:none}
+.bx-ranks .f-name{display:flex;align-items:center;gap:6px;min-height:30px;font-size:13px}
+.bx-ranks .f-name b,.bx-yield>b{font-weight:820;overflow-wrap:anywhere}
+.bx-ranks .f-name .item{width:25px;height:25px;object-fit:contain;flex:none}
 .winner{display:flex;align-items:center;gap:7px;min-width:0;flex:1}
-.bx-helper{flex:none;display:grid;justify-items:center;width:50px}
-.bx-helper .mon{height:45px;max-width:100%;object-fit:contain}
+.bx-helper{flex:none;display:grid;justify-items:center;width:46px}
+.bx-helper .mon{height:40px;max-width:100%;object-fit:contain}
 .bx-helper small{font-size:11px;font-weight:820;line-height:1.35;white-space:nowrap;color:#47638b;background:#eef4fc;border-radius:6px;padding:1px 5px;margin-top:-4px;position:relative}
 .bx-yield{display:flex;flex-direction:column;gap:3px;text-align:left;min-width:0}
-.bx-yield b{color:#526789;font-size:13px;font-weight:780}
-.bx-yield strong{color:#2d559b;font-size:21px;font-weight:915;letter-spacing:-.025em}
+.bx-yield>b{color:#526789;font-size:13px;font-weight:780}
+.bx-gather,.bx-temper,.bx-production,.bx-skills{display:flex;align-items:center}
+.bx-gather{gap:3px}
+.bx-gather .item{width:clamp(15px,10cqi,18px);height:auto;aspect-ratio:1}
+.bx-temper{gap:3px;color:#4b6388;font-size:11px}
+.bx-temper .cx-effect{font-size:11px;min-width:16px;height:16px;padding:0 2px;border-radius:5px}
+.bx-temper .cx-effect img{width:13px;height:13px}
+.bx-temper .cx-effect svg{width:11px;height:11px}
+.bx-production{justify-content:space-between;gap:5px;margin-top:1px}
+.bx-production strong{color:#2d559b;font-size:clamp(13px,8.5cqi,16px);font-weight:900;letter-spacing:-.02em}
+.bx-skills{gap:clamp(2px,1.5cqi,3px);min-width:0;color:var(--quiet)}
+.bx-skills :is(img,.cx-empty-sub){width:clamp(13px,8.6cqi,16px);height:auto;min-width:0;aspect-ratio:1;border-radius:27%;padding:1px}
+.bx-skills .cx-empty-sub{display:grid;place-items:center;border:1px dashed #c2cee0;background:#f5f8fc}
+.bx-dim,.bx-skills .cx-off{opacity:.4}
+@container (max-width:158px){
+ .winner{gap:4px}
+ .bx-helper{width:40px}
+ .bx-helper small{padding-inline:3px;font-size:10px}
+ .bx-temper{font-size:10px;gap:2px}
+ .bx-temper .cx-effect{padding-inline:1px;height:15px}
+ .bx-temper .cx-effect img{width:11px;height:11px}
+ .bx-temper .cx-effect svg{width:10px;height:10px}
+}
+@container (max-width:140px){
+ .bx-helper{width:35px}
+ .bx-helper small{padding-inline:2px;letter-spacing:-.02em}
+ .bx-temper{gap:1px;letter-spacing:-.02em}
+ .bx-temper .cx-effect{padding-inline:.5px}
+}
 .bx-leader>.measure,.placed>.measure{height:4px;margin-top:1px}
 .bx-no-yield{color:#93a7c3;text-align:center;margin:auto 0;font-size:1.1rem;line-height:55px}
 .bx-places{margin-top:13px}
@@ -235,19 +262,16 @@ img.main {background:#6485bf;border-radius:50%;padding:3px}
 @media(min-width:1110px){.bx-ranks{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(min-width:740px){
  .bx-ranks .f-name{font-size:14px}
- .bx-ranks .item{width:32px;height:32px}
+ .bx-ranks .f-name .item{width:27px;height:27px}
  .bx-leader{padding:9px 14px 13px}
  .winner{gap:11px}
- .bx-yield b{font-size:14px}
- .bx-yield strong{font-size:23px}
+ .bx-yield>b{font-size:14px}
 }
 @media(max-width:375px){
  .bx-ranks,.bx-places{gap:7px}
  .bx-leader,.placed{padding-inline:7px}
  .bx-ranks .f-name{font-size:12px;gap:4px;}
- .bx-ranks .item{width:24px;height:24px}
+ .bx-ranks .f-name .item{width:23px;height:23px}
  .winner{gap:4px}
- .bx-helper{width:43px}
- .bx-yield strong{font-size:18px}
- .bx-yield b{font-size:12px}
+ .bx-yield>b{font-size:12px}
 }

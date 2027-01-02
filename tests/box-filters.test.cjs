@@ -139,13 +139,13 @@ test('the phone grid keeps eight columns on iPhone 15 Pro Max and a stable set o
 
 test('a dual Box folds the same phone rows without changing Auto sizes or splitting tall tiles',()=>{
  const {c:{BoxWidgets:w}}=fixture();
- const defaults=['specialty','levels','forms','filter','search','add','sort','favorites','more','pr','bfs','berry']
+ const defaults=['specialty','levels','forms','filter','search','add','sort','favorites','more','pr','bfs','berry','favBerry']
    .map(widget=>({widget,size:w.size({},widget)}));
  const {cut,cells}=w.splitRows(defaults);
  assert.equal(cut,2);
  assert.deepEqual(Array.from(cells,c=>[c.x,c.y,c.w,c.h]),[
    [0,0,8,1],[0,1,4,1],[4,1,3,1],[7,1,1,1],[0,2,2,1],[2,2,1,1],
-   [3,2,3,1],[6,2,1,1],[7,2,1,1],[0,3,2,1],[2,3,1,1],[3,3,1,1]
+   [3,2,3,1],[6,2,1,1],[7,2,1,1],[0,3,2,1],[2,3,1,1],[3,3,1,1],[4,3,1,1]
  ]);
  const full={widget:'specialty',size:'auto'},tall={widget:'skills',size:'4x2'};
  assert.equal(w.splitRows([]),null);
@@ -296,7 +296,7 @@ test('widget sizes and pin order are staged with the layout, survive reload and 
  assert.equal(storage.size,0);
  edit();resize('berry','2x2',pins);resize('pr','4x1');gestures.move(2,0);action('done');
  const saved=storage.get(quickKey);
- assert.deepEqual(JSON.parse(saved),{items:['berry','pr','bfs'],pr:{min:90,max:100},
+ assert.deepEqual(JSON.parse(saved),{items:['berry','pr','bfs','favBerry'],pr:{min:90,max:100},
    sizes:{berry:'2x2',pr:'4x1'},pins:{berry:pins}});
  const next=fixture('zh',storage);
  const html=next.filters.bar(next.ui,next.filterRows);
@@ -306,7 +306,7 @@ test('widget sizes and pin order are staged with the layout, survive reload and 
  assert.equal(storage.get(quickKey),saved);
  assert.deepEqual(optionsFor(next.strip.outerHTML,'berry'),pins);
  next.edit();next.action('add');next.press('reset-quick');next.outside();
- assert.deepEqual(JSON.parse(storage.get(quickKey)),{items:['pr','bfs','berry'],pr:{min:90,max:100}});
+ assert.deepEqual(JSON.parse(storage.get(quickKey)),{items:['pr','bfs','berry','favBerry'],pr:{min:90,max:100}});
 });
 
 test('malformed preferences are sanitized and single-action controls have no resize handle',()=>{
@@ -419,7 +419,7 @@ test('the Box has editable controls outside the dialog, which contains neither Q
 test('removing every shortcut keeps an Add entry and all underlying filters',()=>{
  const {body,action,count,edit,open,filters,ui}=fixture();
  edit();
- for(const k of ['pr','bfs','berry'])action('remove',k);
+ for(const k of ['pr','bfs','berry','favBerry'])action('remove',k);
  action('done');
  assert.match(filters.bar(ui),/data-bq="add"/);
  assert.doesNotMatch(filters.bar(ui),/data-cx="shortcut"/);
@@ -452,7 +452,7 @@ test('long press edits the strip in place, adding a control closes only the gall
  assert.doesNotMatch(sheet.innerHTML,/Restore defaults/);
  assert.match(sheet.innerHTML,/aria-label="Added PR range" disabled/);
  assert.doesNotMatch(sheet.innerHTML,/PR thresholds|bq-search|data-value="(?:ingredient|berry|skills|target|min|status):/);
- assert.equal((sheet.innerHTML.match(/data-bf="pin"/g)||[]).length,10);
+ assert.equal((sheet.innerHTML.match(/data-bf="pin"/g)||[]).length,11);
  assert.match(sheet.innerHTML,/data-value="favorites"/);
  press('pin','ingredient');
  assert.equal(sheet.open,false);
@@ -491,7 +491,7 @@ test('a PR range is a staged preference, persisted with the layout but separate 
  assert.equal(ui.min,0);
  edit();range({min:80,max:95});add('ingredient');gestures.move(0,1);action('done');
  const saved=storage.get(quickKey);
- assert.deepEqual(JSON.parse(saved),{items:['bfs','pr','berry','ingredient'],pr:{min:80,max:95}});
+ assert.deepEqual(JSON.parse(saved),{items:['bfs','pr','berry','favBerry','ingredient'],pr:{min:80,max:95}});
  assert.equal(ui.min,0);
  assert.match(filters.bar(ui),/PR 80–95/);
  shortcut('pr');open();assert.equal(total(),1);press('cancel');

@@ -378,7 +378,3 @@ dialog:has(> #modal > :is(.iv-level-editor,.iv-pot-editor,.iv-sort)){width:min(4
  .iv-choices.cx-rail button img{width:29px;height:29px}
  html[lang=en] .iv-choices.cx-rail{grid-template-columns:.78fr 1.18fr .79fr 1.35fr}
 }
-@media(max-width:360px){
- html[lang=en] .iv-choices.cx-rail{grid-template-columns:repeat(4,minmax(0,1fr))}
- .iv-choices.cx-rail button span{align-content:center;min-height:2.28em}
-}

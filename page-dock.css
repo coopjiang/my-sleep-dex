@@ -2,7 +2,7 @@
 html{scrollbar-gutter:stable;scroll-padding-top:calc(var(--pd-nav,45px) + 50px)}
 html:has(.pd-close:not([hidden])){scroll-padding-top:0}
 body>header{position:sticky;top:0;z-index:30}
-header.pd-pinned{box-shadow:0 var(--pd-gap) 0 var(--bg)}
+header.pd-pinned{box-shadow:0 2px 8px #20365a0b}
 body[data-page] #scene{margin:20px 0 18px}
 @media(max-width:800px){
  body[data-page] #scene{margin:14px 0}
@@ -18,45 +18,39 @@ body[data-page] #tools:empty{display:none}
 /* Sit below the active controls and above the list only while the panel's
    reveal animation clips its normal hit area. */
 .pd-origin::after{
- content:"";position:fixed;top:var(--pd-nav);left:0;right:0;
+ content:"";position:fixed;top:var(--pd-nav);inset-inline:0;margin-inline:auto;width:var(--pd-width,0px);
  height:var(--pd-guard,0px);z-index:19;pointer-events:auto
 }
 
-/* Keep the panel's natural height in the flow so the list never shifts when
-   the user expands the controls part way down the page. */
-body[data-page] #tools.pd-stuck{
- position:sticky;top:var(--pd-nav);z-index:20;overflow-anchor:none;
- box-shadow:none
+/* Let the same element cross the sticky threshold in both directions.
+   Only its elevation changes. The gaps around it belong to the list. */
+body[data-page] #tools.pd-panel{
+ position:sticky;top:var(--pd-nav);z-index:20;overflow-anchor:none
 }
-/* The same moving clip reveals the solid surface and all of its controls.
-   Fill the rounded corners and side gutters with the page colour, including
-   the small seam just below the fixed navigation. */
-.pd-panel.pd-stuck:not(:has(>.bq-bar.is-editing))::before{
- content:"";position:absolute;inset:-1px;z-index:-1;pointer-events:none;
- border:1px solid var(--line);border-radius:inherit;background:white;
- box-shadow:0 8px 13px -7px #213d6b36,0 0 0 32px var(--bg);
- clip-path:inset(-12px -32px -6px)
+body[data-page] #tools.pd-stuck,.pd-strip{
+ box-shadow:0 2px 5px #172e540d,0 9px 24px -7px #1f365542
 }
 body[data-page=box]:has(#tools>.bq-bar.is-editing){overflow:visible}
+body[data-page=box] #tools.pd-panel:has(>.bq-bar.is-editing){
+ z-index:91;background:transparent;box-shadow:none;border-color:transparent
+}
 body[data-page=box] #tools.pd-stuck:has(>.bq-bar.is-editing){
- position:sticky;top:calc(var(--pd-nav) + var(--bq-lift,0px));z-index:91;
- background:transparent;box-shadow:none;border-color:transparent
+ position:sticky;top:calc(var(--pd-nav) + var(--bq-lift,0px))
 }
 .pd-panel.pd-folded{visibility:hidden;pointer-events:none}
 .pd-strip{
- position:absolute;top:var(--pd-nav);left:0;width:100%;padding:0;background:white;
- color:#536e96;border:0;border-radius:0;
- box-shadow:inset 0 -1px #dbe5f3,0 5px 12px -5px #19385e22
-}
-.pd-strip[hidden],.pd-close[hidden]{display:none}
-.pd-strip{
+ position:absolute;top:var(--pd-nav);inset-inline:0;margin-inline:auto;
+ width:max-content;max-width:min(var(--pd-limit,800px),100% - 26px);padding:0 13px 0 16px;
+ color:#536e96;background:white;border:1px solid var(--line);border-radius:24px;
  cursor:pointer;touch-action:manipulation
 }
+.pd-strip[inert]{visibility:hidden;opacity:0;pointer-events:none}
+.pd-close[hidden]{display:none}
 .pd-line,.pd-group,.pd-caret,.pd-close,.pd-group i{
  display:flex;align-items:center
 }
 .pd-line{
- height:44px;gap:clamp(9px,2.6vw,20px);justify-content:center;
+ height:42px;gap:clamp(9px,2.4vw,16px);justify-content:center;
  font-size:13px;font-weight:800;line-height:1.2;white-space:nowrap;
  pointer-events:none
 }
@@ -64,6 +58,7 @@ body[data-page=box] #tools.pd-stuck:has(>.bq-bar.is-editing){
 .pd-group img,.pd-group svg{flex:none;width:18px;height:18px;object-fit:contain}
 .pd-group i{font-style:normal}
 .pd-group b,.pd-flex{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.pd-flex b{max-width:18ch}
 .pd-group b{font-weight:inherit}
 .pd-on{color:#285ba8}
 .pd-star.pd-on svg{fill:#ffc444;color:#cb8205}
@@ -82,9 +77,9 @@ body[data-page=box] #tools.pd-stuck:has(>.bq-bar.is-editing){
  .pd-results{margin-left:auto}
  .pd-line .pd-results+.pd-caret{margin-left:0}
 }
-@media(max-width:520px){
- .pd-line:has(.pd-results) .pd-actions{display:none}
-}
+.pd-narrow .pd-line:has(.pd-results) .pd-actions,
+.pd-narrow .pd-line:has(.pd-search.pd-on) .pd-preview,
+.pd-small .pd-line:has(.pd-results) :is(.pd-filter-idle,.pd-search:not(.pd-on)){display:none}
 @media(max-width:400px){
  .pd-results{font-size:11px}
 }
@@ -122,22 +117,31 @@ body[data-page=box] #tools.pd-stuck:has(>.bq-bar.is-editing){
  .pd-line{justify-content:flex-start}
  .pd-caret{margin-left:auto}
 }
-@media(max-width:500px){
- .pd-line{font-size:12px;gap:9px}
- .pd-group{gap:4px}
- .pd-group img,.pd-group svg{width:16px;height:16px}
- .pd-actions{gap:7px}
- .pd-caret:before{margin-right:7px}
- .pd-area img,.pd-mode img{width:23px;height:23px}
- .pd-fruit{gap:1px}
-}
+.pd-narrow{padding-inline:11px 9px}
+.pd-narrow .pd-line{font-size:12px;gap:9px}
+.pd-narrow .pd-group{gap:4px}
+.pd-narrow .pd-group :is(img,svg){width:16px;height:16px}
+.pd-narrow .pd-actions{gap:7px}
+.pd-narrow .pd-caret:before{margin-right:7px}
+.pd-narrow :is(.pd-area,.pd-mode) img{width:23px;height:23px}
+.pd-narrow .pd-fruit{gap:1px}
 @media(max-width:380px){
- .pd-line{gap:7px}
- .pd-actions{gap:5px}
- .pd-group img,.pd-group svg{width:15px;height:15px}
+ .pd-narrow .pd-line{gap:7px}
+ .pd-narrow .pd-actions{gap:5px}
+ .pd-narrow .pd-group :is(img,svg){width:15px;height:15px}
  .pd-caret:before{display:none}
 }
 @media(prefers-reduced-motion:no-preference){
- .pd-strip:hover .pd-caret{transform:translateY(2px)}
+ body[data-page] #tools.pd-panel:not(:has(>.bq-bar.is-editing)),body>header{transition:box-shadow .17s ease}
+ /* Escape returns focus immediately. Only delay visibility on the way out. */
+ .pd-strip{transition:opacity .11s ease}
+ .pd-strip[inert]{transition:opacity .11s ease,visibility 0s .11s}
+ header:not(.pd-pinned) .pd-strip[inert]{transition:none}
+ @supports (transition-behavior:allow-discrete){
+  .pd-close{transition:opacity .12s,translate .15s,display .15s allow-discrete}
+  .pd-close[hidden]{opacity:0;translate:0 -6px;pointer-events:none}
+  @starting-style{.pd-close:not([hidden]){opacity:0;translate:0 -6px}}
+ }
+ .pd-strip:not([inert]):hover .pd-caret{transform:translateY(2px)}
  .pd-caret{transition:transform .15s ease}
 }

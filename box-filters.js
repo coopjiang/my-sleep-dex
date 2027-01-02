@@ -68,7 +68,7 @@ window.BoxFilters=(()=>{
  const quickKey='my-sleep-dex.box.quick-filters';
  let toolbar={};
  const defaultTools=()=>Object.keys(toolbar).map(id=>id==='layout'?'favorites':id);
- const defaultBox=()=>[...defaultTools(),'pr','bfs','berry'];
+ const defaultBox=()=>[...defaultTools(),'pr','bfs','berry','favBerry'];
  const defaultRange=()=>({min:90,max:100});
  const filtered=f=>f.min>0||f.maxPR!=null;
  const bounds=f=>({min:f.min,max:f.maxPR??100});
@@ -83,6 +83,7 @@ window.BoxFilters=(()=>{
    ['pr',{label:t('PR 区间','PR range'),art:'<span class="bq-pr" style="--score:90%" aria-hidden="true"></span>'}],
    ['bfs',{label:bfs(),art:img('subSkill',8,22)}],
    ['berry',{label:t('树果与属性','Berry & Type'),art:Visual.item('berry',22)}],
+   ['favBerry',{label:t('喜欢的树果','Favorite Berries'),art:`<i class="bq-berry-heart" aria-hidden="true">${Visual.item('berry',22)}<svg viewBox="0 0 24 24"><path d="M12 21 3 12C-3 4 7-1 12 6 17-1 27 4 21 12Z"/></svg></i>`}],
    ['ingredient',{label:t('食材栏位','Ingredient slots'),art:Visual.item('ingredient',22)}],
    ['skills',{label:t('主技能','Main Skills'),art:img('specialty','mainSkill',22)}],
    ['favorites',{label:favorites(),art:icon('star',21)}],
@@ -182,6 +183,7 @@ window.BoxFilters=(()=>{
      return control('pick-filter',id,`<span class="bq-icons">${art}</span>${indicator}`,label,null,'bq-picker'+(n?' is-set':''));
    }
    if(id==='favorites')return control('shortcut',id,item.art,item.label,!!f[id],'bq-favorites');
+   if(id==='favBerry')return control('fav-berry','',item.art+(f.fav?icon('check',15):''),item.label+' · '+t('总能量','Total Strength'),!!f.fav,'bq-chip');
    const on=f[id];
    return control('shortcut',id,item.art+(on?icon('check',15):''),item.label,on,'bq-chip');
  }
@@ -490,7 +492,7 @@ window.BoxFilters=(()=>{
    const available=widgets();
    const groups=[
      ...(Object.keys(toolbar).length?[[t('操作栏','Toolbar'),Object.keys(toolbar)]]:[]),
-     [t('一键开关','One tap'),['favorites','pr','bfs','shiny','swap']],
+     [t('一键开关','One tap'),['favorites','favBerry','pr','bfs','shiny','swap']],
      [t('多选','Multiple choice'),['berry','ingredient','skills']],
      [t('单选','Single choice'),['status','target']]
    ];
@@ -675,5 +677,5 @@ window.BoxFilters=(()=>{
      sheet.replaceChildren();
    }
  });
- return Object.freeze({open,update,measure,bar,change,startLevels,previewLayout,prLabel:f=>prLabel(bounds(f))});
+ return Object.freeze({open,update,measure,bar,change,startLevels,previewLayout,hasControl:id=>boxItems().includes(id),prLabel:f=>prLabel(bounds(f))});
 })();
