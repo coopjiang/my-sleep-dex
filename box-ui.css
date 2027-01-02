@@ -39,7 +39,7 @@ body[data-page=box] #lead{font-size:15px;font-weight:730;display:flex;flex-wrap:
 .cx-grid{display:grid;gap:15px;grid-template-columns:repeat(5,minmax(0,1fr))}
 .cx-card{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;background:white;min-width:0;border-radius:19px;border:1px solid #dce5f1;box-shadow:0 3px 8px #25395305;transition:box-shadow .18s,border-color .18s}
 .cx-art{
- display:flex;align-items:center;justify-content:center;position:relative;isolation:isolate;width:100%;height:135px;flex:none;
+ display:flex;align-items:center;justify-content:center;position:relative;isolation:isolate;width:100%;height:128px;flex:none;
  background:
    linear-gradient(115deg,#ffffff85,#ffffffac 60%,#fff5),
    var(--type-art) no-repeat center/contain,
@@ -59,11 +59,12 @@ body[data-page=box] #lead{font-size:15px;font-weight:730;display:flex;flex-wrap:
 .cx-unrated{font-size:11px;color:#657b9d;font-weight:800;white-space:nowrap}
 .cx-sprite{width:106px;max-width:62%;filter:drop-shadow(0 4px 2px #29416b0d)}
 .cx-title,.cx-output,.cx-mini{width:100%;padding-inline:14px}
-.cx-title{display:block;padding-top:11px}
-.cx-title strong,.cx-title small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
-.cx-title strong{display:flex;align-items:flex-start;gap:.3em;white-space:normal;overflow-wrap:anywhere;letter-spacing:-.025em;font-size:18px;line-height:1.24;font-weight:910;color:#183055}
-.cx-title strong img{width:1.2em;height:1.2em;margin-top:.02em}
-.cx-title small{font-size:12px;font-weight:700;margin-top:3px}
+/* Share the same title space for a centered name or a name and its form.
+   Let larger text grow naturally instead of clipping part of the name. */
+.cx-title{display:block;padding-top:6px}
+.cx-title strong{display:flex;align-items:center;gap:.3em;min-height:35px;overflow-wrap:anywhere;letter-spacing:-.025em;font-size:18px;line-height:1.16;font-weight:910;color:#183055}
+.cx-title strong img{width:1.2em;height:1.2em}
+.cx-variant{display:block;font-size:12px;line-height:1.15;font-weight:740;color:#526b90;letter-spacing:0}
 .cx-mini{gap:5px;height:40px;margin:3px 0 6px}
 .cx-mini img{width:21px;height:21px}
 .cx-mini>span{display:flex}
@@ -144,13 +145,12 @@ body[data-page=box] #lead{font-size:15px;font-weight:730;display:flex;flex-wrap:
 }
 @media(max-width:500px){
  .cx-card{border-radius:16px}
- .cx-art{height:115px}
+ .cx-art{height:108px}
  .cx-number{font-size:11px;left:9px;top:9px}
  .cx-sprite{width:88px}
  .cx-title,.cx-mini,.cx-output{padding-inline:10px}
- .cx-title{padding-top:9px}
- .cx-title strong{font-size:16px}
- .cx-title small{font-size:11px}
+ .cx-title strong{font-size:16px;min-height:32px}
+ .cx-variant{font-size:11.5px}
  .cx-output>span:first-child{font-size:11px;gap:3px}
  .cx-output :is(b,time){font-size:13.5px}
  .cx-mini{gap:2px;height:30px;margin:2px 0 5px}
@@ -178,7 +178,6 @@ body[data-page=box] #lead{font-size:15px;font-weight:730;display:flex;flex-wrap:
  body[data-page=box] #scene:after{background:linear-gradient(90deg,#293e74 0%,#293e74d6 35%,transparent 58%)}
  body[data-page=box] #lead{font-size:12px;letter-spacing:0;gap:4px}
  html[lang=en] body[data-page=box] #lead{font-size:11px}
- .cx-title small{font-size:11.5px}
  .cx-mini .cx-gold{padding:0 2px;font-size:9.5px}
 }
 @media(max-width:359px){
@@ -259,8 +258,8 @@ button.cx-candy:before{content:'';position:absolute;inset:-6px 0 -6px -4px}
 .cx-list [data-upgraded] .cx-mini img{width:17px;height:17px}
 .cx-list .cx-card-fruit{bottom:6px;right:7px;width:27px;height:27px}
 .cx-list .cx-card-fruit img{width:22px;height:22px}
-.cx-list .cx-title{padding-top:9px;align-self:end}
-.cx-list .cx-title strong{font-size:16px;padding-right:36px}
+.cx-list .cx-title{align-self:end}
+.cx-list .cx-title strong{font-size:16px;min-height:33px;padding-right:36px}
 .cx-list .cx-family{justify-content:flex-start;gap:12px}
 .cx-list .cx-candy{min-height:24px;font-size:12px}
 .cx-list .cx-talents{min-height:22px;margin-top:3px}
@@ -369,6 +368,10 @@ body[data-page=box] #lead span{flex:none}
 @container box-card (max-width:188px){
  .cx-output{display:grid}
  .cx-output>span:first-child{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@container box-card (max-width:155px){
+ .cx-title strong{font-size:clamp(14px,9.9cqi,15px)}
+ .cx-variant{font-size:11px;letter-spacing:-.015em}
 }
 @media(min-width:1350px){.cx-grid:not(.cx-list){grid-template-columns:repeat(6,minmax(0,1fr))}}
 @container box-lookup (max-width:910px){

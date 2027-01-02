@@ -9,21 +9,115 @@ function kitchen(){
   localStorage:{getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value)},
   lang:'en',state:{page:'ingredients'},uiText:{},memory:{stars:[]},Ratings:{isCompact:()=>false},
   qty:n=>n.toFixed(2),icon:()=>'',monName:String,ing:String,tr:String,star:()=>assert.fail('No favorite control on ingredients'),matches:()=>true,
-  Visual:{meter:()=>''},toolbar(){},render(){},show(name,body){c.detail=body}
+  Visual:{meter:()=>''},tools:{},$:()=>({}),toolbar(){},render(){},show(name,body){c.detail=body}
  });
  c.window=c;
  for(const file of ['dex','yields','img/box-art','production','rating-plan','rating-results',
-    'dex-mew','dex-skill-output','box-output-data','box-output','box-ranks','box-store','box-ui','box']){
+    'dex-mew','dex-skill-output','box-output-data','box-output','box-ranks','box-store','page-toolbar','box-ui','box']){
    vm.runInContext(fs.readFileSync(require.resolve('../'+file+'.js'),'utf8'),c,{filename:file+'.js'});
  }
  c.names=Object.fromEntries(c.DEX);c.food=c.YIELDS;
  const store=c.BoxStore;
  const make=(id,extra={})=>({id,...c.Production.defaults(id),level:25,nature:'Hardy',skillLevel:1,subSkills:[6,13,8,7,9],...extra});
- return {c,store,make,replace:(...pokemon)=>store.replace({...store.live,pokemon}),
-   select(n){events.click({target:{closest:()=>({dataset:{box:'minimum',i:String(n)}})}})},
-   open(i){events.click({target:{closest:()=>({dataset:{box:'rank',i:String(i)}})}});return c.detail}
+ const click=(box,i,ingredient)=>events.click({target:{closest:()=>({dataset:{box,i:String(i),ingredient}})}});
+ return {c,store,make,replace:(...pokemon)=>store.replace({...store.live,pokemon}),click,
+   select:n=>click('minimum',n),form:mode=>click('ingredient-form',mode),
+   open(i){click('rank',i);return c.detail}
  };
 }
+test('ingredient preview controls are independent, reversible and bilingual, and absent for an empty Box',()=>{
+ const {c,make,replace,form,select}=kitchen();
+ function controls(){c.PageToolbar.mount('');c.Box.toolbar();return c.tools.innerHTML}
+ assert.equal(controls(),'');
+ replace(make('8'));
+ assert.match(controls(),/cx-lookup[\s\S]*cx-compare-bar.*cx-level.*cx-form.*Evolution and upgrades.*Fully Evolved.*Fully Upgraded/);
+ form('full');select(60);
+ assert.match(controls(),/data-i="60" aria-pressed="true".*data-i="full" aria-pressed="true".*data-i="upgraded" aria-pressed="false"/);
+ assert.equal(c.BoxUI.comparisonLevel(),'now');
+ c.lang='zh';form('upgraded');
+ assert.match(controls(),/进化与强化.*data-i="full" aria-pressed="false".*最终进化.*data-i="upgraded" aria-pressed="true".*完全强化/);
+ form('upgraded');
+ assert.doesNotMatch(controls().split('cx-form')[1],/aria-pressed="true"/);
+ replace();
+ assert.equal(controls(),'');
+});
+test('evolved and upgraded ingredient rankings, helper details and CSV share the projected run without editing the Box',async()=>{
+ const {c,make,store,replace,select,form,open,click}=kitchen();
+ replace(make('8',{level:23,subSkills:[6,12,14,11,9],ribbon:2}));
+ const saved=store.live.pokemon[0],before=JSON.stringify(saved),id=saved.ingredients[0];
+ const base=c.Box.ranking();
+ c.BoxPercentiles={subscribe(){},get(){}};
+ c.BoxDetail={open(i,options){c.preview=c.BoxUI.detailContext(i,true,options.teamPreview)}};
+ select(50);
+ const check=(mode,level,subs)=>{
+   const upgraded=mode==='upgraded';
+   const run=c.BoxRanks.select(upgraded?c.BoxUI.upgradeHelper(saved,level):saved,level,true,'food-'+id);
+   const value=run.ingredients[id].toFixed(2);
+   const html=c.Box.ranking(),rows=open(id);
+   assert.match(rows,upgraded?/Fully Upgraded/:/Fully Evolved/);
+   assert.match(rows,/data-box="detail" data-i="0" data-ingredient="/);
+   for(const body of [html,rows]){
+     assert.match(body,/img\/dex\/9\.webp/);
+     assert.ok(body.includes('<strong>'+value+'</strong>'));
+     assert.ok(body.includes('Lv. '+level));
+     assert.match(body,upgraded?/Ingredient Finder M/:/Ingredient Finder S/);
+   }
+   click('detail','0',String(id));
+   assert.equal(c.preview.run,run);
+   assert.equal(c.preview.key,'food-'+id);
+   assert.equal(c.preview.display.id,'9');
+   assert.equal(c.preview.display.level,level);
+   assert.equal(c.preview.display.skillLevel,upgraded?run.skillLevel:run.naturalSkillLevel);
+   assert.equal(c.preview.display.ribbon,0);
+   assert.deepEqual([...c.preview.display.subSkills],subs);
+   return value;
+ };
+ form('full');
+ const evolved=check('full',50,[6,12,14,11,9]);
+ form('upgraded');
+ const upgraded=check('upgraded',50,[7,13,15,11,9]);
+ assert.notEqual(evolved,upgraded);
+ select(70);
+ const raised=check('upgraded',70,[7,13,15,18,9]);
+ let blob;
+ c.Blob=Blob;c.URL={createObjectURL:b=>{blob=b;return 'blob:preview'}};c.setTimeout=()=>{};
+ c.document.createElement=()=>({click(){},remove(){}});c.document.body={append(){}};
+ click('csv');
+ assert.ok((await blob.text()).includes(',Blastoise,70,Hardy,'+raised+','));
+ select(70);form('upgraded');
+ assert.equal(c.Box.ranking(),base);
+ assert.equal(JSON.stringify(saved),before);
+});
+test('switching previews reorders helpers while retaining the original indices of identical projected species',()=>{
+ const {c,make,replace,form,select,open}=kitchen();
+ const wartortle=make('8',{subSkills:[6,12,14,11,9]});
+ replace(wartortle,make('9',{nature:'Modest',subSkills:[1,2,3,4,5]}));
+ const id=wartortle.ingredients[0];
+ const order=()=>[...open(id).matchAll(/data-box="detail" data-i="(\d+)"/g)].map(m=>+m[1]);
+ const leader=()=>c.Box.ranking().split('data-box="rank" data-i="'+id+'"')[1].split('</button>')[0];
+ select(50);form('full');
+ assert.deepEqual(order(),[1,0]);
+ assert.match(leader(),/Modest/);
+ form('upgraded');
+ assert.deepEqual(order(),[0,1]);
+ assert.match(leader(),/Hardy/);
+ form('full');
+ assert.deepEqual(order(),[1,0]);
+});
+test('ingredient previews keep unresolved branches, respect the level floor, and search both names',()=>{
+ const {c,make,replace,form,select,open}=kitchen();
+ const eevee=make('133',{level:63}),wartortle=make('8',{level:52});
+ replace(eevee,wartortle);
+ select(50);form('full');
+ assert.match(c.Box.ranking(),/1 kept in Box form pending branch choice/);
+ assert.match(open(eevee.ingredients[0]),/img\/dex\/133\.webp[^]*?Lv\. 63/);
+ const found=new Set();
+ c.matches=(...terms)=>{terms.forEach(t=>found.add(t));return true};
+ c.Box.ranking();
+ assert.ok(found.has('Wartortle')&&found.has('Blastoise')&&found.has('Eevee'));
+ c.lang='zh';
+ assert.match(c.Box.ranking(),/1 只未选进化分支，保留原形态/);
+});
 test('the live ingredient list ignores stale import values, caches once per level, and follows edits or sync',async()=>{
  const {c,make,store,replace,select,open}=kitchen();
  const p=make('8');const id=p.ingredients[0];

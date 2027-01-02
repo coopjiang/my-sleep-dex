@@ -1,7 +1,9 @@
-/* Both rows of the header stay above the scroll-linked controls. */
-html{scrollbar-gutter:stable;scroll-padding-top:calc(var(--pd-nav,45px) + 50px)}
+/* Keep the two navigation rows out of the page's elastic scroll. The body
+   reserves their measured height so switching to fixed doesn't shift the banner. */
+html{scrollbar-gutter:stable;scroll-padding-top:calc(var(--pd-nav,45px) + 50px);overscroll-behavior-y:contain}
 html:has(.pd-close:not([hidden])){scroll-padding-top:0}
-body>header{position:sticky;top:0;z-index:30}
+body{padding-top:var(--pd-header,0px)}
+body>header.pd-fixed{position:fixed;inset:0 0 auto;z-index:30}
 header.pd-pinned{box-shadow:0 2px 8px #20365a0b}
 body[data-page] #scene{margin:20px 0 18px}
 @media(max-width:800px){

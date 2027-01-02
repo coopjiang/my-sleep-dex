@@ -30,8 +30,7 @@ window.SpeciesPicker=(()=>{
  }
  function tile({id,en,zh,number}){
    const label=t(zh,en);
-   const [name,...qualifiers]=label.split(/（| \(/);
-   const form=qualifiers.map(part=>part.replace(/[)）]$/,'')).join(' · ');
+   const {name,form}=BoxNames.parts(label);
    return `<button type="button" data-species="${id}" tabindex="-1" aria-label="${bookText(label)} · #${number}" title="${bookText(label)} · #${number}">
      ${Visual.full(id,false,'sp-art')}
      <span${name.length>=11?' class="sp-long"':''}>${bookText(name)}</span>${form?'<small>'+bookText(form)+'</small>':''}</button>`;

@@ -793,6 +793,8 @@ window.BoxDetail=(()=>{
    refreshControls(host);
    if(!session.adding&&previous!==ribbon)update();
  }
+ const validMetYear=y=>/^\d{4}$/.test(y)&&+y>0;
+ const validMetMonth=m=>/^\d{1,2}$/.test(m)&&+m>=1&&+m<=12;
  // Keep partial input out of the draft. The calendar and records both use
  // a single ISO day, while the three fields can be edited in any order.
  function editMet(host,input){
@@ -809,8 +811,8 @@ window.BoxDetail=(()=>{
    const valid=!value||value>='0001-01-01'&&BoxStore.validDay(value);
    let invalid=-1;
    if(!valid){
-     if(!/^\d{4}$/.test(y)||+y===0)invalid=0;
-     else if(!/^\d{1,2}$/.test(m)||+m<1||+m>12)invalid=1;
+     if(!validMetYear(y))invalid=0;
+     else if(!validMetMonth(m))invalid=1;
      else invalid=2;
    }
    const message=t('请输入有效的年月日','Enter a valid year, month and day');
@@ -898,16 +900,37 @@ window.BoxDetail=(()=>{
    if(footer)footer.outerHTML=controls();
    else host.insertAdjacentHTML('beforeend',controls());
  }
- document.addEventListener('input',inlineInput);
+ function nextMetPart(input){
+   const next=input.dataset.metPart==='year'?'#bd-met-month':'#bd-met-day';
+   input.closest('.bd-met').querySelector(next).focus({preventScroll:true});
+ }
+ document.addEventListener('input',e=>{
+   inlineInput(e);
+   const input=e.target,part=input.dataset?.metPart;
+   if(!part||part==='day'||input!==document.activeElement||e.isComposing||
+      !e.inputType?.startsWith('insert')||input.selectionStart!==input.maxLength)return;
+   // Advance on the completed part, even when it equals today's default or
+   // the old day doesn't exist in the new month. focusin selects its value.
+   if(part==='year'?validMetYear(input.value):validMetMonth(input.value))nextMetPart(input);
+ });
  document.addEventListener('change',inlineInput);
+ // Mobile WebKit otherwise places the caret under the tap after click,
+ // undoing select() on a prefilled date. Leave touch scrolling untouched.
+ document.addEventListener('mousedown',e=>{
+   if(!e.target.dataset?.metPart||e.button!==0||e.ctrlKey)return;
+   e.preventDefault();
+   e.target.focus({preventScroll:true});
+ });
  document.addEventListener('focusin',e=>{
    if(e.target.dataset?.bdInput)e.target.select();
  });
  document.addEventListener('keydown',e=>{
    const part=e.target.dataset?.metPart;
-   if(part&&part!=='day'&&['Enter','/','-'].includes(e.key)){
+   if(part&&(e.key==='/'||e.key==='-'||part!=='day'&&e.key==='Enter')){
      e.preventDefault();
-     if(e.target.reportValidity())e.target.closest('.bd-met').querySelector(part==='year'?'#bd-met-month':'#bd-met-day').focus();
+     // A separator after auto-advance must not skip or overwrite a segment.
+     if(part==='day'||e.key!=='Enter'&&e.target.selectionStart===0&&e.target.selectionEnd===e.target.value.length)return;
+     if(e.target.reportValidity())nextMetPart(e.target);
      return;
    }
    if(e.key==='Enter'&&e.target.dataset?.bdInput){

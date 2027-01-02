@@ -72,6 +72,13 @@ window.BoxNames = (() => {
     Timid:'胆小', Hasty:'急躁', Jolly:'爽朗', Naive:'天真', Serious:'认真', Unknown:'未知'
   };
   return Object.freeze({
+    // The picker and Box share the same display labels. Keep both parts
+    // of costumes such as Pikachu (Halloween) (Purple).
+    parts(label) {
+      const [name,...qualifiers]=label.split(/（| \(/);
+      const form=qualifiers.map(part=>part.replace(/[)）]$/,'')).join(' · ');
+      return {name,form};
+    },
     sub: id => Object.hasOwn(subs, id) ? subs[id] : undefined,
     searchAlias: id => Object.hasOwn(aliases, id) ? aliases[id] : '',
     mon: id => Object.hasOwn(pokemon, id) ? pokemon[id] : undefined,

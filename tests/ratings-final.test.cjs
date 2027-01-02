@@ -558,6 +558,7 @@ function roster(localStorage){
  vm.runInContext(read('box-widgets.js'),ctx);
  vm.runInContext(read('box-filters.js'),ctx);
  vm.runInContext(read('page-toolbar.js'),ctx);
+ vm.runInContext(read('box-names.js'),ctx);
  vm.runInContext(read('box-ui.js'),ctx);
  const onButton=events.click.at(-1),press=(cx,v='')=>onButton({target:{closest:()=>({dataset:{cx,v}})}});
  ctx.toolbar();
@@ -918,7 +919,7 @@ test('Box nature icons and accessible descriptions follow the saved helper in bo
  assert.doesNotMatch(view(),/>性格</);
  assert.match(effects(0),/帮忙速度提升 · 食材发现率降低/);
  press('effects','0');
- assert.match(sheet.innerHTML,/Adamant.*帮忙速度提升.*食材发现率降低/);
+ assert.match(sheet.innerHTML,/固执.*帮忙速度提升.*食材发现率降低/);
 });
 test('Combined berry selector, projected Dex order and archive lock',()=>{
  const {ctx,press,view,sheet,ids,groups}=comparisonRoster();
@@ -1436,9 +1437,28 @@ test('Box banner counts distinct displayed species and resets with the visible l
  assert.equal(counts(),initial);
 });
 
+test('Box splits form and costume labels while keeping the full name for details, favorites and search',()=>{
+ const {ctx,view,press,ids}=roster();
+ ctx.BoxStore.live.pokemon=['710','316','9001-A2','7007','8001','908'].map((id,i)=>helper(i+1,id));
+ for(const mode of ['grid','list']){
+   press('layout',mode);
+   const html=view();
+   assert.equal((html.match(/class="cx-variant"/g)||[]).length,4);
+   for(const [base,variant] of [['Pumpkaboo','Medium Variety'],['Pikachu','Halloween · Purple'],['Ninetales','Alolan Form'],['Toxtricity','Low Key Form']]){
+     assert.ok(html.includes('>'+base+'<span class="cx-variant">'+variant+'</span>'),base);
+   }
+   assert.match(html,/aria-label="Pumpkaboo \(Medium Variety\) · Lv\. 18/);
+   assert.match(html,/aria-label="Favorite · Pikachu \(Halloween\) \(Purple\) · Lv\. 18/);
+ }
+ ctx.state.q='medium variety';
+ assert.deepEqual(ids(),[0]);
+ ctx.state.q='';
+ vm.runInContext("lang='zh'",ctx);
+ assert.match(view(),/>南瓜精<span class="cx-variant">中颗种<\/span>/);
+ assert.match(view(),/>皮卡丘<span class="cx-variant">万圣节 · 紫色<\/span>/);
+});
 test('Box counts Pumpkaboo sizes and event Pikachu by National Pokédex number in both languages',()=>{
  const {ctx,ids}=roster();
- vm.runInContext(read('box-names.js'),ctx);
  ctx.BoxStore.live.pokemon=['710','710-A2','710-A3','710-A4','25','9001','9001-A2','9002'].map((id,i)=>helper(i+1,id));
  assert.equal(ids().length,8);
  assert.match(ctx.$('#lead').innerHTML,/data-box-results>8 Pokémon · 2 species</);

@@ -220,11 +220,11 @@ const star=(token,label)=>`<button class="star" data-action="star" data-id="${to
 function foodTable(){
  return Box.isRanking()?Box.ranking():privatePage();
 }
-function show(title,body,art=''){
+function show(title,body,art='',{actions='',navigation=''}={}){
  const layer=dialog.open&&window.BoxDetail?.createChild?.();
  const host=layer||$('#modal'),view=layer||dialog;
  const heading=layer?layer.getAttribute('aria-labelledby'):'dialogTitle';
- host.innerHTML=`<div class="modalhead">${art}<h2 id="${heading}">${title}</h2><button class="close" aria-label="Close" data-action="close">${icon('close',22)}</button></div>${body}`;
+ host.innerHTML=`<div class="modalhead">${art}<h2 id="${heading}">${title}</h2>${actions}<button class="close" aria-label="Close" data-action="close">${icon('close',22)}</button>${navigation}</div>${body}`;
  localize();
  if(!view.open)view.showModal();
  view.scrollTop=0;
@@ -242,9 +242,42 @@ function gallery(){
  return `<div class="gallery">${shown.map(([id,n])=>Visual.tile(id,n)).join('')}</div>`;
 }
 function pokeDetail(id,shiny=state.page==='dex'&&Visual.shiny,mewSkill){
- show(names[id],`${Visual.stage(id,shiny)}${window.DexPeaks?.detail(id,undefined,undefined,undefined,mewSkill)??''}${Visual.profile(id)}${Box.related(id)}
- <div class="saveLine">${star('p'+id,names[id])} Save to Pokédex favorites</div>`)
+ const builds=window.DexPeaks?.detail(id,undefined,undefined,undefined,mewSkill);
+ const current=builds&&state.page==='dex'&&DexPeaks.active()?'builds':'overview';
+ const related=Box.related(id);
+ const overview=Visual.stage(id,shiny)+Visual.profile(id)+(related?
+   `<details class="dx-records"><summary>${icon('box',18)}<span>Pokémon Box</span>${icon('down',18)}</summary>${related}</details>`:'');
+ const prefix='dx-'+id;
+ const tab=(key,label)=>`<button type="button" role="tab" data-action="dex-tab" data-id="${key}" id="${prefix}-tab-${key}" aria-controls="${prefix}-${key}" aria-selected="${current===key}" tabindex="${current===key?0:-1}">${label}</button>`;
+ const panel=(key,html)=>`<section id="${prefix}-${key}" role="tabpanel" aria-labelledby="${prefix}-tab-${key}"${current===key?'':' hidden'}>${html}</section>`;
+ const navigation=builds?`<div class="dx-tabs" role="tablist" aria-label="Pokédex">${tab('overview','Overview')}${tab('builds','Strongest builds')}</div>`:'';
+ show(names[id],`<div class="dx-pages">${builds?panel('overview',overview)+panel('builds',builds):overview}</div>`,'',{
+   actions:star('p'+id,names[id]),navigation
+ });
 }
+// Keep the portrait, selected output and level mounted when changing tabs.
+function selectDexTab(button){
+ const host=button.closest('#modal, dialog'),tabs=button.closest('.dx-tabs');
+ for(const tab of tabs.querySelectorAll('[role="tab"]')){
+   const active=tab===button;
+   tab.setAttribute('aria-selected',String(active));
+   tab.tabIndex=active?0:-1;
+   host.querySelector('#'+tab.getAttribute('aria-controls')).hidden=!active;
+ }
+ button.closest('dialog').scrollTop=0;
+ button.focus({preventScroll:true});
+}
+document.addEventListener('keydown',e=>{
+ const tab=e.target.closest?.('.dx-tabs [role="tab"]');
+ if(!tab||e.altKey||e.metaKey||e.ctrlKey)return;
+ const list=tab.parentElement;
+ let next;
+ if(e.key==='ArrowLeft')next=tab.previousElementSibling||list.lastElementChild;
+ if(e.key==='ArrowRight')next=tab.nextElementSibling||list.firstElementChild;
+ if(e.key==='Home')next=list.firstElementChild;
+ if(e.key==='End')next=list.lastElementChild;
+ if(next){e.preventDefault();selectDexTab(next)}
+});
 function training(){
  return Box.hasHelpers?.()?LiveTraining.view():privatePage();
 }
@@ -289,6 +322,7 @@ document.addEventListener('click',e=>{
    if(['box','training','ingredients','teams','dex'].includes(state.page)){toolbar();render()}
    return;
  case 'pokemon':return pokeDetail(id,b.hasAttribute('data-shiny')?b.dataset.shiny==='true':undefined,b.dataset.mewSkill);
+ case 'dex-tab':return selectDexTab(b);
  case 'close':if(dismissView())dialog.close();return;case 'about':return about();
  case 'dex-favorites':state.dexFavorites=!state.dexFavorites;pressStar(b,state.dexFavorites);render();return;
  case 'star':

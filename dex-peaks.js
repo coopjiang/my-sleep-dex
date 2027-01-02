@@ -194,9 +194,13 @@ window.DexPeaks=(()=>{
    const build=builds[entry.build],level=levels[i],skill=mewSkill||Production.defaults(id).mainSkill;
    // A shared build may include a locked Lv. 60 ingredient or Lv. 70 Sub Skill.
    const shared=levels.filter((_,j)=>list[j]?.build===entry.build),last=shared.at(-1);
-   const slots=build.foods.slice(0,last<60?2:3).map((id,j)=>{
-     const name=bookText(food[id-1].name);
-     return `<span class="dp-food ${j===2&&level<60?'dp-later':''}" title="${name}">${sprite('food',id,26)}<span>${name}</span></span>`;
+   const choicesBySlot=Production.profile(id).slots;
+   const slots=build.foods.slice(0,last<60?2:3).map((ingredient,j)=>{
+     const name=bookText(food[ingredient-1].name),unlock=[1,30,60][j];
+     const count=new Map(choicesBySlot[j]).get(ingredient);
+     return `<span class="dp-food ${unlock>level?'dp-later':''}" title="${name}">
+       <small>Lv. ${unlock}</small><span>${sprite('food',ingredient,24)}<b>×${count}</b></span><span>${name}</span>
+     </span>`;
    }).join('');
    const subs=build.subs.slice(0,last<70?3:4).map((id,j)=>{
      const color=id<=5||id===8?'gold':[6,9,11,12,14].includes(id)?'gray':'blue';
@@ -273,11 +277,15 @@ window.DexPeaks=(()=>{
    const heading=foodMetric(key)&&r
      ?'<span>'+bookText(food[r.food-1].name)+'</span> · <span>'+(rankKey===key?choices[key]:'All sources')+'</span>'
      :isEffect(rankKey)?effectNames(rankKey):({regular:'Total Strength (Regular)',favorite:'Total Strength (Favorite)',skill:'Main Skill Triggers'}[key]||choices[key]);
-   return `<section class="dp-detail" data-species="${id}" data-metric="${key}" data-level="${i}" data-output="${rankKey}"${mewSkill?` data-mew-skill="${mewSkill}"`:''}>
-    <div class="dp-title"><h3>Strongest builds</h3><small>Theoretical</small></div>
+   return `<section class="dp-detail" aria-label="Strongest builds" data-species="${id}" data-metric="${key}" data-level="${i}" data-output="${rankKey}"${mewSkill?` data-mew-skill="${mewSkill}"`:''}>
+    <div class="dp-title"><h3>Daily output</h3><small>Theoretical</small></div>
     ${mewSkill?mewPicker(mewSkill,r.skillLevel):''}
-    <div class="dp-goals" role="group" aria-label="Daily output">${Object.entries(choices).map(([k,label])=>
-      button('metric',k,(foodMetric(k)&&results[k]?.[i]?sprite('food',results[k][i].food,22):Visual.item(symbols[k]||'ingredient',22))+(k==='skill'?'Skills':label),k===key)).join('')}</div>
+    <div class="dp-goals" role="group" aria-label="Daily output">${Object.entries(choices).map(([k,label])=>{
+      const ingredient=foodMetric(k)&&results[k]?.[i]?.food;
+      const art=ingredient?sprite('food',ingredient,24):Visual.item(symbols[k]||'ingredient',24);
+      const text=ingredient?bookText(food[ingredient-1].name):k==='skill'?'Skills':label;
+      return button('metric',k,art+'<span>'+text+'</span>',k===key);
+    }).join('')}</div>
     <div class="dp-caption"><b>${heading}</b><span>${isEffect(rankKey)?rankKey==='tasty'||rankKey==='zone'?'pp / day':'Per day':unit(key)}</span></div>
     <div class="dp-values" role="group" aria-label="Level">${levels.map((level,j)=>{
       const hit=ranking(rankKey,level).find(match),row=hit?.result,rank=hit?.rank;
@@ -295,13 +303,13 @@ window.DexPeaks=(()=>{
  function changeDetail(control,dp,value){
    const panel=control.closest('.dp-detail');
    const {species,metric,level,output,mewSkill}=panel.dataset;
-   const top=dialog.scrollTop;
+   const host=control.closest('dialog')||dialog,top=host.scrollTop;
    panel.outerHTML=detail(species,dp==='metric'?value:metric,dp==='result'?+value:+level,
      dp==='effect'?value:dp==='metric'?undefined:output,dp==='mew-skill'?value:mewSkill);
    localize();
-   dialog.scrollTop=top;
+   host.scrollTop=top;
    const focus=dp==='mew-skill'?'select[data-dp="mew-skill"]':`[data-dp="${dp}"][aria-pressed="true"]`;
-   dialog.querySelector(focus)?.focus({preventScroll:true});
+   host.querySelector(focus)?.focus({preventScroll:true});
  }
  document.addEventListener('change',e=>{
    if(e.target.dataset?.dp==='mew-skill')changeDetail(e.target,'mew-skill',e.target.value);

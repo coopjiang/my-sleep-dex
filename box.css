@@ -14,6 +14,8 @@ nav {gap:clamp(12px,1.48vw,22px)}
 .box-caption {font-size:.91rem;color:#566881;font-weight:700;justify-content:space-between;gap:6px;margin-bottom:14px}
 .box-caption a {font-weight:800;text-decoration:none}
 .box-caption a:hover {text-decoration:underline}
+.box-caption .bx-branch {display:block;font-size:.94em;margin-top:2px;color:var(--quiet)}
+.box-caption [data-box=csv] {white-space:nowrap;flex:none}
 #modal .box-note,.box-note {display:block;font-size:.91rem;color:#576984;font-weight:650;line-height:1.6;margin:10px 0 16px}
 .box-grid,.bag-grid {display:grid;gap:15px;grid-template-columns:repeat(5,minmax(0,1fr))}
 .box-card,.bag-grid>* {border-radius:18px;background:white;box-shadow:0 2px 4px #283c6406;border:1px solid var(--line);overflow:hidden}

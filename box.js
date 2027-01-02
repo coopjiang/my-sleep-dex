@@ -2,7 +2,7 @@ window.Box=(()=>{
 'use strict';
 const store=BoxStore, art=BOX_ART, skills=Production.skills;
 const get=()=>store.live, list=()=>get().pokemon;
-let tab='all', friendFilter='all', order=null, filter=0, minimum=0, pending=null;
+let tab='all', friendFilter='all', order=null, filter=0, minimum=0, ingredientForm='base', pending=null;
 const boxSorts={level:'Level ↓',dex:'National Pokédex ↑',name:'A–Z',order:'Box order',strength:'Strength ↓',yield:'Daily yield ↓'};
 function boxOrder(){
   if(order&&(Object.hasOwn(boxSorts,order)||Object.hasOwn(Ratings.sorts(),order)))return order;
@@ -41,7 +41,7 @@ const boxNumber=i=>String(i+1).padStart(3,'0');
 const identity=i=>`Nº ${boxNumber(i)}`;
 const meta=(label,value,artwork=Visual.statSymbol(label))=>`<div><small>${artwork}<span>${label}</span></small><b>${value??'—'}</b></div>`;
 const note=s=>`<p class="box-note">${s}</p>`;
-function reset(){filter=0;order=null;tab='all';friendFilter='all';Ratings.reset();window.BoxUI?.reset()}
+function reset(){filter=0;order=null;tab='all';friendFilter='all';minimum=0;ingredientForm='base';Ratings.reset();window.BoxUI?.reset()}
 function boxToolbar(){
   const have=list().length>0;
   if(state.page==='box'){
@@ -55,8 +55,9 @@ function boxToolbar(){
     $('#lead').innerHTML=have?`${list().length} Pokémon · ${new Set(list().map(p=>Visual.dexNumber(p.id))).size} <span>species</span> · ${list().filter(p=>p.shiny).length} Shiny`:'Browse your Pokémon, their skills and daily production.';
   }
   if(state.page==='ingredients'&&have){
-    PageToolbar.mount(PageToolbar.lookup('Search ingredient or Pokémon',BoxUI.levelRail({minimum}),
-      lang==='zh'?'搜索食材或宝可梦':'Search by ingredient or Pokémon'));
+    const field=PageToolbar.searchField('Search ingredient or Pokémon',lang==='zh'?'搜索食材或宝可梦':'Search by ingredient or Pokémon');
+    PageToolbar.mount(`<div class="cx-lookup">${field}</div>
+      <div class="cx-compare-bar">${BoxUI.levelRail({minimum})}${BoxUI.formRail(ingredientForm,{ingredients:true})}</div>`);
   }
   if(state.page==='box'||isRanking()&&state.page==='ingredients')$('.about').innerHTML=icon('cal',18)+`<span>${have?get().date:'Local'}</span>`+icon('info',17);
 }
@@ -128,8 +129,16 @@ function ratingHistory(i){
  if(!rating||!['box','max','evolved','final'].some(mode=>Ratings.match(p,mode)))return '';
  return `<details class="box-fold"><summary>${Visual.item('rank-master',21)}<span>Rating history</span></summary>${rating}${Ratings.guidance(p)}</details>`;
 }
-function detail(i){
- if(window.BoxDetail&&window.BoxUI?.detailContext)return BoxDetail.open(i,{originalView:state.page!=='box'});
+function detail(i,ingredient){
+ if(window.BoxDetail&&window.BoxUI?.detailContext){
+   const options={originalView:state.page!=='box'};
+   if(ingredient&&(minimum||ingredientForm!=='base')){
+     const row=ingredientRanks('live',minimum).groups[ingredient-1]?.rows.find(r=>r.index===i);
+     if(!row)return refresh();
+     options.teamPreview={run:row.run,metric:'food-'+ingredient,upgraded:ingredientForm==='upgraded',evolved:ingredientForm!=='base'};
+   }
+   return BoxDetail.open(i,options);
+ }
  records(i);
 }
 function records(i,secondary=false){
@@ -159,7 +168,7 @@ function records(i,secondary=false){
 }
 function related(id){
  const helpers=list().map((p,i)=>({p,i})).filter(v=>v.p.id===id);
- return (helpers.length?'<h3>Pokémon Box</h3>':'')+helpers.map(({p,i})=>`<button class="jump" ${action('detail',i)}>${portrait(p,40)}<b>Lv. ${p.level} · ${p.nature}</b></button>`).join('')+
+ return helpers.map(({p,i})=>`<button class="jump" ${action('detail',i)}>${portrait(p,40)}<b>Lv. ${p.level} · ${p.nature}</b></button>`).join('')+
   (family(id)?`<button class="jump" ${action('family',get().candy.indexOf(family(id)))}>${Visual.candy(id,22)}<span><span>Candy</span> · ${familyStat(id,'candy')}</span><span><span>Friendship Level</span> · ${familyStat(id,'friendship')}</span></button>`:'');
 }
 
@@ -170,33 +179,37 @@ function credits(){
  <a href="https://github.com/nitoyon/pokesleep-tool" rel="noreferrer" target="_blank">nitoyon/pokesleep-tool</a> ·
  <a href="pokesleep-tool-LICENSE.md">MIT License</a>`;
 }
-// One index per minimum level. BoxStore replaces the roster atomically
+// One index per minimum level and form. BoxStore replaces the roster atomically
 // on edits, imports and sync, so no index can outlive its source roster.
 const liveIndexes=new WeakMap();
 function ingredientRanks(mode,min){
  const roster=list();
  if(mode!=='live')return store.rank(roster,mode,min);
  if(!liveIndexes.has(roster))liveIndexes.set(roster,new Map());
- const byLevel=liveIndexes.get(roster);
- if(byLevel.has(min))return byLevel.get(min);
+ const cache=liveIndexes.get(roster),key=min+'/'+ingredientForm;
+ if(cache.has(key))return cache.get(key);
+ const evolved=ingredientForm!=='base',upgraded=ingredientForm==='upgraded';
  const groups=YIELDS.map(({id,name})=>({id,name,rows:[]}));
- let count=0;
+ let count=0,deferred=0;
  roster.forEach((p,index)=>{
    if(p.levelUnknown)return;
    const level=Math.max(min,p.level),auto=p.id==='151'&&p.mewChoice==='best';
-   const run=BoxRanks.select(p,level,false,'food');
+   const helper=upgraded?BoxUI.upgradeHelper(p,level):p;
+   const run=BoxRanks.select(helper,level,evolved,'food');
    if(!run)return;
    count++;
+   if(evolved&&!RatingPlan.finalId(p))deferred++;
+   const display=run.id===helper.id?helper:{...helper,id:run.id};
    // For automatic Versatile, the best effect can differ per ingredient.
    for(const g of groups){
-     const selected=auto?BoxRanks.select(p,level,false,'food-'+g.id):run;
+     const selected=auto?BoxRanks.select(helper,level,evolved,'food-'+g.id):run;
      const value=selected?.ingredients[g.id];
-     if(value>0)g.rows.push({p,index,level,value});
+     if(value>0)g.rows.push({p:display,index,level,value,run:selected});
    }
  });
  for(const g of groups)g.rows.sort((a,b)=>b.value-a.value||a.index-b.index);
- const ranked={groups,count};
- byLevel.set(min,ranked);
+ const ranked={groups,count,deferred};
+ cache.set(key,ranked);
  return ranked;
 }
 const ingredientName=id=>window.DexPickers?.foodLabel(id,lang)||food[id-1].name;
@@ -226,10 +239,15 @@ function score({p,level,value},peak){
  </span>${Visual.meter(value,peak)}`;
 }
 function ranking(){
- const {groups,count}=ingredientRanks('live',minimum);
+ const {groups,count,deferred}=ingredientRanks('live',minimum);
  const peak=Math.max(1,...groups.map(g=>g.rows[0]?.value||0));
- const visible=groups.filter(f=>matches(f.name,ingredientName(f.id),...f.rows.flatMap(r=>[names[r.p.id],window.BoxNames?.mon(r.p.id)||'',window.BoxNames?.searchAlias?.(r.p.id)])));
- return `<div class="box-caption"><span>${count} / ${list().length} <span>Pokémon</span> · <span>Per day</span></span>${button('csv','Export CSV','download','textBtn')}</div>
+ const aliases=id=>[names[id],window.BoxNames?.mon(id)||'',window.BoxNames?.searchAlias?.(id)];
+ const visible=groups.filter(f=>matches(f.name,ingredientName(f.id),...f.rows.flatMap(r=>{
+   const saved=list()[r.index].id;
+   return r.p.id===saved?aliases(saved):[...aliases(saved),...aliases(r.p.id)];
+ })));
+ const pending=deferred?`<small class="bx-branch">${lang==='zh'?`${deferred} 只未选进化分支，保留原形态`:`${deferred} kept in Box form pending branch choice`}</small>`:'';
+ return `<div class="box-caption"><span>${count} / ${list().length} <span>Pokémon</span> · <span>Per day</span>${pending}</span>${button('csv','Export CSV','download','textBtn')}</div>
  ${!visible.length?blank('No matching ingredients'):`<div class="bx-ranks">${visible.map(f=>`<div class="panel">
    <button type="button" class="bx-leader" ${action('rank',f.id)} aria-haspopup="dialog">
      <span class="f-name">${ing(f.id)}<b>${ingredientName(f.id)}</b></span>
@@ -240,8 +258,9 @@ function ranking(){
 function openRank(id,mode='live',min=minimum){
  const g=ingredientRanks(mode,min).groups[id-1];
  const label=mode==='stats'?'RaenonX':min?'Min Lv. '+min:'Current';
- show(ingredientName(id),`<p><span>${label}</span> · <span>Per day</span></p>
- ${g.rows.length?`<div class="bx-places">${g.rows.map((r,j)=>`<button type="button" class="placed" ${action('detail',r.index)}>
+ const scenario=mode==='live'&&ingredientForm!=='base'?' · '+BoxUI.formText(ingredientForm):'';
+ show(ingredientName(id),`<p><span>${label}</span>${scenario} · <span>Per day</span></p>
+ ${g.rows.length?`<div class="bx-places">${g.rows.map((r,j)=>`<button type="button" class="placed" ${action('detail',r.index)}${mode==='live'?' data-ingredient="'+id+'"':''}>
    <span class="bx-place">#${j+1}</span>${score(r,g.rows[0].value)}</button>`).join('')}</div>`:note('No reported yield')}`,ing(id));
 }
 function download(name,content,type){
@@ -298,7 +317,7 @@ function saveBox(data,{imported=false,afterSave}={}){
  Ratings.refreshLive?.();
  if(dialog.open&&!afterSave?.(previous))dialog.close();
  if(imported){state.q='';reset();pending=null}
- minimum=0;
+ minimum=0;ingredientForm='base';
  refresh();
  return true;
 }
@@ -591,10 +610,11 @@ document.addEventListener('click',e=>{
    if(!active&&window.BoxUI?.favoritesOnly)render();
    return;
  }
- if(k==='minimum'){
-   minimum=minimum===+i?0:+i;
+ if(k==='minimum'||k==='ingredient-form'){
+   if(k==='minimum')minimum=minimum===+i?0:+i;
+   else ingredientForm=ingredientForm===i?'base':i;
    refresh();
-   if(e.detail===0)tools.querySelector(`[data-box="minimum"][data-i="${i}"]`)?.focus({preventScroll:true});
+   if(e.detail===0)tools.querySelector(`[data-box="${k}"][data-i="${i}"]`)?.focus({preventScroll:true});
    return;
  }
  if(k==='friend-rewards')return BoxFriendship.update(b.closest('.fc-member').querySelector('input'),true);
@@ -607,10 +627,11 @@ document.addEventListener('click',e=>{
  if(k==='family')return BoxFriendship.open(+i,b.dataset.id);
  // Guard actions that can replace the helper being edited. Inventory and
  // report views keep the draft and return to it on dismissal.
- if(['detail','save-helper','remove-sure'].includes(k)&&window.BoxDetail?.canLeave?.(()=>boxAction(k,i))===false)return;
- return boxAction(k,i);
+ const ingredient=b.dataset.ingredient;
+ if(['detail','save-helper','remove-sure'].includes(k)&&window.BoxDetail?.canLeave?.(()=>boxAction(k,i,ingredient))===false)return;
+ return boxAction(k,i,ingredient);
 });
-function boxAction(k,i){
+function boxAction(k,i,ingredient){
  const j=Number(i);
  switch(k){
  case 'io':return transfer();
@@ -622,7 +643,7 @@ function boxAction(k,i){
  case 'friend-reset':friendFilter='all';state.q='';break;
  case 'tab':tab=i;friendFilter='all';state.q='';break;
  case 'back':if(window.BoxDetail?.back?.())return;return detail(j);
- case 'detail':return detail(j);
+ case 'detail':return detail(j,ingredient);
  case 'records':return records(j,true);
  case 'add':
    if(window.SpeciesPicker&&window.BoxDetail?.add)return SpeciesPicker.open(BoxDetail.add);

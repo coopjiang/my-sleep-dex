@@ -59,6 +59,22 @@ function setup(reduced = false) {
   };
 }
 
+test('the fixed header reserves both rows during overscroll and after a layout change',()=>{
+  const d=setup(),root=d.ctx.document.documentElement;
+  d.scroll(450);
+  d.scroll(-65);
+  assert.equal(d.header.classes.has('pd-fixed'),true);
+  assert.equal(d.header.classes.has('pd-pinned'),false);
+  assert.equal(root.style['--pd-header'],'91px');
+  assert.equal(d.strip.inert,true);
+  assert.equal(d.tools.inert,false);
+  d.header.getBoundingClientRect=()=>({height:79.5,top:0});
+  d.ctx.window.PageDock.refresh();
+  d.scroll(0);
+  assert.equal(root.style['--pd-header'],'79.5px');
+  assert.equal(root.style['--pd-nav'],'89.5px');
+});
+
 test('the sticky panel stays usable at every scroll offset, including a stopped partial swipe',()=>{
   const d=setup();
   assert.equal(d.header.style.top,undefined);

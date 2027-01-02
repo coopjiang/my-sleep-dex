@@ -887,20 +887,103 @@ test('tapping a selected ingredient again clears just its slot, without shifting
 });
 
 function metEditor(){
- const f=inlineCard('25'),{modal,parts,events}=f;
+ const f=inlineCard('25'),{modal,parts,events,c}=f;
  modal.classList={toggle(){}};
  const make=(value,metPart)=>({value,validity:{valid:true},dataset:{bdInput:'registeredOn',metPart},
-   closest:()=>modal,setAttribute(){},select(){this.selected=true},
+   closest:()=>modal,setAttribute(){},maxLength:metPart==='year'?4:2,
+   select(){this.selected=true;this.selectionStart=0;this.selectionEnd=this.value.length},
+   focus(){
+     const previous=c.document.activeElement;
+     if(previous===this)return;
+     if(previous)events.focusout({target:previous});
+     c.document.activeElement=this;
+     events.focusin({target:this});
+   },
    setCustomValidity(message){this.validity.valid=!message},reportValidity(){this.reported=true;return this.validity.valid}});
  const iso=parts['#bd-met-date']=make('2026-12-30');
  const fields=Array.from(modal.innerHTML.matchAll(/data-met-part="(\w+)"\s+value="(\d*)"/g),m=>make(m[2],m[1]));
  assert.deepEqual(fields.map(x=>x.dataset.metPart),['year','month','day']);
+ for(const field of fields)parts['#bd-met-'+field.dataset.metPart]=field;
  const query=modal.querySelector;
  modal.querySelector=q=>q==='[data-bd-input]:invalid'?fields.find(x=>!x.validity.valid):query(q);
  modal.querySelectorAll=q=>q==='[data-met-part]'?fields:[];
- function edit(target,value){target.value=value;events.input({target})}
- return {...f,fields,iso,edit};
+ function edit(target,value,options={}){
+   target.value=value;
+   target.selectionStart=target.selectionEnd=value.length;
+   events.input({target,inputType:'insertText',...options});
+ }
+ function type(text){
+   for(const key of text){
+     const target=c.document.activeElement;
+     let prevented=false;
+     events.keydown({target,key,preventDefault(){prevented=true}});
+     if(!prevented){
+       const next=target.value.slice(0,target.selectionStart)+key+target.value.slice(target.selectionEnd);
+       if(next.length<=target.maxLength)edit(target,next);
+     }
+   }
+ }
+ return {...f,fields,iso,edit,type};
 }
+
+test('Date Met selects the next existing segment synchronously, even when retyping the default year and month',async()=>{
+ const {fields:[year,month,day],c,type,events,click,writes,replacements}=metEditor();
+ const tap={target:year,button:0,preventDefault(){this.prevented=true}};
+ events.mousedown(tap);
+ assert.ok(tap.prevented);
+ assert.deepEqual([year.selectionStart,year.selectionEnd],[0,4]);
+ events.mousedown({target:month,button:2,preventDefault(){assert.fail('context click')}});
+ events.mousedown({target:{dataset:{bdInput:'level'}},button:0,preventDefault(){assert.fail('another field')}});
+ type('202');
+ assert.equal(c.document.activeElement,year);
+ type('6');
+ assert.equal(c.document.activeElement,month);
+ assert.deepEqual([month.selectionStart,month.selectionEnd],[0,2]);
+ type('1');
+ assert.equal(c.document.activeElement,month);
+ type('2');
+ assert.equal(c.document.activeElement,day);
+ assert.deepEqual([day.selectionStart,day.selectionEnd],[0,2]);
+ type('22');
+ assert.equal(c.document.activeElement,day);
+ assert.equal(replacements(),0);
+ await click('save');
+ assert.equal(writes[0].registeredOn,'2026-12-22');
+});
+
+test('Date Met accepts continuous or separated dates while the old day is invalid for the new month',()=>{
+ for(const text of ['20240229','2024-02-29','2024/02/29']){
+   const {fields:[year,month,day],c,type,iso}=metEditor();
+   year.focus();
+   type(text);
+   assert.equal(c.document.activeElement,day);
+   assert.equal(iso.value,'2024-02-29');
+   assert.equal(day.validity.valid,true);
+   month.focus();
+   type('3');
+   assert.equal(c.document.activeElement,month);
+   type(['Enter']);
+   assert.equal(c.document.activeElement,day);
+   assert.equal(iso.value,'2024-03-29');
+ }
+});
+
+test('Date Met stays put on invalid values, composition, undo, change and arrow navigation',()=>{
+ const {fields:[year,month],events,c,edit}=metEditor();
+ year.focus();
+ edit(year,'0000');
+ assert.equal(c.document.activeElement,year);
+ edit(year,'2026',{isComposing:true});
+ edit(year,'2026',{inputType:'historyUndo'});
+ events.change({target:year});
+ for(const key of ['ArrowLeft','ArrowRight'])events.keydown({target:year,key,preventDefault(){assert.fail(key)}});
+ assert.equal(c.document.activeElement,year);
+ month.focus();
+ for(const value of ['00','13','a1']){
+   edit(month,value);
+   assert.equal(c.document.activeElement,month);
+ }
+});
 
 test('a tap selects only the day and saves one-digit input without changing the month or year',async()=>{
  const {fields,events,edit,iso,click,writes}=metEditor(),day=fields[2];

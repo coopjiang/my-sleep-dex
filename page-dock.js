@@ -34,9 +34,9 @@ window.PageDock=(()=>{
    const star=()=>group(icon('star',16),'pd-star '+status('[data-action=dex-favorites]'));
    const level=get('.cx-level button'+selected);
    const form=get('.cx-form button'+selected);
-   const preview=()=>{
-     const current=level?'Lv. '+safe(level.textContent):text('Current','当前');
-     const mode=form?.dataset.v||form?.dataset.id;
+   const preview=(minimum=false)=>{
+     const current=level?(minimum?text('Min Lv. ','最低等级 '):'Lv. ')+safe(level.textContent):text('Current','当前');
+     const mode=form?.dataset.v||form?.dataset.id||form?.dataset.i;
      const upgrade=mode==='upgraded'?text('Max','强化'):text('Evo','进化');
      return group('<b>'+current+(form?' · '+upgrade:'')+'</b>','pd-flex pd-preview');
    };
@@ -57,7 +57,7 @@ window.PageDock=(()=>{
      break;
    }
    case 'ingredients':
-     row=group(icon('ingredients',17)+(level?text('Min Lv. ','最低等级 ')+safe(level.textContent):text('Current','当前')),'pd-flex')+search();
+     row=group(icon('ingredients',17))+preview(true)+search();
      break;
    case 'teams':
      row=group(image(get('.iv-options button'))+label('.iv-options b'),'pd-flex pd-area')+
@@ -96,7 +96,10 @@ window.PageDock=(()=>{
    }
    editing=!!panel.querySelector('.bq-bar.is-editing');
    window.BoxFilters?.measure?.(panel);
-   pinHeight=header.getBoundingClientRect().height+gap;
+   const headerHeight=header.getBoundingClientRect().height;
+   document.documentElement.style.setProperty('--pd-header',headerHeight+'px');
+   header.classList.toggle('pd-fixed',true);
+   pinHeight=headerHeight+gap;
    const height=panel.offsetHeight,width=panel.offsetWidth;
    // A saved single-column layout can also be shown in a wide window.
    strip.style.setProperty('--pd-limit',Math.min(width,800)+'px');

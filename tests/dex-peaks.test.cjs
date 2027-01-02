@@ -18,7 +18,7 @@ function fixture(mew=false){
  });
  c.window=c;
  for(const name of ['dex','yields','teams','zh','translate','box-zh','production','img/box-art','img/full-art','img/cooking-art',
-                       'visuals','island-view','dex-peak-data',...(mew?['dex-mew']:[]),'dex-skill-output','dex-pickers','dex-peaks','page-toolbar','app']){
+                       'visuals','island-view','dex-peak-data',...(mew?['dex-mew']:[]),'dex-skill-output','box-skill-text','dex-pickers','dex-peaks','page-toolbar','app']){
    if(name==='app')c.localize=()=>{};
    vm.runInContext(fs.readFileSync(require.resolve('../'+name+'.js'),'utf8'),c);
  }
@@ -62,6 +62,41 @@ test('Every public form has a usable build at each target and level',()=>{
    assert.doesNotMatch(html,/undefined|NaN|Build unavailable/);
    assert.equal(html.match(/data-dp="result"/g).length,3);
    assert.equal(html.match(/data-dp="metric"/g).length,5);
+ }
+});
+
+test('Gallery opens Overview with real slot amounts, while Rankings opens the matching build',()=>{
+ const {c,modal,click}=fixture(true);
+ c.location.hash='#dex';c.page();
+ c.pokeDetail('1');
+ const html=modal.innerHTML;
+ assert.match(html,/aria-selected="true" tabindex="0">Overview/);
+ assert.match(html,/id="dx-1-builds" role="tabpanel" aria-labelledby="dx-1-tab-builds" hidden/);
+ assert.match(html,/Honey<\/span>.*\s*<td>×2<\/td><td>×5<\/td><td>×7<\/td>/);
+ assert.match(html,/Gathers 24 random ingredients/);
+ assert.match(html,/data-value="ingB"[^>]*>.*<span>Snoozy Tomato<\/span>/);
+ assert.match(html,/data-metric="ingA" data-level="1"/);
+ assert.equal(html.match(/data-action="star"/g).length,1);
+ c.pokeDetail('151',true);
+ assert.match(modal.innerHTML,/sprite-stage night/);
+ assert.match(modal.innerHTML,/MAX Lv\. 8<\/b><span>Uses the selected Main Skill/);
+ c.location.hash='#dex-rankings';c.page();
+ click('goal','favorite');click('level','50');c.pokeDetail('1');
+ assert.match(modal.innerHTML,/aria-selected="true" tabindex="0">Strongest builds/);
+ assert.match(modal.innerHTML,/data-metric="favorite" data-level="0"/);
+ assert.match(modal.innerHTML,/id="dx-1-overview" role="tabpanel" aria-labelledby="dx-1-tab-overview" hidden/);
+});
+
+test('Overview covers each ingredient once and every unlocked count across the Pokédex',()=>{
+ const {c,modal}=fixture(true);
+ c.location.hash='#dex';c.page();
+ for(const [id] of c.DEX){
+   c.pokeDetail(id);
+   const html=modal.innerHTML,slots=c.Production.profile(id).slots;
+   assert.doesNotMatch(html,/undefined|NaN|Build unavailable/);
+   assert.equal((html.match(/scope="row"/g)||[]).length,new Set(slots.flatMap(col=>col.map(([f])=>f))).size,id);
+   assert.equal((html.match(/<td>×/g)||[]).length,slots.flat().length,id);
+   assert.ok(html.includes('MAX Lv. '+c.DEX_PEAKS.byId[id].results.skill[0].skillLevel+'</b><span>'),id);
  }
 });
 

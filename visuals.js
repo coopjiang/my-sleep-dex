@@ -61,18 +61,29 @@ const Visual=(()=>{
    const p=Production.defaults(id), base=Production.profile(id);
    const freq=`${Math.floor(base.seconds/3600)}:${num(Math.floor(base.seconds%3600/60))}:${num(base.seconds%60)}`;
    const cap=window.DEX_PEAKS?.byId[id]?.results?.skill[0]?.skillLevel;
-   return `<div class="species-facts">
-     <span>${sign('type',p.type)}${BOX_ART.type[p.type]}</span>
-     <span>${sign('berry',p.berry)}${BOX_ART.berry[p.berry]}</span>
-     <span>${skill(p.mainSkill,25)}${Production.skills[p.mainSkill]}${cap?' · MAX Lv. '+cap:''}</span>
+   const spec=Production.specialty(id),mark={Ingredients:'ingredient',Berries:'berry',Skills:'mainSkill',All:'all3'}[spec];
+   const effect=cap&&window.BoxSkillText?.describe({id,skillLevel:cap,effectSkillLevel:cap},lang);
+   // One row per ingredient lets the reader compare all three unlocks directly.
+   const columns=base.slots.map(choices=>new Map(choices));
+   const ingredients=new Set(columns.flatMap(col=>[...col.keys()]));
+   return `<dl class="dx-facts">
+     <div><dt>Specialty</dt><dd><img class="dx-spec ${mark}" src="img/specialty/${mark}.webp" alt=""><span>${spec}</span></dd></div>
+     <div><dt>Type</dt><dd>${sign('type',p.type,20)}<span>${BOX_ART.type[p.type]}</span></dd></div>
+     <div><dt>Berry</dt><dd>${sign('berry',p.berry,22)}<span>${BOX_ART.berry[p.berry]}</span></dd></div>
+   </dl>
+   <div class="dx-skill">
+     ${skill(p.mainSkill,38)}<div><small>Main Skill</small><strong>${Production.skills[p.mainSkill]}</strong></div>
+     ${cap?`<b>MAX Lv. ${cap}</b>`:''}${effect?`<span>${p.mainSkill===1004?(lang==='zh'?'发动所选的主技能。':'Uses the selected Main Skill. '):''}${effect}</span>`:''}
    </div>
-   <div class="species-rates">
-    <div>${icon('clock')}<span>Base Frequency</span><b>${freq}</b></div>
-    <div>${item('ingredient',19)}<span>Base Ingredient Finding</span><b>${base.rate}%</b></div>
+   <div class="dx-rates">
+     <div>${icon('clock',17)}<span>Base Frequency</span><b>${freq}</b></div>
+     <div>${item('ingredient',18)}<span>Base Ingredient Finding</span><b>${base.rate}%</b></div>
    </div>
-   <div class="ingredient-guide"><h3>Possible ingredients</h3><small>Per help</small></div>
-   <div class="slot-guide">${base.slots.map((choices,k)=>`<div><b>Lv. ${[1,30,60][k]}</b>
-   ${choices.map(([itemID,amount])=>`<span title="${food[itemID-1].name}" aria-label="${food[itemID-1].name} ×${amount}">${ing(itemID)}<span>${food[itemID-1].name}</span><strong>×${amount}</strong></span>`).join('')}</div>`).join('')}</div>`;
+   <table class="dx-slots" aria-label="Possible ingredients">
+    <thead><tr><th scope="col"><span>Ingredients</span> <small>Per help</small></th>${[1,30,60].map(l=>`<th scope="col">Lv. ${l}</th>`).join('')}</tr></thead>
+    <tbody>${[...ingredients].map(k=>`<tr><th scope="row"><span>${ing(k)}<span>${food[k-1].name}</span></span></th>
+     ${columns.map(col=>col.has(k)?`<td>×${col.get(k)}</td>`:'<td class="dx-na">—</td>').join('')}</tr>`).join('')}</tbody>
+   </table>`;
  }
  function progress(records,checked){
    return `<div class="plan-track" aria-hidden="true">${records.map((r,i)=>`<span class="${checked(i)?'finished':''}"></span>`).join('')}</div>`;
@@ -113,13 +124,14 @@ const Visual=(()=>{
      if(anchor)window.scrollBy(0,result.querySelector(`.dex-tile [data-action="pokemon"][data-id="${id}"]`).parentElement.getBoundingClientRect().top-top);
    }else if(b.dataset.form==='one'){
      const prev=b.closest('.sprite-stage'), id=prev.dataset.species;
-     const top=dialog.scrollTop;
+     const host=prev.closest?.('dialog')||dialog,top=host.scrollTop;
      prev.outerHTML=stage(id,b.getAttribute('aria-pressed')!=='true');
-     localize();dialog.scrollTop=top;
-     dialog.querySelector('[data-form="one"]').focus({preventScroll:true});
+     localize();host.scrollTop=top;
+     host.querySelector('[data-form="one"]').focus({preventScroll:true});
    }
  });
  Object.assign(uiText,{
+    'Overview':'概览','Berry':'树果','Type':'属性',
     'Show Shiny Pokémon in the Pokédex':'切换图鉴中的异色宝可梦',
     'Preview Shiny form':'预览这只宝可梦的异色形态',
     'Possible ingredients':'可采集的食材','Per help':'每次帮忙的数量',

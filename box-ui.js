@@ -127,15 +127,15 @@ function shownSkill(p,model,level){
 }
 // A team supplies its own evaluated helper. Do not look up a Box row,
 // selected metric, archived PR or list rank for this separate projection.
-function teamContext(p,i,{run,metric:key,upgraded=false}){
+function teamContext(p,i,{run,metric:key,upgraded=false,evolved=upgraded}){
  const {id,level:lv,mainSkill,skillLevel:max}=run;
  const {type,berry}=Production.defaults(id);
- const skillLevel=key==='food'&&!upgraded?Math.min(run.naturalSkillLevel,max):max;
+ const skillLevel=isFood(key)&&!upgraded?Math.min(run.naturalSkillLevel,max):max;
  const display={...(upgraded?upgradeHelper(p,lv):p),id,level:lv,type,berry,mainSkill,skillLevel,
    levelUnknown:lv===p.level&&p.levelUnknown,skillLevelUnknown:false,ribbon:run.ribbon};
  const stats=BoxPercentiles.get(run);
  return {p,i,id,lv,run,key,display,comparison:true,visible:true,...skillPreview(p,run,upgraded),
-   label:outputLabel(key),value:outputValue(key,BoxRanks.value(run,key)),deferred:!!upgraded&&!RatingPlan.finalId(p),
+   label:outputLabel(key),value:outputValue(key,BoxRanks.value(run,key)),deferred:evolved&&!RatingPlan.finalId(p),
    pr:BoxRanks.percentile(run,key,stats)?.pr,pending:stats===undefined};
 }
 // The card and the comparison header share the exact same build.
@@ -483,10 +483,12 @@ function sortTitle(){
  if(ui.sort==='pr')return 'PR · '+metricText();
  return getSorts()[ui.sort][0];
 }
-function formRail(mode){
+function formRail(mode,{ingredients=false}={}){
  const options=['full','upgraded'].map(value=>{
-   const label=formText(value);
-   return btn('form',value,`<span data-short="${value==='full'?t('进化','Evo'):t('强化','Max')}">${label}</span>`,mode===value,'',toggleLabel(label,mode===value));
+   const label=formText(value),selected=mode===value,desc=toggleLabel(label,selected);
+   const content=`<span data-short="${value==='full'?t('进化','Evo'):t('强化','Max')}">${label}</span>`;
+   if(ingredients)return `<button type="button" data-box="ingredient-form" data-i="${value}" aria-pressed="${selected}" aria-label="${desc}" title="${desc}">${content}</button>`;
+   return btn('form',value,content,selected,'',desc);
  });
  return `<div class="cx-rail cx-form" role="group" aria-label="${t('进化与强化','Evolution and upgrades')}">${options.join('')}</div>`;
 }
@@ -713,6 +715,10 @@ function measuredRow({p,item,id,lv,run}){
  }
  if(item.record?.id===id&&item.row?.level===lv)return item.row;
 }
+function cardName(label){
+ const {name,form}=BoxNames.parts(label);
+ return form?`<span>${enc(name)}<span class="cx-variant">${enc(form)}</span></span>`:enc(name);
+}
 function cardState(r){
  const {p,id,item,dex,berry,run,record}=r;
  const model=run||item.model;
@@ -737,7 +743,7 @@ function cardState(r){
  const fixed=[lang,id,dex,berry,type,evolved,r.deferred,r.spec,r.skill,knownSlots(r),knownIngredients(r)].join('|');
  return {fixed,p,skills:r.displayed.subSkills,upgraded:ui.upgraded,candy:BoxStore.live.candy,
    lv,detail,num,rated:!!row,
-   skillLv,maxed,output:reading(r,rating),type,evolved,helper:enc(name)};
+   skillLv,maxed,output:reading(r,rating),type,evolved,helper:name};
 }
 function card(r,state){
  const {p,id,i,dex,berry}=r;
@@ -747,7 +753,7 @@ function card(r,state){
  const changed=r.deferred?`<span class="cx-from cx-pending">${t('原形态','Base')}</span>`:evolved?`<span class="cx-from" title="${enc(names[p.id])}">${image('dex',p.id,names[p.id])}${glyph('arrow',13)}</span>`:'';
  const items=p.ingredients.map((f,i)=>`<span class="${ingredientLocked(r,i)?'locked':''}">${image('food',f,food[f-1]?.name)}</span>`).join('');
  const fruit=`<span class="cx-card-fruit">${image('berry',berry,art.berry[berry])}</span>`;
- const identity=`<div class="cx-title"><button class="cx-detail" data-box="detail" data-i="${i}" type="button" aria-label="${enc(detail)}"></button><strong>${image('type',type,art.type[type])}${helper}</strong><div class="cx-family"><small>Lv. ${state.lv}</small>${candyInfo(p)}</div></div>`;
+ const identity=`<div class="cx-title"><button class="cx-detail" data-box="detail" data-i="${i}" type="button" aria-label="${enc(detail)}"></button><strong>${image('type',type,art.type[type])}${cardName(helper)}</strong><div class="cx-family"><small>Lv. ${state.lv}</small>${candyInfo(p)}</div></div>`;
  const mainSkill=id==='151'?Production.defaults(id).mainSkill:r.skill;
  const mini=`<span class="cx-mini">${items}<i></i>${Visual.skill(mainSkill,17)}<em class="${maxed?'cx-gold':''}">${skillLv}</em></span>`;
  return `<article class="cx-card" data-i="${i}" data-dex="${dex}"${ui.upgraded?' data-upgraded':''} data-spec="${r.spec}" data-rated="${rated?'yes':'no'}" style="--shade:${colors[type-1]};--type-art:url(img/type/${type}.webp)">
@@ -1319,5 +1325,5 @@ window.addEventListener('hashchange',()=>{
  if(sheet.open)sheet.close();
  if(window.location?.hash==='#box/outputs'&&!projecting())ui.sort='projection';
 });
-return Object.freeze({get favoritesOnly(){return ui.favorites},comparisonLevel,levelRail,showTeamLevels:()=>open('compare'),editQuickLevels,validQuickLevels,teamTraits,subIcons,natureSummary,upgradeHelper,ratingLabel,ratingOptions,ratingPreview,selectedRun,toolbar:controls,view:content,updateGrid,reset,invalidate,projectionDetail,ratingDetail,savedScore,ratingScore,detailContext,setMew});
+return Object.freeze({get favoritesOnly(){return ui.favorites},comparisonLevel,levelRail,formRail,formText,showTeamLevels:()=>open('compare'),editQuickLevels,validQuickLevels,teamTraits,subIcons,natureSummary,upgradeHelper,ratingLabel,ratingOptions,ratingPreview,selectedRun,toolbar:controls,view:content,updateGrid,reset,invalidate,projectionDetail,ratingDetail,savedScore,ratingScore,detailContext,setMew});
 })();
